@@ -1,6 +1,6 @@
-# Better Game Lab · v0.2.0
+# Better Game Lab · v0.2.1
 
-在 Android 手机上验证 **可玩的游戏机制、陀螺仪、2D 物理、GPU 三维和连续程序化缩放**。原生 Java，Canvas 2D 与 OpenGL ES 2.0，不需要 Unity、联网或云端素材。
+**v0.2.1 修复：** 后室模式底部双摇杆与操作按钮的容器高度，减少小屏幕裁切。\n\n在 Android 手机上验证 **可玩的游戏机制、陀螺仪、2D 物理、GPU 三维和连续程序化缩放**。原生 Java，Canvas 2D 与 OpenGL ES 2.0，不需要 Unity、联网或云端素材。
 
 **[下载最新 APK](https://github.com/z2846852/better/releases/latest/download/better-game-lab.apk)** · [所有版本](https://github.com/z2846852/better/releases) · [GitHub Actions](https://github.com/z2846852/better/actions)
 
