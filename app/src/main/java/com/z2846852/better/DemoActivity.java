@@ -79,7 +79,8 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setPadding(Ui.dp(this,8),Ui.dp(this,7),Ui.dp(this,8),Ui.dp(this,7));
         bottom.setBackground(Ui.bg(0xDB0D1E2E,14,this));
-        // Two 114dp joysticks plus 33dp hint + 55dp buttons + padding need 216dp.\n        int height=mode.equals("maze")?228:128;
+        // Two 114dp joysticks plus 33dp hint + 55dp buttons + padding need 216dp.
+        int height=mode.equals("maze")?228:128;
         FrameLayout.LayoutParams ctl=new FrameLayout.LayoutParams(-1,Ui.dp(this,height),Gravity.BOTTOM);
         ctl.setMargins(Ui.dp(this,10),0,Ui.dp(this,10),Ui.dp(this,12));
         root.addView(bottom,ctl);

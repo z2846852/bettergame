@@ -18,7 +18,7 @@ android {
         minSdk 24
         targetSdk 34
         versionCode buildNumber
-        versionName '0.2.' + Math.max(0,buildNumber-2)
+        versionName '0.2.' + Math.max(0,buildNumber-3)
     }
     buildTypes { debug { signingConfig signingConfigs.debug } }
     compileOptions {

@@ -41,7 +41,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag="v0.2.$((GITHUB_RUN_NUMBER - 2))"
+          tag="v0.2.$((GITHUB_RUN_NUMBER - 3))"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" better-game-lab.apk --clobber
             gh release edit "$tag" --latest
