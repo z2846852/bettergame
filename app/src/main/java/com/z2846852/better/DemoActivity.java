@@ -1,6 +1,7 @@
 package com.z2846852.better;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.hardware.Sensor;
@@ -8,6 +9,9 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.Bundle;
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -29,6 +33,13 @@ public final class DemoActivity extends Activity implements SensorEventListener 
     private long lastGyroNs=0;
     private Button pauseButton;
     private TextView detail;
+    private Vibrator vibrator;
+    private boolean hapticsEnabled=true,hasHapticHardware=false;
+    private MazeMapView mapOverlay;
+    private FrameLayout rootContainer;
+    private Button mapButton;
+    private boolean mapExpanded=false;
+    private long lastCombatBuzz=0;
     private boolean orientationEnabled=true;
     private float smoothedTilt=0;
     private int statusCounter=0;
@@ -43,7 +54,11 @@ public final class DemoActivity extends Activity implements SensorEventListener 
             if(tiltSensor==null)tiltSensor=sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
             gyroSensor=sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
         }
+        vibrator=(Vibrator)getSystemService(Context.VIBRATOR_SERVICE);
+        hasHapticHardware=vibrator!=null && vibrator.hasVibrator();
+        hapticsEnabled=getPreferences(0).getBoolean("haptics",true);
         FrameLayout root=new FrameLayout(this);
+        rootContainer=root;
         root.setBackgroundColor(0xFF0A1A2B);setContentView(root);
         if(mode.equals("maze")||mode.equals("orbit")){
             gl=new Game3DView(this,mode.equals("maze"));
@@ -70,6 +85,12 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         TextView heading=Ui.text(this,title,16,Color.WHITE);
         heading.setTypeface(null,1);heading.setGravity(Gravity.CENTER);
         top.addView(heading,new LinearLayout.LayoutParams(0,-1,1));
+        if(mode.equals("maze")){
+            mapButton=Ui.button(this,"地图",0xFF335763);
+            top.addView(mapButton,new LinearLayout.LayoutParams(
+                    Ui.dp(this,54),Ui.dp(this,43)));
+            mapButton.setOnClickListener(v->toggleMap());
+        }
         pauseButton=Ui.button(this,"暂停",0xFF25495C);
         top.addView(pauseButton,new LinearLayout.LayoutParams(Ui.dp(this,65),Ui.dp(this,43)));
         pauseButton.setOnClickListener(v->togglePause());
@@ -90,7 +111,23 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         else physicsControls(bottom);
         if(mode.equals("maze")){
             audio=new BackroomsAudio();
+            mapOverlay=new MazeMapView(this,gl);
+            // Persistent small live map, expandable over the 3D scene.
+            FrameLayout.LayoutParams mapParams=mapLayout();
+            root.addView(mapOverlay,mapParams);
+            mapOverlay.setOnClickListener(v->toggleMap());
         }
+        if(physics!=null)
+            physics.setMergeListener((value,combo)->{
+                int ms=value>=256?42:value>=64?26:14;
+                vibrateFeedback(ms,combo>=3?170:95,false);
+            });
+        if(arcade!=null)
+            arcade.setCombatListener((killed,playerHit,power)->{
+                if(playerHit)vibrateFeedback(55,190,true);
+                else if(killed)vibrateFeedback(power>100?75:27,145,true);
+                else vibrateFeedback(9,80,true);
+            });
     }
     private void instructions(LinearLayout parent,String message){
         detail=Ui.text(this,message,12,0xFFBFDBE3);
@@ -108,12 +145,13 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         }
     }
     private void physicsControls(LinearLayout p){
-        instructions(p,"拖动选择投放点 · 合并 2→4→…→1024 · 堆过危险线即结束");
+        instructions(p,"快速连点可连投 · 越过危险线连续 5 秒才结束 · 连锁合成加分");
         Button drop=Ui.button(this,"投放",0xFF257A79);
         Button sensor=Ui.button(this,tiltSensor!=null?"陀螺仪 ON":"无姿态传感器",0xFF365774);
         Button reset=Ui.button(this,"重置",0xFF365774);
+        Button haptic=hapticButton();
         sensor.setEnabled(tiltSensor!=null);
-        controls(p,drop,sensor,reset);
+        controls(p,drop,sensor,haptic,reset);
         drop.setOnClickListener(v->physics.drop());
         sensor.setOnClickListener(v->{
             orientationEnabled=physics.toggleGravity();
@@ -123,13 +161,14 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         reset.setOnClickListener(v->physics.reset());
     }
     private void arcadeControls(LinearLayout p){
-        instructions(p,"滑动控制飞船 · 自动三连射 · 血条/攻击数字 · Boss 每 5 波出现");
+        instructions(p,"移动射击 · 命中粒子、爆炸闪光、伤害值和振动 · Boss 每 5 波");
         Button reset=Ui.button(this,"重新开局",0xFF286B72);
-        controls(p,reset);
+        Button haptic=hapticButton();
+        controls(p,reset,haptic);
         reset.setOnClickListener(v->arcade.reset());
     }
     private void mazeControls(LinearLayout p){
-        instructions(p,"左摇杆调整视角，右摇杆移动 · 陀螺仪微调 · 寻找出口");
+        instructions(p,"左摇杆转向，右摇杆移动 · 陀螺仪微调 · 地图显示当前位置");
         gl.setWinListener(()->detail.setText("✓ 找到出口！点下方『重来』探索新路线"));
         LinearLayout sticks=new LinearLayout(this);
         sticks.setGravity(Gravity.CENTER);
@@ -155,21 +194,98 @@ public final class DemoActivity extends Activity implements SensorEventListener 
             gyro.setText(orientationEnabled?"陀螺微调 ON":"陀螺微调 OFF");});
     }
     private void orbitControls(LinearLayout p){
-        instructions(p,"双指连续缩放进入下层宇宙 · 单指改变视角 · 缩放无固定终点");
-        gl.setStatusListener(msg->{if(detail!=null)detail.setText(msg);});
-        Button up=Ui.button(this,"＋ 深入",0xFF2B7675);
-        Button down=Ui.button(this,"－ 远离",0xFF305A72);
-        Button density=Ui.button(this,"＋ 星体",0xFF305A72);
+        instructions(p,"单指拖动平移 · 点击星体选中 · 双指缩放，收藏可跨尺度保留");
+        gl.setStatusListener(msg->{
+            if(detail!=null&&!gl.hasSelection())detail.setText(msg);
+        });
+        gl.setSelectionListener(msg->{
+            if(detail!=null)detail.setText(msg);
+        });
+        Button orbit=Ui.button(this,"平移模式",0xFF315E65);
+        Button favorite=Ui.button(this,"☆ 收藏",0xFF315E65);
+        Button saved=Ui.button(this,"★ 列表",0xFF315E65);
         Button auto=Ui.button(this,"暂停漫游",0xFF305A72);
         Button reset=Ui.button(this,"重置",0xFF305A72);
-        controls(p,down,up,density,auto,reset);
-        up.setOnClickListener(v->gl.zoomBy(1.0));
-        down.setOnClickListener(v->gl.zoomBy(-1.0));
-        density.setOnClickListener(v->gl.addCube(1));
+        controls(p,orbit,favorite,saved,auto,reset);
+        orbit.setOnClickListener(v->{
+            boolean rot=gl.setOrbitGesture(!gl.orbitGesture());
+            orbit.setText(rot?"旋转模式":"平移模式");
+        });
+        favorite.setOnClickListener(v->{
+            if(!gl.hasSelection()){
+                detail.setText("请先单击一个星体，再点击收藏");
+                return;
+            }
+            boolean added=gl.toggleSelectedFavorite();
+            favorite.setText(added?"★ 已收藏":"☆ 收藏");
+            detail.setText(gl.selectedDescription()+
+                    " · 收藏总数 "+gl.favoritesCount());
+        });
+        gl.setSelectionListener(msg->{
+            favorite.setText(gl.isSelectedFavorite()?"★ 已收藏":"☆ 收藏");
+            if(detail!=null)detail.setText(msg);
+        });
+        saved.setOnClickListener(v->showFavorites());
         auto.setOnClickListener(v->{boolean on=gl.toggleAutoRotate();
             auto.setText(on?"暂停漫游":"恢复漫游");});
         reset.setOnClickListener(v->gl.resetUniverse());
     }
+    private Button hapticButton(){
+        Button b=Ui.button(this,hasHapticHardware?
+                (hapticsEnabled?"震动 ON":"震动 OFF"):"无振动器",0xFF315D6E);
+        b.setEnabled(hasHapticHardware);
+        b.setOnClickListener(v->{
+            hapticsEnabled=!hapticsEnabled;
+            getPreferences(0).edit().putBoolean("haptics",hapticsEnabled).apply();
+            b.setText(hapticsEnabled?"震动 ON":"震动 OFF");
+            if(hapticsEnabled)vibrateFeedback(28,110,false);
+        });
+        return b;
+    }
+    private void vibrateFeedback(int milliseconds,int amplitude,boolean throttle){
+        if(!hapticsEnabled||!hasHapticHardware)return;
+        long now=android.os.SystemClock.uptimeMillis();
+        if(throttle&&now-lastCombatBuzz<85)return;
+        if(throttle)lastCombatBuzz=now;
+        try{
+            if(Build.VERSION.SDK_INT>=26)
+                vibrator.vibrate(VibrationEffect.createOneShot(milliseconds,
+                        Math.max(1,Math.min(255,amplitude))));
+            else vibrator.vibrate(milliseconds);
+        }catch(RuntimeException ignored){}
+    }
+    private FrameLayout.LayoutParams mapLayout(){
+        int px=Ui.dp(this,mapExpanded?306:128);
+        FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(px,px,
+                Gravity.TOP|Gravity.RIGHT);
+        params.setMargins(0,Ui.dp(this,79),Ui.dp(this,14),0);
+        return params;
+    }
+    private void toggleMap(){
+        if(mapOverlay==null)return;
+        mapExpanded=!mapExpanded;
+        mapOverlay.setExpanded(mapExpanded);
+        mapOverlay.setLayoutParams(mapLayout());
+        if(mapButton!=null)mapButton.setText(mapExpanded?"小图":"大图");
+    }
+    private void showFavorites(){
+        if(gl==null)return;
+        java.util.ArrayList<String> keys=gl.favoriteKeys();
+        if(keys.isEmpty()){
+            new AlertDialog.Builder(this).setTitle("星系收藏")
+                    .setMessage("目前没有收藏。单击星体选中，再点『☆ 收藏』。")
+                    .setPositiveButton("知道了",null).show();
+            return;
+        }
+        String[] labels=new String[keys.size()];
+        for(int i=0;i<keys.size();i++)
+            labels[i]="★ 星体 "+keys.get(i)+" · 点击定位";
+        new AlertDialog.Builder(this).setTitle("我的星系收藏（"+
+                keys.size()+"）").setItems(labels,
+                (dialog,which)->gl.focusFavorite(keys.get(which)))
+                .setNegativeButton("关闭",null).show();
+    }
+
     private void togglePause(){
         paused=!paused;pauseButton.setText(paused?"继续":"暂停");
         if(gl!=null)gl.setPaused(paused);

@@ -14,7 +14,11 @@ import java.util.Random;
 /** Suika-style sensor-tilt merge game. Ball physics is intentionally lightweight,
  * not a production continuous rigid body solver. No network or assets required. */
 public final class Physics2DView extends View {
+    public interface MergeListener { void onMerge(int mergedValue,int combo); }
+    private MergeListener mergeListener;
+    public void setMergeListener(MergeListener listener){mergeListener=listener;}
     private static final int MAX_BALLS=74;
+    private final MergeDangerTimer dangerTimer=new MergeDangerTimer();
     private static final class Ball {
         float x,y,vx,vy,r;int value;float age;
         Ball(float x,float y,float vx,float vy,float r,int value){
@@ -35,7 +39,9 @@ public final class Physics2DView extends View {
             0xFFFFA78C,0xFFFFC57D,0xFFFFDF78,0xFF93E8AA,0xFF76E6D9,0xFFFF899F};
     private boolean paused=false,over=false,tiltEnabled=true,aiming=false;
     private int score=0,best=0,highest=2,next=2,combo=0;
-    private float tilt=0,aimX=0,left,top,right,bottom,warningLine,failAccum=0,mergeFlash=0;
+    private float tilt=0,aimX=0,left,top,right,bottom,warningLine,mergeFlash=0;
+    private float chainWindow=0,mergeCaptionLife=0,mergeX=0,mergeY=0;
+    private String mergeCaption="";
     private long last=0;private float accumulator=0;
     private String endReason="";
     public Physics2DView(Context c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setFocusable(true);}
@@ -46,7 +52,9 @@ public final class Physics2DView extends View {
         warningLine=top+d(105);aimX=(left+right)*.5f;reset();
     }
     public void reset(){
-        balls.clear();sparks.clear();score=0;highest=2;combo=0;failAccum=0;mergeFlash=0;
+        balls.clear();sparks.clear();score=0;highest=2;combo=0;
+        dangerTimer.reset();mergeFlash=0;chainWindow=0;
+        mergeCaptionLife=0;mergeCaption="";
         over=false;endReason="";aimX=(left+right)*.5f;next=pick();last=0;accumulator=0;
         if(right-left>d(140)){
             // A small initial stack makes the first second playable.
@@ -64,18 +72,18 @@ public final class Physics2DView extends View {
     public String gameStatus(){return over?"游戏结束 · "+endReason:"正在合成";}
     public int score(){return score;}
     public int highest(){return highest;}
+    public float dangerRemaining(){return dangerTimer.remaining();}
+    public boolean dangerActive(){return dangerTimer.elapsed()>0;}
     private float radius(int value){return (float)(d(15)*MergeRules.radiusScale(value));}
     public void addRandom(){drop();}
     public void drop(){
         if(over||paused||right-left<d(80))return;
+        // Rapid taps are legal, even when the spawn location overlaps
+        // another ball. The physics/merge solver resolves the contact.
+        // The capacity is a performance limit, NOT an instant-loss rule.
+        if(balls.size()>=MAX_BALLS)return;
         float r=radius(next),x=clamp(aimX,left+r+1,right-r-1),y=top+d(45);
-        for(Ball b:balls){
-            float dx=b.x-x,dy=b.y-y;
-            if(dx*dx+dy*dy<(b.r+r+1)*(b.r+r+1)){
-                over=true;endReason="落点被占据";invalidate();return;
-            }
-        }
-        balls.add(new Ball(x,y,0,0,r,next));
+        balls.add(new Ball(x,y,(random.nextFloat()-.5f)*d(20),0,r,next));
         next=pick();invalidate();
     }
     private static float clamp(float v,float a,float b){return Math.max(a,Math.min(b,v));}
@@ -91,6 +99,8 @@ public final class Physics2DView extends View {
         return palette[Math.min(palette.length-1,Math.max(0,exponent-1))];
     }
     private void tick(float dt){
+        chainWindow=Math.max(0,chainWindow-dt);
+        mergeCaptionLife=Math.max(0,mergeCaptionLife-dt);
         float accX=tiltEnabled?tilt*d(520):0;
         for(Ball b:balls){
             b.age+=dt;
@@ -122,9 +132,16 @@ public final class Physics2DView extends View {
                         a.r=radius(newValue);a.age=0;
                         balls.remove(j);
                         int added=MergeRules.scoreForMerge(newValue);
-                        score+=added;best=Math.max(best,score);
-                        highest=Math.max(highest,newValue);combo++;mergeFlash=.18f;
-                        sparkle(fx,fy,color(newValue));merged=true;
+                        combo=chainWindow>0?combo+1:1;
+                        chainWindow=1.25f;
+                        int bonus=(combo-1)*Math.max(2,added/8);
+                        score+=added+bonus;best=Math.max(best,score);
+                        highest=Math.max(highest,newValue);mergeFlash=.28f;
+                        mergeCaption="+"+(added+bonus)+(combo>1?"  连锁×"+combo:"");
+                        mergeCaptionLife=.80f;mergeX=fx;mergeY=fy;
+                        sparkle(fx,fy,color(newValue));
+                        if(mergeListener!=null)mergeListener.onMerge(newValue,combo);
+                        merged=true;
                         break;
                     }
                     float correction=(min-dist)*.5f+.03f;
@@ -140,15 +157,17 @@ public final class Physics2DView extends View {
             }
             if(merged)continue;
         }
-        // Danger line is the meaningful game-over threshold, not elapsed score.
-        // Allow brief launch/merge transitions above the line; sustained pile-up ends the run.
+        // A sustained stack is the ONLY game-over condition. New launch
+        // particles are exempt while falling; a brief protrusion resets
+        // immediately once cleared, it cannot add up across separate taps.
         boolean high=false;
         for(Ball b:balls){
             if(b.y-b.r<warningLine&&b.age>1.1f){high=true;break;}
         }
-        failAccum=high?failAccum+dt:Math.max(0,failAccum-dt*2);
-        if(failAccum>1.15f){over=true;endReason="球堆超过危险线";}
-        if(balls.size()>=MAX_BALLS){over=true;endReason="球池已满";}
+        dangerTimer.update(high,dt);
+        if(dangerTimer.expired()){
+            over=true;endReason="危险线连续超限 5 秒";
+        }
         for(int i=sparks.size()-1;i>=0;i--){
             Spark s=sparks.get(i);s.x+=s.dx*dt;s.y+=s.dy*dt;s.life-=dt;
             if(s.life<=0)sparks.remove(i);
@@ -171,7 +190,7 @@ public final class Physics2DView extends View {
             paint.setColor(0x1734BDD4);paint.setStrokeWidth(d(1));
             canvas.drawLine(left,y,right,y,paint);
         }
-        paint.setColor(failAccum>.2f?0xFFFF575A:0xCCF4A468);
+        paint.setColor(dangerActive()?0xFFFF575A:0xCCF4A468);
         paint.setStrokeWidth(d(2));
         for(float x=left;x<right;x+=d(12))canvas.drawLine(x,warningLine,Math.min(x+d(6),right),warningLine,paint);
         paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -182,8 +201,14 @@ public final class Physics2DView extends View {
         paint.setTextAlign(Paint.Align.RIGHT);paint.setColor(0xFF7EE6CF);
         canvas.drawText("GYRO  "+(tiltEnabled?String.format(java.util.Locale.US,"%+.0f%%",tilt*100):"OFF"),right-d(6),top-d(21),paint);
         paint.setTextAlign(Paint.Align.LEFT);
-        paint.setColor(0x55FAD3A6);paint.setTextSize(d(10));
-        canvas.drawText("DANGER",left+d(10),warningLine-d(7),paint);
+        paint.setColor(0x99FAD3A6);paint.setTextSize(d(10));
+        canvas.drawText("DANGER · 持续 5 秒才失败",left+d(10),warningLine-d(7),paint);
+        if(dangerActive()&&!over){
+            paint.setColor(0xCFFF694C);
+            float fraction=dangerTimer.elapsed()/MergeDangerTimer.LIMIT_SECONDS;
+            canvas.drawRoundRect(left,top-d(7),
+                    left+(right-left)*fraction,top-d(2),d(2),d(2),paint);
+        }
         for(Ball b:balls){
             int col=color(b.value);
             paint.setColor(0x66000000);canvas.drawCircle(b.x+d(2),b.y+d(4),b.r,paint);
@@ -199,6 +224,23 @@ public final class Physics2DView extends View {
             int alpha=(int)(Math.min(1,s.life/.48f)*255);
             paint.setColor((alpha<<24)|(s.color&0xFFFFFF));canvas.drawCircle(s.x,s.y,d(3),paint);
         }
+        if(mergeFlash>0){
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(d(3));
+            paint.setColor(((int)(mergeFlash/.28f*150)<<24)|0x00FEE4A0);
+            canvas.drawCircle(mergeX,mergeY,
+                    d(24)+(1-mergeFlash/.28f)*d(55),paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+        if(mergeCaptionLife>0){
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            paint.setTextSize(d(16));
+            int alpha=(int)(255*Math.min(1,mergeCaptionLife/.35f));
+            paint.setColor((alpha<<24)|0x00FFF2B3);
+            canvas.drawText(mergeCaption,mergeX,
+                    mergeY-d(30)-(1-mergeCaptionLife/.80f)*d(18),paint);
+        }
         if(!over){
             float rad=radius(next);
             paint.setColor(0x55FFFFFF);paint.setStrokeWidth(d(1));
@@ -208,9 +250,12 @@ public final class Physics2DView extends View {
             paint.setTextAlign(Paint.Align.CENTER);paint.setColor(0xFF102330);
             canvas.drawText(""+next,aimX,top+d(52),paint);
         }
-        if(failAccum>.1f&&!over){
-            paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(d(16));
-            paint.setColor(0xFFFF988C);canvas.drawText("⚠ 危险堆叠",getWidth()*.5f,warningLine+d(25),paint);
+        if(dangerActive()&&!over){
+            paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(d(15));
+            paint.setColor(0xFFFF988C);
+            canvas.drawText(String.format(java.util.Locale.CHINA,
+                    "⚠ 危险！%.1f 秒后失败",dangerTimer.remaining()),
+                    getWidth()*.5f,warningLine+d(25),paint);
         }
         if(over){
             paint.setColor(0xDF091827);canvas.drawRoundRect(left+d(15),getHeight()*.35f,
@@ -228,14 +273,19 @@ public final class Physics2DView extends View {
     }
     @Override public boolean onTouchEvent(MotionEvent event){
         int a=event.getActionMasked();
-        if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_MOVE){
-            if(event.getY()>=top-d(12)&&event.getY()<=bottom){
-                aimX=clamp(event.getX(),left+radius(next),right-radius(next));
+        if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN||
+                a==MotionEvent.ACTION_MOVE){
+            int pointer=a==MotionEvent.ACTION_MOVE?0:event.getActionIndex();
+            if(event.getY(pointer)>=top-d(12)&&event.getY(pointer)<=bottom){
+                aimX=clamp(event.getX(pointer),left+radius(next),right-radius(next));
                 aiming=true;invalidate();
             }
             return true;
         }
-        if(a==MotionEvent.ACTION_UP){if(aiming){drop();aiming=false;}return true;}
+        if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP){
+            if(aiming){drop();aiming=false;}
+            return true;
+        }
         if(a==MotionEvent.ACTION_CANCEL){aiming=false;return true;}
         return true;
     }

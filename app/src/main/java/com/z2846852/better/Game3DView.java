@@ -1,6 +1,7 @@
 package com.z2846852.better;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
@@ -16,6 +17,7 @@ import javax.microedition.khronos.opengles.GL10;
  * procedural, multi-level 3D cosmic zoom. No baked frames, WebView or 2D fake. */
 public final class Game3DView extends GLSurfaceView {
     public interface StatusListener {void onStatus(String status);}
+    public interface SelectionListener {void onSelection(String text);}
     private final Scene renderer;
     private final boolean maze;
     private volatile boolean paused=false,autoOrbit=true;
@@ -25,10 +27,20 @@ public final class Game3DView extends GLSurfaceView {
     private volatile double deltaOctaves=0;
     private volatile StatusListener statusListener;
     private volatile Runnable winListener;
+    private volatile SelectionListener selectionListener;
+    private final UniverseBookmarks bookmarks;
+    private final SharedPreferences bookmarkPrefs;
+    private volatile long selectedLevel=0;
+    private volatile int selectedIndex=-1;
+    private volatile boolean orbitGesture=false;
+    private volatile float panDeltaX=0,panDeltaZ=0;
     private boolean signaledWin=false;
     private float lastX,lastY,lastPinch=0,lastTwoX,lastTwoY;
+    private float touchStartX,touchStartY;private boolean dragged=false;
     public Game3DView(Context context,boolean mazeMode){
         super(context);maze=mazeMode;
+        bookmarkPrefs=context.getSharedPreferences("better_universe_favorites",0);
+        bookmarks=UniverseBookmarks.parse(bookmarkPrefs.getString("stars",""));
         setEGLContextClientVersion(2);
         setPreserveEGLContextOnPause(true);
         setEGLConfigChooser(8,8,8,8,16,0);
@@ -39,13 +51,64 @@ public final class Game3DView extends GLSurfaceView {
     public void setPaused(boolean b){paused=b;}
     public void setWinListener(Runnable action){winListener=action;}
     public void setStatusListener(StatusListener status){statusListener=status;}
+    public void setSelectionListener(SelectionListener listener){selectionListener=listener;}
+    public float playerX(){return renderer.playerX;}
+    public float playerZ(){return renderer.playerZ;}
+    public float playerYaw(){return renderer.yaw;}
+    public boolean setOrbitGesture(boolean enabled){orbitGesture=enabled;return enabled;}
+    public boolean orbitGesture(){return orbitGesture;}
+    public int favoritesCount(){synchronized(bookmarks){return bookmarks.count();}}
+    public boolean hasSelection(){return selectedIndex>=0;}
+    public String selectedName(){return !hasSelection()?"未选中天体":
+            "星体 "+selectedLevel+"/"+selectedIndex;}
+    public String selectedDescription(){
+        return !hasSelection()?"单击星体选中 · 可长期收藏":
+          "星体 "+selectedLevel+"/"+selectedIndex+
+          " · 当前层 "+UniverseMath.levelName(selectedLevel)+
+          (isSelectedFavorite()?" · ★ 已收藏":" · ☆ 未收藏");
+    }
+    public boolean isSelectedFavorite(){
+        synchronized(bookmarks){
+            return selectedIndex>=0&&bookmarks.contains(selectedLevel,selectedIndex);
+        }
+    }
+    public boolean toggleSelectedFavorite(){
+        if(selectedIndex<0)return false;
+        synchronized(bookmarks){
+            boolean added=bookmarks.toggle(selectedLevel,selectedIndex);
+            bookmarkPrefs.edit().putString("stars",bookmarks.serialize()).apply();
+            notifySelection();return added;
+        }
+    }
+    public java.util.ArrayList<String> favoriteKeys(){
+        synchronized(bookmarks){return bookmarks.list();}
+    }
+    public void focusFavorite(String key){
+        try{
+            long level=UniverseBookmarks.level(key);
+            int index=UniverseBookmarks.index(key);
+            selectedLevel=level;selectedIndex=index;
+            queueEvent(()->{
+                renderer.logZoom=level*UniverseMath.OCTAVES+.33;
+                float scale=(float)UniverseMath.scale(renderer.logZoom);
+                renderer.panX=(float)((UniverseMath.sample(level,index,0)*2-1)*4.5*scale);
+                renderer.panZ=(float)((UniverseMath.sample(level,index,2)*2-1)*4.5*scale);
+            });
+            notifySelection();
+        }catch(RuntimeException ignored){}
+    }
+    private void notifySelection(){
+        SelectionListener l=selectionListener;
+        if(l!=null)post(()->l.onSelection(selectedDescription()));
+    }
     public void resetMaze(){
         queueEvent(()->{renderer.playerX=1.5f;renderer.playerZ=1.5f;
             renderer.yaw=(float)Math.PI;renderer.pitch=0;signaledWin=false;});
     }
     public void resetUniverse(){queueEvent(()->{
         renderer.logZoom=0;renderer.azimuth=.70f;renderer.elevation=.30f;
-        renderer.time=0;});
+        renderer.time=0;renderer.panX=0;renderer.panZ=0;});
+        selectedIndex=-1;notifySelection();
     }
     public void setLook(float x,float y){lookX=x;lookY=y;}
     public void setMove(float x,float y){moveX=x;moveY=y;}
@@ -66,10 +129,11 @@ public final class Game3DView extends GLSurfaceView {
     @Override public boolean onTouchEvent(MotionEvent e){
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
-            lastX=e.getX();lastY=e.getY();lastPinch=0;return true;
+            lastX=e.getX();lastY=e.getY();lastPinch=0;
+            touchStartX=lastX;touchStartY=lastY;dragged=false;return true;
         }
         if(action==MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount()>=2){
-            lastPinch=(float)Math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
+            dragged=true;lastPinch=(float)Math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
             lastTwoX=(e.getX(0)+e.getX(1))*.5f;
             lastTwoY=(e.getY(0)+e.getY(1))*.5f;return true;
         }
@@ -81,13 +145,23 @@ public final class Game3DView extends GLSurfaceView {
                 if(lastPinch>8&&distance>8){
                     deltaOctaves+=Math.log(distance/lastPinch)/Math.log(2);
                 }
-                // Two-finger pan gently rotates the cosmic perspective.
-                deltaYaw+=(mx-lastTwoX)*.0019f;
-                deltaPitch+=(my-lastTwoY)*.0018f;
+                // Two-finger pan translates the view instead of rotating it.
+                double factor=UniverseMath.scale(renderer.logZoom);
+                panDeltaX-=(mx-lastTwoX)*.012f*factor;
+                panDeltaZ+=(my-lastTwoY)*.012f*factor;
                 lastPinch=distance;lastTwoX=mx;lastTwoY=my;
             }else{
-                deltaYaw+=(e.getX()-lastX)*.005f;
-                if(!maze)deltaPitch+=(e.getY()-lastY)*.004f;
+                float dx=e.getX()-lastX,dy=e.getY()-lastY;
+                if(Math.hypot(e.getX()-touchStartX,e.getY()-touchStartY)>12)
+                    dragged=true;
+                if(maze || orbitGesture){
+                    deltaYaw+=dx*.005f;
+                    if(!maze)deltaPitch+=dy*.004f;
+                }else{
+                    double factor=UniverseMath.scale(renderer.logZoom);
+                    panDeltaX-=dx*.012f*factor;
+                    panDeltaZ+=dy*.012f*factor;
+                }
                 lastX=e.getX();lastY=e.getY();
             }
             return true;
@@ -101,6 +175,10 @@ public final class Game3DView extends GLSurfaceView {
             return true;
         }
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+            if(!maze&&!dragged&&action==MotionEvent.ACTION_UP){
+                final float px=e.getX(),py=e.getY();
+                queueEvent(()->renderer.pickObject(px,py));
+            }
             lastPinch=0;return true;
         }
         return true;
@@ -112,7 +190,10 @@ public final class Game3DView extends GLSurfaceView {
         private final float[] projection=new float[16],view=new float[16],world=new float[16];
         private final float[] mv=new float[16],mvp=new float[16];
         private long lastNs,lastStatus;
-        private float time=0,playerX=1.5f,playerZ=1.5f,yaw=(float)Math.PI,pitch=0;
+        private float time=0,pitch=0;
+        private volatile float playerX=1.5f,playerZ=1.5f,yaw=(float)Math.PI;
+        private float panX=0,panZ=0;
+        private int surfaceW=1,surfaceH=1;
         private float azimuth=.70f,elevation=.30f;
         private double logZoom=0;
         private final String vertexShader=
@@ -164,6 +245,7 @@ public final class Game3DView extends GLSurfaceView {
             lastNs=0;
         }
         @Override public void onSurfaceChanged(GL10 gl,int w,int h){
+            surfaceW=Math.max(1,w);surfaceH=Math.max(1,h);
             GLES20.glViewport(0,0,w,h);
             Matrix.perspectiveM(projection,0,maze?72:63,(float)w/Math.max(1,h),.06f,140f);
         }
@@ -177,7 +259,8 @@ public final class Game3DView extends GLSurfaceView {
             if(maze){
                 yaw+=dYaw;
                 if(!paused){
-                    yaw-=lookX*dt*2.1f;
+                    // Previous sign inverted both horizontal look directions.
+                    yaw+=lookX*dt*2.1f;
                     pitch=Math.max(-.30f,Math.min(.35f,pitch-lookY*dt*.65f));
                     float forward=-moveY,side=moveX;
                     float amount=dt*2.02f;
@@ -200,7 +283,15 @@ public final class Game3DView extends GLSurfaceView {
             }else{
                 azimuth+=dYaw;
                 elevation=Math.max(-.12f,Math.min(1.25f,elevation+dPitch));
+                float oldScale=(float)UniverseMath.scale(logZoom);
                 logZoom=Math.max(-100000,Math.min(100000,logZoom+dOctaves));
+                float newScale=(float)UniverseMath.scale(logZoom);
+                // Pan translates with relative scale, preserving position on pinch.
+                if(UniverseMath.level(logZoom)==UniverseMath.level(logZoom-dOctaves)
+                        && oldScale>.0001f){
+                    panX*=newScale/oldScale;panZ*=newScale/oldScale;
+                }else{panX=0;panZ=0;}
+                panX+=panDeltaX;panZ+=panDeltaZ;panDeltaX=panDeltaZ=0;
                 if(!paused&&autoOrbit)azimuth+=dt*.06f;
                 float distance=9.1f;
                 Matrix.setLookAtM(view,0,
@@ -277,23 +368,58 @@ public final class Game3DView extends GLSurfaceView {
                     double rz=UniverseMath.sample(level,i,2)*2-1;
                     // Constellations are 3D, with sparse gaps like real space.
                     float spread=4.5f*scale;
-                    float x=(float)(rx*spread),y=(float)(ry*spread*.71),
-                            z=(float)(rz*spread);
+                    float x=(float)(rx*spread)-panX,y=(float)(ry*spread*.71),
+                            z=(float)(rz*spread)-panZ;
                     float size=(float)(.036+UniverseMath.sample(level,i,3)*.13)*scale;
                     float hue=(float)UniverseMath.sample(level,i,4);
                     float r=(.25f+.68f*hue)*fade;
                     float g=(.45f+.35f*(1-hue))*fade;
                     float b=(.54f+.39f*(1-hue*.5f))*fade;
-                    if(size>.003f && size<18)
-                        drawSphere(x,y,z,size,size,size,r,g,b,0,0);
+                    if(size>.003f && size<18) {
+                        if(level==selectedLevel&&i==selectedIndex){
+                            r=1.0f;g=.91f;b=.30f;
+                            drawSphere(x,y,z,size*1.22f,size*1.22f,
+                                    size*1.22f,r,g,b,0,0);
+                        }else drawSphere(x,y,z,size,size,size,r,g,b,0,0);
+                    }
                 }
             }
-            // Prominent navigational core: visually expandable, finite
-            // geometry; nesting gives an unbounded *perceived* zoom path.
-            float size=Math.min(1.1f,.32f*(float)Math.sqrt(parent));
-            float pulse=.83f+.12f*(float)Math.sin(time*.8f);
-            drawSphere(0,0,0,size,size,size,.78f*pulse,.74f*pulse,1.0f*pulse,time*5,0);
+            // No artificial "reference sphere" at the origin: the previous
+            // LOD-scaled pulsing ball looked like a broken zoom anchor.
+            // Selection / favorites retain stable level:index IDs instead.
         }
+        private void pickObject(float touchX,float touchY){
+            if(maze)return;
+            float[] pv=new float[16],clip=new float[4],pos=new float[4];
+            Matrix.multiplyMM(pv,0,projection,0,view,0);
+            long stage=UniverseMath.level(logZoom);
+            float parent=(float)UniverseMath.scale(logZoom);
+            float best=55f*55f;
+            long hitLevel=0;int hitIndex=-1;
+            for(int depth=0;depth<3;depth++){
+                long level=stage+depth;
+                float scale=(float)(parent/Math.pow(8,depth));
+                int n=depth==2?objectDensity/2:objectDensity;
+                for(int i=0;i<n;i++){
+                    float x=(float)((UniverseMath.sample(level,i,0)*2-1)*4.5*scale)-panX;
+                    float y=(float)((UniverseMath.sample(level,i,1)*2-1)*4.5*scale*.71);
+                    float z=(float)((UniverseMath.sample(level,i,2)*2-1)*4.5*scale)-panZ;
+                    pos[0]=x;pos[1]=y;pos[2]=z;pos[3]=1;
+                    Matrix.multiplyMV(clip,0,pv,0,pos,0);
+                    if(clip[3]<=.05f)continue;
+                    float sx=(clip[0]/clip[3]+1)*surfaceW*.5f;
+                    float sy=(1-clip[1]/clip[3])*surfaceH*.5f;
+                    float dx=sx-touchX,dy=sy-touchY;
+                    float sq=dx*dx+dy*dy;
+                    if(sq<best){best=sq;hitLevel=level;hitIndex=i;}
+                }
+            }
+            if(hitIndex>=0){
+                selectedLevel=hitLevel;selectedIndex=hitIndex;
+                notifySelection();
+            }
+        }
+
         private void drawCube(float x,float y,float z,float sx,float sy,float sz,
                               float r,float g,float b,float rotation,int material){
             drawObject(cube,cubeVertices,x,y,z,sx,sy,sz,r,g,b,rotation,material);

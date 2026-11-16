@@ -28,6 +28,10 @@ jobs:
           gradle-version: '8.9'
       - name: Unit tests and APK
         run: gradle --no-daemon -PappBuildNumber="$GITHUB_RUN_NUMBER" :app:testDebugUnitTest :app:assembleDebug
+      - name: Verify signing certificate and app metadata
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 3
       - name: Copy apk
         run: cp app/build/outputs/apk/debug/app-debug.apk better-game-lab.apk
       - uses: actions/upload-artifact@v4
@@ -41,13 +45,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag="v0.2.$((GITHUB_RUN_NUMBER - 3))"
+          tag="v0.3.$((GITHUB_RUN_NUMBER - 5))"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" better-game-lab.apk --clobber
             gh release edit "$tag" --latest
           else
             gh release create "$tag" "better-game-lab.apk#Android APK" --target "$GITHUB_SHA" \
               --title "Better Game Lab $tag" \
-              --notes "v0.2 upgrade: tilt-controlled 1024 ball-merging with scoring and overflow; shooter with enemy/player HP, damage numbers, enemy fire, boss waves; original synthesized Backrooms ambient with dual thumbsticks and gyro correction; GLES2 infinite-looking layered procedural universe pinch zoom. Personal test build, not a production game." --latest
+              --notes "v0.3: 1024 rapid taps and 5-second sustained overflow countdown, merge combos, optional haptics; shooter hit sparks, armor flashes, explosion particles and optional haptics; Backrooms corrected stick yaw and live expandable mini/full map; galaxy pan, tap select and persistent favorites, center pulse removed. Personal prototype, not production-grade." --latest
           fi
           echo "APK https://github.com/$GH_REPO/releases/latest/download/better-game-lab.apk"

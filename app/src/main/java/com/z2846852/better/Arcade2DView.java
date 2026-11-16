@@ -16,8 +16,13 @@ import java.util.Random;
 /** Arcade shooter: visible enemy HP, damage numbers, enemy attacks, boss waves,
  * pickups, score, restart. Everything is simulated and drawn on device. */
 public final class Arcade2DView extends View {
+    public interface CombatListener {
+        void onFeedback(boolean killed,boolean playerHit,int power);
+    }
+    private CombatListener combatListener;
+    public void setCombatListener(CombatListener listener){combatListener=listener;}
     static final class Enemy {
-        float x,y,r,speed,phase,fireClock;int hp,maxHp,attack;boolean boss;
+        float x,y,r,speed,phase,fireClock,hitFlash;int hp,maxHp,attack;boolean boss;
         Enemy(float x,float y,float r,float speed,int health,int damage,boolean boss){
             this.x=x;this.y=y;this.r=r;this.speed=speed;hp=maxHp=health;
             attack=damage;this.boss=boss;
@@ -36,6 +41,13 @@ public final class Arcade2DView extends View {
             this.x=x;this.y=y;this.text=text;this.color=color;life=.65f;
         }
     }
+    private static final class Impact {
+        float x,y,vx,vy,life,full,size;int color;
+        Impact(float x,float y,float vx,float vy,float life,float size,int color){
+            this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.life=full=life;
+            this.size=size;this.color=color;
+        }
+    }
     private static final class Pickup {
         float x,y;boolean heal;Pickup(float x,float y,boolean heal){this.x=x;this.y=y;this.heal=heal;}
     }
@@ -45,6 +57,8 @@ public final class Arcade2DView extends View {
     private final ArrayList<Bullet> bullets=new ArrayList<>();
     private final ArrayList<Floating> floats=new ArrayList<>();
     private final ArrayList<Pickup> drops=new ArrayList<>();
+    private final ArrayList<Impact> impacts=new ArrayList<>();
+    private float hitScreenFlash=0,explosionFlash=0;
     private float shipX,shipY,shipTarget,spawnClock=0,shotClock=0,invulnerable=0;
     private float accumulator=0,worldTime=0;
     private int score=0,wave=1,playerHp=100,gun=1,bossesDefeated=0;
@@ -59,6 +73,7 @@ public final class Arcade2DView extends View {
     public int playerHp(){return playerHp;}
     public void reset(){
         enemies.clear();bullets.clear();floats.clear();drops.clear();
+        impacts.clear();hitScreenFlash=0;explosionFlash=0;
         score=0;wave=1;kills=0;gun=1;playerHp=maxHp=100;
         bossesDefeated=0;spawnClock=0;shotClock=0;worldTime=0;invulnerable=0;
         accumulator=0;last=0;gameOver=false;shipX=shipTarget=getWidth()*.5f;
@@ -82,16 +97,32 @@ public final class Arcade2DView extends View {
         enemies.add(new Enemy(x,d(95)-r,r,d(45+currentWave*7+rng.nextInt(27)),hp,8+currentWave,false));
     }
     private boolean hasBoss(){for(Enemy e:enemies)if(e.boss)return true;return false;}
+    private void burst(float x,float y,int count,boolean large,int color){
+        for(int i=0;i<count;i++){
+            float angle=(float)(rng.nextFloat()*Math.PI*2);
+            float speed=d((large?110:65)+rng.nextInt(large?150:75));
+            float duration=large?.52f:.26f;
+            impacts.add(new Impact(x,y,
+                    (float)Math.cos(angle)*speed,(float)Math.sin(angle)*speed,
+                    duration,d(large?3.7f:2.2f),color));
+        }
+        if(impacts.size()>330)impacts.subList(0,impacts.size()-330).clear();
+    }
     private void damagePlayer(int amount){
         if(invulnerable>0||gameOver)return;
         playerHp=Math.max(0,playerHp-amount);
-        invulnerable=.45f;
+        invulnerable=.45f;hitScreenFlash=.20f;
+        burst(shipX,shipY,11,true,0xFFFF766E);
+        if(combatListener!=null)combatListener.onFeedback(false,true,amount);
         floats.add(new Floating(shipX,shipY-d(25),"-"+amount,0xFFFF8185));
         if(playerHp==0)gameOver=true;
     }
     private void explode(Enemy e){
         score+=e.boss?350:15+wave*2;kills++;
         floats.add(new Floating(e.x,e.y,e.boss?"BOSS +350":"+"+(15+wave*2),0xFFFFD384));
+        burst(e.x,e.y,e.boss?42:18,true,e.boss?0xFFFFCA6F:0xFFFE7EAF);
+        explosionFlash=Math.max(explosionFlash,e.boss?.25f:.08f);
+        if(combatListener!=null)combatListener.onFeedback(true,false,e.boss?160:55);
         if(e.boss){bossesDefeated++;wave++;}
         else if(kills%11==0){wave++;}
         if(rng.nextInt(e.boss?1:10)==0){drops.add(new Pickup(e.x,e.y,rng.nextBoolean()));}
@@ -100,6 +131,9 @@ public final class Arcade2DView extends View {
         if(gameOver)return;
         worldTime+=dt;spawnClock+=dt;shotClock+=dt;
         invulnerable=Math.max(0,invulnerable-dt);
+        hitScreenFlash=Math.max(0,hitScreenFlash-dt);
+        explosionFlash=Math.max(0,explosionFlash-dt);
+        for(Enemy e:enemies)e.hitFlash=Math.max(0,e.hitFlash-dt);
         shipX+=(shipTarget-shipX)*Math.min(1,12*dt);
         shipX=Math.max(d(25),Math.min(getWidth()-d(25),shipX));
         if(spawnClock>Math.max(.22f,.85f-wave*.035f)){
@@ -152,7 +186,10 @@ public final class Arcade2DView extends View {
                 for(Iterator<Enemy> eIter=enemies.iterator();eIter.hasNext();){
                     Enemy e=eIter.next();float dx=e.x-b.x,dy=e.y-b.y;
                     if(dx*dx+dy*dy<(e.r+b.r)*(e.r+b.r)){
-                        e.hp-=b.damage;
+                        e.hp-=b.damage;e.hitFlash=.12f;
+                        burst(b.x,b.y,e.boss?7:4,false,0xFFFFE7A3);
+                        if(combatListener!=null)
+                            combatListener.onFeedback(false,false,b.damage);
                         floats.add(new Floating(e.x+rng.nextInt(19)-9,e.y-d(10),
                                 "-"+b.damage,0xFFFFE59B));
                         if(e.hp<=0){eIter.remove();explode(e);}
@@ -185,6 +222,11 @@ public final class Arcade2DView extends View {
             Floating f=iter.next();f.y-=d(36)*dt;f.life-=dt;
             if(f.life<=0)iter.remove();
         }
+        for(Iterator<Impact> iter=impacts.iterator();iter.hasNext();){
+            Impact f=iter.next();f.x+=f.vx*dt;f.y+=f.vy*dt;
+            f.vx*=.962f;f.vy*=.962f;f.life-=dt;
+            if(f.life<=0)iter.remove();
+        }
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
@@ -212,17 +254,42 @@ public final class Arcade2DView extends View {
         c.drawText("HP "+playerHp+"/"+maxHp,getWidth()-d(13),d(118),paint);
         paint.setTextAlign(Paint.Align.LEFT);
         for(Bullet b:bullets){
-            paint.setColor(b.hostile?0xFFFF806F:0xFF7BFFE0);
+            paint.setStrokeWidth(Math.max(d(1.4f),b.r*.75f));
+            paint.setColor(b.hostile?0x66FF8049:0x6684FFFF);
+            c.drawLine(b.x-b.vx*.025f,b.y-b.vy*.025f,b.x,b.y,paint);
+            paint.setColor(b.hostile?0xFFFF8650:0xFFB8FFFE);
             c.drawCircle(b.x,b.y,b.r,paint);
-            paint.setColor(b.hostile?0x44FF6B69:0x5547F7D9);c.drawCircle(b.x,b.y,b.r*2.1f,paint);
+            paint.setColor(b.hostile?0x55FF6B69:0x5547F7D9);
+            c.drawCircle(b.x,b.y,b.r*2.2f,paint);
         }
         for(Enemy e:enemies){
-            paint.setColor(e.boss?0xFFC18AFF:0xFFEC7582);
             float rr=e.r;
-            Path path=new Path();path.moveTo(e.x,e.y-rr);
-            path.lineTo(e.x+rr,e.y);path.lineTo(e.x,e.y+rr);
-            path.lineTo(e.x-rr,e.y);path.close();c.drawPath(path,paint);
-            paint.setColor(0xFFFFDCB4);c.drawCircle(e.x,e.y,rr*.20f,paint);
+            // Procedural multi-layer enemy sprite (no copyrighted assets).
+            // Bright damage flash, armored wings, glowing reactor and exhaust.
+            c.save();c.translate(e.x,e.y);
+            paint.setColor(e.hitFlash>0?0xFFFFFFFF:
+                    e.boss?0xFF9C72E4:0xFFE44872);
+            Path wing=new Path();
+            wing.moveTo(0,-rr);wing.lineTo(rr*.23f,-rr*.35f);
+            wing.lineTo(rr*.97f,rr*.62f);
+            wing.lineTo(rr*.44f,rr*.33f);
+            wing.lineTo(0,rr*.79f);
+            wing.lineTo(-rr*.44f,rr*.33f);
+            wing.lineTo(-rr*.97f,rr*.62f);
+            wing.lineTo(-rr*.23f,-rr*.35f);wing.close();
+            c.drawPath(wing,paint);
+            paint.setColor(e.boss?0xFF311D65:0xFF602342);
+            Path armor=new Path();armor.moveTo(0,-rr*.82f);
+            armor.lineTo(rr*.32f,rr*.28f);armor.lineTo(0,rr*.54f);
+            armor.lineTo(-rr*.32f,rr*.28f);armor.close();c.drawPath(armor,paint);
+            paint.setColor(0xFFA7F8FF);
+            c.drawCircle(0,-rr*.08f,rr*.16f,paint);
+            paint.setColor(0x55A8F5FF);
+            c.drawCircle(0,-rr*.08f,rr*.31f,paint);
+            paint.setColor(0xFFFFC46A);
+            c.drawOval(-rr*.45f,rr*.48f,-rr*.24f,rr*.92f,paint);
+            c.drawOval(rr*.24f,rr*.48f,rr*.45f,rr*.92f,paint);
+            c.restore();
             float barW=rr*2.1f,barY=e.y-rr-d(12);
             paint.setColor(0xFF344559);c.drawRoundRect(e.x-barW/2,barY,
                     e.x+barW/2,barY+d(5),d(2),d(2),paint);
@@ -240,6 +307,21 @@ public final class Arcade2DView extends View {
             paint.setColor(0xFF183047);paint.setTextSize(d(9));paint.setTextAlign(Paint.Align.CENTER);
             c.drawText(drop.heal?"HP":"ATK",drop.x,drop.y+d(3),paint);
         }
+        for(Impact f:impacts){
+            float fade=Math.max(0,f.life/f.full);
+            paint.setColor(((int)(fade*255)<<24)|(f.color&0xFFFFFF));
+            c.drawCircle(f.x,f.y,Math.max(.1f,f.size*fade),paint);
+            paint.setColor(((int)(fade*60)<<24)|(f.color&0xFFFFFF));
+            c.drawCircle(f.x,f.y,Math.max(.1f,f.size*2.4f*fade),paint);
+        }
+        if(hitScreenFlash>0){
+            paint.setColor(((int)(70*hitScreenFlash/.20f)<<24)|0x00FF3840);
+            c.drawRect(0,0,getWidth(),getHeight(),paint);
+        }
+        if(explosionFlash>0){
+            paint.setColor(((int)(35*Math.min(1,explosionFlash/.25f))<<24)|0x00FFDFB0);
+            c.drawRect(0,0,getWidth(),getHeight(),paint);
+        }
         for(Floating f:floats){
             paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(d(13));
             paint.setColor(((int)(255*Math.min(1,f.life/.55f))<<24)|(f.color&0xffffff));
@@ -250,7 +332,16 @@ public final class Arcade2DView extends View {
             ship.lineTo(shipX+d(22),shipY+d(20));
             ship.lineTo(shipX,shipY+d(11));ship.lineTo(shipX-d(22),shipY+d(20));ship.close();
             paint.setColor(0xFF5FBDFC);c.drawPath(ship,paint);
+            paint.setColor(0xFF18497F);
+            Path fuselage=new Path();fuselage.moveTo(shipX,shipY-d(19));
+            fuselage.lineTo(shipX+d(9),shipY+d(13));
+            fuselage.lineTo(shipX,shipY+d(4));
+            fuselage.lineTo(shipX-d(9),shipY+d(13));fuselage.close();
+            c.drawPath(fuselage,paint);
             paint.setColor(0xFFFFD083);c.drawCircle(shipX,shipY,d(5),paint);
+            paint.setColor(0xFF7FECFF);
+            c.drawOval(shipX-d(7),shipY+d(17),shipX-d(2),shipY+d(28),paint);
+            c.drawOval(shipX+d(2),shipY+d(17),shipX+d(7),shipY+d(28),paint);
         }
         if(gameOver){
             paint.setColor(0xDF061525);c.drawRoundRect(d(22),getHeight()*.34f,
