@@ -1,56 +1,54 @@
-# Better Game Lab · Android 2D / 3D 游戏能力实验室
+# Better Game Lab · v0.2.0
 
-本仓库是**独立于 z2846852/apk** 的 Android App，提供四个可实际操作的游戏/图形学 Demo。使用原生 Java、Android Canvas 和真正的 OpenGL ES 2.0，不依赖 Unity、Godot、第三方游戏素材或云端服务。
+在 Android 手机上验证 **可玩的游戏机制、陀螺仪、2D 物理、GPU 三维和连续程序化缩放**。原生 Java，Canvas 2D 与 OpenGL ES 2.0，不需要 Unity、联网或云端素材。
 
-## 安装
+**[下载最新 APK](https://github.com/z2846852/better/releases/latest/download/better-game-lab.apk)** · [所有版本](https://github.com/z2846852/better/releases) · [GitHub Actions](https://github.com/z2846852/better/actions)
 
-[最新版 APK](https://github.com/z2846852/better/releases/latest/download/better-game-lab.apk) · [所有版本](https://github.com/z2846852/better/releases) · [Actions](https://github.com/z2846852/better/actions)
+> 仓库为 Private，需有 GitHub 权限。v0.2 使用仓库内的固定**开发测试签名**，后续版本可覆盖安装；由于 v0.1 使用 Actions 临时 debug 签名，v0.1 升级 v0.2 可能需要先卸载旧版。会清除旧版本地数据。该签名绝不能用于正式产品。
 
-> 仓库为 Private，Release 下载需要有权限的 GitHub 账号。APK 是 GitHub Actions 生成的测试签名构建，各次构建可能使用不同调试签名；如果签名不同，不能直接覆盖安装。
+## 四款游戏
 
-## 可操作 Demo
+| 模式 | 操作和真正可玩的目标 | 当前技术限制 |
+|---|---|---|
+| **01 · 1024 陀螺合成球** | 手指左右选落点，松手投放；手机左右倾斜通过姿态传感器改变横向加速度；相同 2/4/8… 数值合并、加分并升级，堆过红色危险线结束并显示总分。可关闭姿态影响。 | 离散圆碰撞，非严格刚体引擎；部分手机不支持旋转向量传感器，回退加速度计或仅触摸。 |
+| **02 · 雷电弹幕** | 左右滑动控制飞船自动射击；敌人有可见 HP、攻击值/伤害数字，会向玩家射击；玩家有 HP，定期 Boss，掉落回血与火力升级；死亡结算分数。 | 简化单关卡敌人 AI、无高端特效和关卡编辑器。 |
+| **03 · 后室逃脱** | 程序化可达 15×15 迷宫，黄墙、地毯、顶灯、雾化。**左虚拟摇杆调方向（角度）**，**右虚拟摇杆前后移动/横移**；手机陀螺仪只微调朝向。寻找绿色出口。原创 8 秒合成低频氛围循环，可静音。 | 纹理基于 shader 程序生成；无真实 PBR、动态阴影、敌人 AI；实体手机 GPU 与声音兼容性需实测。 |
+| **04 · 无垠宇宙** | 原生 OpenGL ES 2.0 三维 UV 球体和真实深度缓冲；双指连续捏合可跨越层级并无限感知缩放；单指转视角、双指平移旋转视野、手动深一层/远一层、星体密度、自动漫游。 | **无限缩放是多层程序化 LOD 的错觉**，不是无限精度/无限实体的天文仿真。数值范围做了保护。 |
 
-| Demo | 渲染技术 | 玩法与可验证能力 | 目前不提供 |
-|---|---|---|---|
-| 2D 弹球物理沙盒 | Android Canvas | 手指拖曳发射、重力、边界反弹、弹性双球碰撞、随机增加球、关闭重力 | 稳定刚体求解器、连续碰撞检测、真实摩擦 | 
-| 2D 星际闪避 | Android Canvas | 手指移动飞船、自动射击、陨石生成、子弹碰撞、生命/得分/重新开始 | 美术素材系统、多人联机、剧情 | 
-| 3D 迷宫探索 | **OpenGL ES 2.0** | 实际透视矩阵、深度测试、shader 光照、触摸环顾、四键移动、墙体碰撞、到达出口 | 真实 PBR、动态阴影、NavMesh、复杂物理 | 
-| 3D 立方体星系 | **OpenGL ES 2.0** | 多立方体动态运动、法线光照、深度遮挡、自由旋转视角、双指缩放、增减立方体 | 商业渲染引擎、高端特效、模型导入 | 
+### 1 · 合成球规则
 
-3D 的对象不是截图或者假透视；真实顶点/法线数据进入 OpenGL 顶点着色器，透视投影/模型/观察矩阵决定透视关系，z-buffer 决定正确的深度遮挡。纯数学与地图可达性由 JVM 单元测试覆盖；**实际 GPU 驱动兼容性仍需手机实测**。
+- 合并同一数值，`2 + 2 = 4`，一直到 `512 + 512 = 1024`。
+- 每次合并得分增加**新球上的数字**。`1024` 为本模式最大可合成数值，不再继续合并。
+- 上部危险线被堆叠球持续压住约 1.15 秒时判输；落球点被占据或球数量超过上限同样判输。最终分数显示在结算卡。
+- 触摸滑动瞄准后松手投放；真实手机姿态会影响重力的**横向分量**，不是凭空用陀螺仪模拟真实物理。
 
-## 旧版 `apk` 清洗小游戏为什么容易有缺陷？
+### 2 · 射击规则
 
-基于其 `CleaningGameEngine.java`、`GameSpatialPlanner.java`、`GameCameraFrustum.java` 与 `CoverageRepairPlanner.java` 源码检查：
+- 飞船有 100 HP，命中敌弹/接触敌人扣血；击中敌人显示伤害数字，生命值归零结算。
+- 敌人有 HP 条及整数生命值，随波次逐渐增加。每 5 波生成 Boss；击败 Boss 可推进关卡。
+- 敌人概率掉落 **HP 回复** 或 **ATK 火力升级**；二级以上火力自动三连射。
 
-1. **世界真值冒充视觉观测**：`GameCameraFrustum.observe()` 从完整内部清洗地图和机器人真实世界坐标计算“可见目标”，并不等于摄像头图像识别结果。把它当传感器会掩盖定位误差、模糊和误检。
-2. **补扫不等于路径规划**：漏扫块聚类后主要输出目标 `x`，缺少完整的路径可达性、几何避障、补扫结束条件与边界安全证明。识别到漏扫，并不代表机器人一定能扫到。
-3. **决策仍有隐藏任务状态**：运行行为不仅由画面和位姿决定，仍依赖 `lane`、`direction`、`repairing` 等任务变量；任意迁移位置时未同步恢复完整任务约束。
-4. **没有充分的随机长跑测试**：少量固定种子和单次状态断言不能检验死循环、无进展、覆盖率、有限时间完成或极端扰动下的稳定性。
-5. **相机与仿真的验证应分离**：游戏拥有地面地图和精确姿态，现实摄像头不具备这样的信息。真实机载状态估计需要外参、里程计、IMU、视觉模型和误差传播。
+### 3 · 后室控制与音乐
 
-这些是**静态代码审查的结论**，并非对 vivo 手机上特定故障的完整复现；无法据此断言所有卡住都是上述同一个原因。
+- 后室使用真实 OpenGL ES 2.0 shader、透视/深度测试和可复现的随机迷宫。
+- 双摇杆同时可用，左摇杆横向调整摄像头朝向、纵向微调俯仰；右摇杆纵向前后走、横向平移。无需依赖触屏画面拖动来控制人物。
+- `TYPE_GYROSCOPE` 可用时给方向附加很轻的角速度校正，无陀螺仪时仍可用双摇杆。
+- 声音是 `AudioTrack` 在本机生成的**原创和弦 + 通风/荧光灯低频氛围**，不是现有歌曲的 MIDI 文件。点击音乐键可以静音。无音乐版权依赖。
 
-## 目录
+### 4 · 无垠宇宙实现说明
 
-- `app/src/main/java/com/z2846852/better/MainActivity.java`：模式列表
-- `DemoActivity.java`：各模式交互与控件
-- `Physics2DView.java`、`Arcade2DView.java`：Canvas 2D
-- `Game3DView.java`、`Geometry3D.java`：GPU 3D 顶点/片元 shader 与几何体
-- `MazeModel.java`：无 Android 依赖的迷宫碰撞和可达性
-- `app/src/test/`：迷宫图连通性、墙体碰撞、立方体法线的单元测试
-- `.github/workflows/android.yml`：测试、编译、Release APK
+程序化星体由确定性哈希产生，视角由透视相机控制。缩放变量采用以 2 为底的对数，每 3 个 octave 进入新层级。渲染当前层与后两层；在分界处“子层”会成为新“父层”，维持连续缩放的视觉感受。球面由 UV 网格三角形组成，顶点法线参与着色；不是一张无限背景图。
 
-## 构建
+## 旧版清洗游戏（另一个仓库）的已知架构缺陷
 
-Java 17、Android SDK 35、Gradle 8.9、Android Gradle Plugin 8.7.3。
+详见 [`z2846852/apk`](https://github.com/z2846852/apk) 源码：状态决策被描述为无时间依赖，但仍依赖 `lane`、`direction`、`repairing` 等任务状态；`GameCameraFrustum.observe()` 基于仿真世界的真实坐标和完整地图而不是实际摄像头图像；补扫聚类后只取一个局部目标而未证明整条路径可达。此前的单元测试未覆盖复杂随机长跑、无进展和完整覆盖率验收。这些是静态代码观察，不能据此断定你的每次实机卡顿根因都相同。
 
-```bash
-gradle :app:testDebugUnitTest :app:assembleDebug
-```
+## 构建和验证
 
-构建产物：`app/build/outputs/apk/debug/app-debug.apk`。应用不要求相机、互联网或定位权限。
+- Java 17、Gradle 8.9、Android Gradle Plugin 8.7.3、SDK 35，最低 Android 7（API 24）
+- `gradle :app:testDebugUnitTest :app:assembleDebug`
+- GitHub Actions 负责单元测试、APK 编译与 Releases 发布。
+- 源码：`Physics2DView.java`、`MergeRules.java`、`Arcade2DView.java`、`Game3DView.java`、`JoystickView.java`、`BackroomsAudio.java`、`MazeModel.java`、`UniverseMath.java`。
+- 测试包括迷宫可达性/碰撞、真实 3D 球网格顶点法线、1024 合并规则、宇宙连续尺度边界。
 
-## 能力边界
-
-当前代码规模适合原型和原理验证，不等于经过性能优化的成熟游戏。Canvas 物理使用离散碰撞求解，可能出现高速穿透。OpenGL ES 3D 是真实 GPU 渲染，但没有复杂模型、纹理资源、阴影/后处理、多线程 ECS 和场景编辑器。帧率、触控体验、发热与驱动兼容性必须使用具体手机评估。
+**验证边界：** 通过 Java 单元测试与 GitHub Actions 编译只代表工程通过检查；传感器、音频、OpenGL 性能、触控手感和长时稳定性必须在你的 vivo 手机上的实际构建中验收。无广告、无联网、无相机/定位权限。

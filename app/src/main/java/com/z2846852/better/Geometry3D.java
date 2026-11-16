@@ -13,6 +13,31 @@ public final class Geometry3D {
         quad(data,at,-h,-h,-h,h,-h,-h,h,-h,h,-h,-h,h,0,-1,0);
         return data;
     }
+    /** UV sphere with per-vertex normals; real triangles for GLES rendering. */
+    public static float[] sphereVertices(){
+        final int slices=12,stacks=8;
+        float[] out=new float[slices*stacks*6*6];
+        int[] offset={0};
+        for(int j=0;j<stacks;j++){
+            double t0=Math.PI*j/stacks,t1=Math.PI*(j+1)/stacks;
+            for(int i=0;i<slices;i++){
+                double p0=2*Math.PI*i/slices,p1=2*Math.PI*(i+1)/slices;
+                sphereVertex(out,offset,t0,p0);
+                sphereVertex(out,offset,t1,p0);
+                sphereVertex(out,offset,t1,p1);
+                sphereVertex(out,offset,t0,p0);
+                sphereVertex(out,offset,t1,p1);
+                sphereVertex(out,offset,t0,p1);
+            }
+        }
+        return out;
+    }
+    private static void sphereVertex(float[] out,int[] off,double theta,double phi){
+        float nx=(float)(Math.sin(theta)*Math.cos(phi));
+        float ny=(float)Math.cos(theta);
+        float nz=(float)(Math.sin(theta)*Math.sin(phi));
+        vertex(out,off,nx*.5f,ny*.5f,nz*.5f,nx,ny,nz);
+    }
     private static void quad(float[] d,int[] at,
                              float ax,float ay,float az,float bx,float by,float bz,
                              float cx,float cy,float cz,float dx,float dy,float dz,

@@ -4,14 +4,23 @@ def buildNumber = (project.findProperty('appBuildNumber') ?: '1').toString().toI
 android {
     namespace 'com.z2846852.better'
     compileSdk 35
+    signingConfigs {
+        debug {
+            // ONLY for this personal test APK. Never reuse for production.
+            storeFile rootProject.file('dev-signing/better-debug.jks')
+            storePassword 'android'
+            keyAlias 'betterdebug'
+            keyPassword 'android'
+        }
+    }
     defaultConfig {
         applicationId 'com.z2846852.better'
         minSdk 24
         targetSdk 34
         versionCode buildNumber
-        versionName '0.1.' + Math.max(0,buildNumber-1)
+        versionName '0.2.' + Math.max(0,buildNumber-2)
     }
-    buildTypes { debug { } }
+    buildTypes { debug { signingConfig signingConfigs.debug } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

@@ -12,167 +12,299 @@ import java.nio.FloatBuffer;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
-/** Real GPU 3D: GLES2 shaders, normal-based lighting, z-buffer and 3D matrices. */
+/** Actual GLES 2.0: vertex/normal shaders, depth buffer, 3D camera and
+ * procedural, multi-level 3D cosmic zoom. No baked frames, WebView or 2D fake. */
 public final class Game3DView extends GLSurfaceView {
+    public interface StatusListener {void onStatus(String status);}
     private final Scene renderer;
     private final boolean maze;
-    private volatile boolean paused=false,autoOrbit=true,turnLeft,turnRight,forward,backward;
-    private volatile int cubeCount=12;
-    private volatile float deltaYaw=0,deltaPitch=0,deltaZoom=0;
-    private volatile Runnable onWin;
-    private boolean goalSignaled=false;
-    private float lastX,lastY,lastPinch=0;
+    private volatile boolean paused=false,autoOrbit=true;
+    private volatile float lookX=0,lookY=0,moveX=0,moveY=0;
+    private volatile int objectDensity=110;
+    private volatile float deltaYaw=0,deltaPitch=0;
+    private volatile double deltaOctaves=0;
+    private volatile StatusListener statusListener;
+    private volatile Runnable winListener;
+    private boolean signaledWin=false;
+    private float lastX,lastY,lastPinch=0,lastTwoX,lastTwoY;
     public Game3DView(Context context,boolean mazeMode){
         super(context);maze=mazeMode;
         setEGLContextClientVersion(2);
         setPreserveEGLContextOnPause(true);
+        setEGLConfigChooser(8,8,8,8,16,0);
         renderer=new Scene();setRenderer(renderer);
         setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+        setContentDescription(maze?"3D 后室迷宫，双摇杆探索":"3D 层级宇宙，可双指连续缩放");
     }
-    public void setPaused(boolean value){paused=value;}
-    public void setWinListener(Runnable listener){onWin=listener;}
-    public void resetMaze(){queueEvent(()->{renderer.playerX=1.5f;renderer.playerZ=1.5f;renderer.yaw=(float)Math.PI;goalSignaled=false;});}
+    public void setPaused(boolean b){paused=b;}
+    public void setWinListener(Runnable action){winListener=action;}
+    public void setStatusListener(StatusListener status){statusListener=status;}
+    public void resetMaze(){
+        queueEvent(()->{renderer.playerX=1.5f;renderer.playerZ=1.5f;
+            renderer.yaw=(float)Math.PI;renderer.pitch=0;signaledWin=false;});
+    }
+    public void resetUniverse(){queueEvent(()->{
+        renderer.logZoom=0;renderer.azimuth=.70f;renderer.elevation=.30f;
+        renderer.time=0;});
+    }
+    public void setLook(float x,float y){lookX=x;lookY=y;}
+    public void setMove(float x,float y){moveX=x;moveY=y;}
+    public void applyGyroYaw(float radians){
+        // Small gyro correction, not a second movement system.
+        deltaYaw+=Math.max(-.06f,Math.min(.06f,radians));
+    }
     public void setControl(int type,boolean active){
-        if(type==0)turnLeft=active;else if(type==1)forward=active;
-        else if(type==2)backward=active;else if(type==3)turnRight=active;
+        // Compatibility with older four-button controls.
+        if(type==0)lookX=active?1:0;
+        else if(type==3)lookX=active?-1:0;
+        else if(type==1)moveY=active?-1:0;
+        else if(type==2)moveY=active?1:0;
     }
-    public void addCube(int n){cubeCount=Math.max(2,Math.min(36,cubeCount+n));}
+    public void addCube(int count){objectDensity=Math.max(30,Math.min(260,objectDensity+count*20));}
     public boolean toggleAutoRotate(){autoOrbit=!autoOrbit;return autoOrbit;}
+    public void zoomBy(double octaves){deltaOctaves+=octaves;}
     @Override public boolean onTouchEvent(MotionEvent e){
         int action=e.getActionMasked();
-        if(action==MotionEvent.ACTION_DOWN){lastX=e.getX();lastY=e.getY();lastPinch=0;return true;}
+        if(action==MotionEvent.ACTION_DOWN){
+            lastX=e.getX();lastY=e.getY();lastPinch=0;return true;
+        }
+        if(action==MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount()>=2){
+            lastPinch=(float)Math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
+            lastTwoX=(e.getX(0)+e.getX(1))*.5f;
+            lastTwoY=(e.getY(0)+e.getY(1))*.5f;return true;
+        }
         if(action==MotionEvent.ACTION_MOVE){
-            if(e.getPointerCount()>1&&!maze){
-                float dx=e.getX(0)-e.getX(1),dy=e.getY(0)-e.getY(1);
-                float dist=(float)Math.hypot(dx,dy);
-                if(lastPinch>0)deltaZoom+= (lastPinch-dist)*.014f;
-                lastPinch=dist;
+            if(!maze&&e.getPointerCount()>=2){
+                float mx=(e.getX(0)+e.getX(1))*.5f;
+                float my=(e.getY(0)+e.getY(1))*.5f;
+                float distance=(float)Math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
+                if(lastPinch>8&&distance>8){
+                    deltaOctaves+=Math.log(distance/lastPinch)/Math.log(2);
+                }
+                // Two-finger pan gently rotates the cosmic perspective.
+                deltaYaw+=(mx-lastTwoX)*.0019f;
+                deltaPitch+=(my-lastTwoY)*.0018f;
+                lastPinch=distance;lastTwoX=mx;lastTwoY=my;
             }else{
-                float dx=e.getX()-lastX,dy=e.getY()-lastY;
-                deltaYaw+=dx*.006f;
-                if(!maze)deltaPitch+=dy*.004f;
+                deltaYaw+=(e.getX()-lastX)*.005f;
+                if(!maze)deltaPitch+=(e.getY()-lastY)*.004f;
                 lastX=e.getX();lastY=e.getY();
             }
             return true;
         }
-        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){lastPinch=0;return true;}
+        if(action==MotionEvent.ACTION_POINTER_UP){
+            lastPinch=0;
+            int remaining=1-e.getActionIndex();
+            if(remaining>=0&&remaining<e.getPointerCount()){
+                lastX=e.getX(remaining);lastY=e.getY(remaining);
+            }
+            return true;
+        }
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+            lastPinch=0;return true;
+        }
         return true;
     }
-    private final class Scene implements GLSurfaceView.Renderer {
-        private int program,positionAttr,normalAttr,mvpUni,modelUni,colorUni;
-        private FloatBuffer mesh;
-        private final float[] projection=new float[16],view=new float[16],world=new float[16],mv=new float[16],mvp=new float[16];
-        private int vertices;
-        private long lastNs;
-        private float t=0,playerX=1.5f,playerZ=1.5f,yaw=(float)Math.PI;
-        private float azimuth=0.65f,elevation=0.42f,zoom=9.0f;
-        private final String vs="attribute vec3 aPosition; attribute vec3 aNormal; uniform mat4 uMVP; uniform mat4 uModel; varying vec3 vNormal; varying vec3 vWorld; void main(){ vec4 world=uModel*vec4(aPosition,1.0); vWorld=world.xyz; vNormal=mat3(uModel)*aNormal; gl_Position=uMVP*vec4(aPosition,1.0); }";
-        private final String fs="precision mediump float; varying vec3 vNormal; varying vec3 vWorld; uniform vec4 uColor; void main(){ vec3 n=normalize(vNormal); vec3 lightDir=normalize(vec3(-0.52,0.87,0.66)); float diff=max(dot(n,lightDir),0.0); float ambient=0.40; vec3 rgb=uColor.rgb*(ambient+0.60*diff); rgb+=vec3(0.08,0.12,0.15)*max(0.0,1.0-length(vWorld.xz)*0.06); gl_FragColor=vec4(rgb,uColor.a); }";
-        @Override public void onSurfaceCreated(GL10 gl,EGLConfig config){
-            program=link(vs,fs);
-            positionAttr=GLES20.glGetAttribLocation(program,"aPosition");
+    private final class Scene implements Renderer {
+        private int program,posAttr,normalAttr,mvpUni,modelUni,colorUni,patternUni,eyeUni,fogUni,timeUni;
+        private FloatBuffer cube,sphere;
+        private int cubeVertices,sphereVertices;
+        private final float[] projection=new float[16],view=new float[16],world=new float[16];
+        private final float[] mv=new float[16],mvp=new float[16];
+        private long lastNs,lastStatus;
+        private float time=0,playerX=1.5f,playerZ=1.5f,yaw=(float)Math.PI,pitch=0;
+        private float azimuth=.70f,elevation=.30f;
+        private double logZoom=0;
+        private final String vertexShader=
+                "attribute vec3 aPosition; attribute vec3 aNormal;"+
+                "uniform mat4 uMVP;uniform mat4 uModel;"+
+                "varying vec3 vNormal;varying vec3 vWorld;"+
+                "void main(){vWorld=(uModel*vec4(aPosition,1.)).xyz;"+
+                "vNormal=mat3(uModel)*aNormal;gl_Position=uMVP*vec4(aPosition,1.);}";
+        private final String fragmentShader=
+                "precision mediump float;varying vec3 vNormal;varying vec3 vWorld;"+
+                "uniform vec4 uColor; uniform float uPattern;uniform float uFog;"+
+                "uniform vec3 uEye; uniform float uTime;"+
+                "void main(){vec3 n=normalize(vNormal);"+
+                "vec3 light=normalize(vec3(-.35,.85,.48));"+
+                "float diffuse=max(dot(n,light),0.);"+
+                "vec3 col=uColor.rgb*(.45+.55*diffuse);"+
+                "if(uPattern>.5&&uPattern<1.5){"+
+                "float stripe=sin(vWorld.y*17.)*.035;"+
+                "float seams=step(.955,fract(vWorld.x*2.3+vWorld.z*2.3));"+
+                "col*=.92+stripe-.05*seams;}"+
+                "if(uPattern>1.5){"+
+                "float fuzz=sin(vWorld.x*29.)*sin(vWorld.z*33.);"+
+                "col*=.90+.08*fuzz;}"+
+                "if(uFog>.5){float dist=distance(vWorld.xz,uEye.xz);"+
+                "float haze=smoothstep(2.,10.,dist);"+
+                "col=mix(col,vec3(.32,.31,.18),haze*.62);}"+
+                "gl_FragColor=vec4(col,uColor.a);}";
+        private FloatBuffer buffer(float[] data){
+            ByteBuffer bytes=ByteBuffer.allocateDirect(data.length*4).order(ByteOrder.nativeOrder());
+            FloatBuffer b=bytes.asFloatBuffer();b.put(data);b.position(0);return b;
+        }
+        @Override public void onSurfaceCreated(GL10 gl,EGLConfig conf){
+            program=link(vertexShader,fragmentShader);
+            posAttr=GLES20.glGetAttribLocation(program,"aPosition");
             normalAttr=GLES20.glGetAttribLocation(program,"aNormal");
             mvpUni=GLES20.glGetUniformLocation(program,"uMVP");
             modelUni=GLES20.glGetUniformLocation(program,"uModel");
             colorUni=GLES20.glGetUniformLocation(program,"uColor");
-            float[] cube=Geometry3D.cubeVertices();vertices=cube.length/6;
-            ByteBuffer bytes=ByteBuffer.allocateDirect(cube.length*4).order(ByteOrder.nativeOrder());
-            mesh=bytes.asFloatBuffer();mesh.put(cube);mesh.position(0);
+            patternUni=GLES20.glGetUniformLocation(program,"uPattern");
+            eyeUni=GLES20.glGetUniformLocation(program,"uEye");
+            fogUni=GLES20.glGetUniformLocation(program,"uFog");
+            timeUni=GLES20.glGetUniformLocation(program,"uTime");
+            float[] cv=Geometry3D.cubeVertices(),sv=Geometry3D.sphereVertices();
+            cube=buffer(cv);cubeVertices=cv.length/6;
+            sphere=buffer(sv);sphereVertices=sv.length/6;
             GLES20.glEnable(GLES20.GL_DEPTH_TEST);
             GLES20.glDepthFunc(GLES20.GL_LEQUAL);
-            GLES20.glClearColor(.025f,.055f,.103f,1.0f);
+            GLES20.glClearColor(.07f,.085f,.057f,1);
             lastNs=0;
         }
         @Override public void onSurfaceChanged(GL10 gl,int w,int h){
             GLES20.glViewport(0,0,w,h);
-            Matrix.perspectiveM(projection,0,63,(float)w/Math.max(1,h),.08f,100f);
+            Matrix.perspectiveM(projection,0,maze?72:63,(float)w/Math.max(1,h),.06f,140f);
         }
         @Override public void onDrawFrame(GL10 gl){
             long now=SystemClock.elapsedRealtimeNanos();
             float dt=lastNs==0?0:Math.min(.045f,(now-lastNs)/1e9f);lastNs=now;
-            float dYaw=deltaYaw,dPitch=deltaPitch,dZoom=deltaZoom;
-            deltaYaw=deltaPitch=deltaZoom=0;
+            float dYaw=deltaYaw,dPitch=deltaPitch;
+            double dOctaves=deltaOctaves;
+            deltaYaw=0;deltaPitch=0;deltaOctaves=0;
+            if(!paused)time+=dt;
             if(maze){
-                if(!paused)t+=dt;
                 yaw+=dYaw;
                 if(!paused){
-                    if(turnLeft)yaw+=1.8f*dt;
-                    if(turnRight)yaw-=1.8f*dt;
-                    float step=(forward?1:0)-(backward?1:0);
-                    float dx=(float)Math.sin(yaw)*step*dt*1.65f;
-                    float dz=-(float)Math.cos(yaw)*step*dt*1.65f;
+                    yaw-=lookX*dt*2.1f;
+                    pitch=Math.max(-.30f,Math.min(.35f,pitch-lookY*dt*.65f));
+                    float forward=-moveY,side=moveX;
+                    float amount=dt*2.02f;
+                    float dx=((float)Math.sin(yaw)*forward+
+                            (float)Math.cos(yaw)*side)*amount;
+                    float dz=(-(float)Math.cos(yaw)*forward+
+                            (float)Math.sin(yaw)*side)*amount;
                     if(MazeModel.canStand(playerX+dx,playerZ,.18))playerX+=dx;
                     if(MazeModel.canStand(playerX,playerZ+dz,.18))playerZ+=dz;
-                    if(!goalSignaled&&MazeModel.reachedExit(playerX,playerZ)){
-                        goalSignaled=true;
-                        Runnable done=onWin;
-                        if(done!=null)post(done);
+                    if(!signaledWin&&MazeModel.reachedExit(playerX,playerZ)){
+                        signaledWin=true;Runnable win=winListener;
+                        if(win!=null)post(win);
                     }
                 }
-                Matrix.setLookAtM(view,0,playerX,.72f,playerZ,
-                        playerX+(float)Math.sin(yaw),.72f,
-                        playerZ-(float)Math.cos(yaw),0,1,0);
+                float aim=(float)Math.cos(pitch);
+                Matrix.setLookAtM(view,0,playerX,.79f,playerZ,
+                        playerX+(float)Math.sin(yaw)*aim,
+                        .79f+(float)Math.sin(pitch),
+                        playerZ-(float)Math.cos(yaw)*aim,0,1,0);
             }else{
-                azimuth+=dYaw;elevation=Math.max(.12f,Math.min(1.32f,elevation+dPitch));
-                zoom=Math.max(4.0f,Math.min(19.0f,zoom+dZoom));
-                if(!paused && autoOrbit){azimuth+=dt*.20f;t+=dt;}
-                float horizontal=(float)(zoom*Math.cos(elevation));
+                azimuth+=dYaw;
+                elevation=Math.max(-.12f,Math.min(1.25f,elevation+dPitch));
+                logZoom=Math.max(-100000,Math.min(100000,logZoom+dOctaves));
+                if(!paused&&autoOrbit)azimuth+=dt*.06f;
+                float distance=9.1f;
                 Matrix.setLookAtM(view,0,
-                        horizontal*(float)Math.sin(azimuth),
-                        1.0f+(float)(zoom*Math.sin(elevation)),
-                        horizontal*(float)Math.cos(azimuth),
-                        0,0.5f,0,0,1,0);
+                        distance*(float)Math.cos(elevation)*(float)Math.sin(azimuth),
+                        distance*(float)Math.sin(elevation),
+                        distance*(float)Math.cos(elevation)*(float)Math.cos(azimuth),
+                        0,0,0,0,1,0);
             }
+            GLES20.glClearColor(maze?.155f:.015f,maze?.145f:.022f,maze?.085f:.068f,1);
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
             GLES20.glUseProgram(program);
-            mesh.position(0);
-            GLES20.glVertexAttribPointer(positionAttr,3,GLES20.GL_FLOAT,false,24,mesh);
-            mesh.position(3);
-            GLES20.glVertexAttribPointer(normalAttr,3,GLES20.GL_FLOAT,false,24,mesh);
-            GLES20.glEnableVertexAttribArray(positionAttr);
-            GLES20.glEnableVertexAttribArray(normalAttr);
-            if(maze)drawMaze();else drawOrbit();
-            GLES20.glDisableVertexAttribArray(positionAttr);
-            GLES20.glDisableVertexAttribArray(normalAttr);
-        }
-        private void drawMaze(){
-            for(int row=0;row<MazeModel.height();row++)for(int col=0;col<MazeModel.width();col++){
-                boolean wall=MazeModel.wall(col,row);
-                float color=((row+col)%2==0)?0.80f:0.74f;
-                drawCube(col+.5f,-.12f,row+.5f,1,.22f,1,
-                        .11f*color,.31f*color,.39f*color,0);
-                if(wall){
-                    drawCube(col+.5f,.58f,row+.5f,.98f,1.35f,.98f,
-                            .28f,.40f,.62f,0);
-                    drawCube(col+.5f,1.27f,row+.5f,.93f,.05f,.93f,
-                            .14f,.71f,.72f,0);
+            GLES20.glUniform1f(fogUni,maze?1:0);
+            GLES20.glUniform3f(eyeUni,playerX,.79f,playerZ);
+            GLES20.glUniform1f(timeUni,time);
+            if(maze)drawMaze();else drawUniverse();
+            if(!maze&&now-lastStatus>600000000L){
+                lastStatus=now;StatusListener l=statusListener;
+                if(l!=null){
+                    long level=UniverseMath.level(logZoom);
+                    String label=UniverseMath.levelName(level)+"  ·  SCALE 2^"+
+                            String.format(java.util.Locale.US,"%.1f",logZoom);
+                    post(()->l.onStatus(label));
                 }
             }
-            // Landmark exit: floating green beacon and a small support plinth.
-            drawCube(7.5f,.18f,7.5f,.52f,.4f,.52f,.18f,.80f,.49f,t);
-            drawCube(7.5f,.80f+(float)Math.sin(t*2)*.10f,7.5f,.30f,.72f,.30f,
-                    .18f,1.0f,.65f,t*.9f);
-            // Four waypoints in corridors, to help players judge perspective.
-            drawCube(1.5f,.16f,3.5f,.16f,.25f,.16f,.92f,.70f,.33f,t);
-            drawCube(3.5f,.16f,5.5f,.16f,.25f,.16f,.92f,.70f,.33f,t);
         }
-        private void drawOrbit(){
-            drawCube(0,-.28f,0,6.6f,.3f,6.6f,.12f,.25f,.31f,0);
-            drawCube(0,-.04f,0,2.3f,.13f,2.3f,.18f,.66f,.75f,0);
-            drawCube(0,.71f,0,.90f,1.0f,.90f,.95f,.62f,.35f,t*1.1f);
-            for(int i=0;i<cubeCount;i++){
-                double phase=i*Math.PI*2/Math.max(1,cubeCount);
-                float ring=i%3==0?2.25f:1.4f;
-                float x=ring*(float)Math.cos(phase+t*(i%2==0?.4f:-.24f));
-                float z=ring*(float)Math.sin(phase+t*(i%2==0?.4f:-.24f));
-                float y=.50f+(float)Math.sin(t*1.3f+i*.85f)*.26f;
-                float size=.28f+(i%4)*.12f;
-                float r=.32f+(i%4)*.14f,g=.46f+((i+2)%4)*.12f,b=.70f;
-                drawCube(x,y,z,size,size*1.35f,size,r,g,b,t*60f+i*25f);
+        private void drawMaze(){
+            for(int z=0;z<MazeModel.height();z++)for(int x=0;x<MazeModel.width();x++){
+                boolean wall=MazeModel.wall(x,z);
+                if(!wall){
+                    float v=(x+z)%3==0?.97f:1.0f;
+                    drawCube(x+.5f,-.055f,z+.5f,.999f,.11f,.999f,
+                            .32f*v,.32f*v,.19f*v,0,2);
+                    drawCube(x+.5f,2.01f,z+.5f,.999f,.12f,.999f,
+                            .68f,.69f,.48f,0,0);
+                    if((x+z)%3==0){
+                        float flicker=0.84f+.11f*(float)Math.sin(time*7+x*1.4);
+                        drawCube(x+.5f,1.945f,z+.5f,.55f,.025f,.15f,
+                                .96f*flicker,.97f*flicker,.75f*flicker,0,0);
+                    }
+                }else{
+                    float v=(x*17+z*23)%5==0?.95f:1.0f;
+                    drawCube(x+.5f,.97f,z+.5f,.997f,1.91f,.997f,
+                            .73f*v,.69f*v,.36f*v,0,1);
+                    drawCube(x+.5f,.13f,z+.5f,1.0f,.14f,1.0f,
+                            .45f,.39f,.24f,0,0);
+                }
+            }
+            int[] goal=MazeModel.exit();float gx=goal[0]+.5f,gz=goal[1]+.5f;
+            drawCube(gx,.18f,gz,.58f,.18f,.58f,.42f,.84f,.65f,time*.5f,0);
+            drawSphere(gx,.98f,gz,.44f,.44f,.44f,
+                    .28f,.96f,.74f,time*45,0);
+            for(int i=0;i<3;i++){
+                float t=time*1.7f+i*2.1f;
+                drawSphere(gx+(float)Math.sin(t)*.38f,.55f+i*.29f,
+                        gz+(float)Math.cos(t)*.38f,.095f,.095f,.095f,
+                        .62f,.99f,.72f,0,0);
             }
         }
+        private void drawUniverse(){
+            long stage=UniverseMath.level(logZoom);
+            float parent=(float)UniverseMath.scale(logZoom);
+            int density=objectDensity;
+            // Three nested LOD shells, so each outgoing shell becomes the
+            // next shell at the octave seam, minimizing jumps on zoom.
+            for(int depth=0;depth<3;depth++){
+                long level=stage+depth;
+                float scale=(float)(parent/Math.pow(8,depth));
+                int n=depth==2?density/2:density;
+                float fade=depth==0?(float)Math.min(1,Math.max(0,
+                        (1-UniverseMath.fraction(logZoom))*4)):1;
+                for(int i=0;i<n;i++){
+                    double rx=UniverseMath.sample(level,i,0)*2-1;
+                    double ry=UniverseMath.sample(level,i,1)*2-1;
+                    double rz=UniverseMath.sample(level,i,2)*2-1;
+                    // Constellations are 3D, with sparse gaps like real space.
+                    float spread=4.5f*scale;
+                    float x=(float)(rx*spread),y=(float)(ry*spread*.71),
+                            z=(float)(rz*spread);
+                    float size=(float)(.036+UniverseMath.sample(level,i,3)*.13)*scale;
+                    float hue=(float)UniverseMath.sample(level,i,4);
+                    float r=(.25f+.68f*hue)*fade;
+                    float g=(.45f+.35f*(1-hue))*fade;
+                    float b=(.54f+.39f*(1-hue*.5f))*fade;
+                    if(size>.003f && size<18)
+                        drawSphere(x,y,z,size,size,size,r,g,b,0,0);
+                }
+            }
+            // Prominent navigational core: visually expandable, finite
+            // geometry; nesting gives an unbounded *perceived* zoom path.
+            float size=Math.min(1.1f,.32f*(float)Math.sqrt(parent));
+            float pulse=.83f+.12f*(float)Math.sin(time*.8f);
+            drawSphere(0,0,0,size,size,size,.78f*pulse,.74f*pulse,1.0f*pulse,time*5,0);
+        }
         private void drawCube(float x,float y,float z,float sx,float sy,float sz,
-                              float r,float g,float b,float rotation){
+                              float r,float g,float b,float rotation,int material){
+            drawObject(cube,cubeVertices,x,y,z,sx,sy,sz,r,g,b,rotation,material);
+        }
+        private void drawSphere(float x,float y,float z,float sx,float sy,float sz,
+                                float r,float g,float b,float rotation,int material){
+            drawObject(sphere,sphereVertices,x,y,z,sx,sy,sz,r,g,b,rotation,material);
+        }
+        private void drawObject(FloatBuffer geometry,int count,
+                                float x,float y,float z,float sx,float sy,float sz,
+                                float r,float g,float b,float rotation,int pattern){
             Matrix.setIdentityM(world,0);
             Matrix.translateM(world,0,x,y,z);
             Matrix.rotateM(world,0,rotation,0,1,0);
@@ -182,23 +314,33 @@ public final class Game3DView extends GLSurfaceView {
             GLES20.glUniformMatrix4fv(modelUni,1,false,world,0);
             GLES20.glUniformMatrix4fv(mvpUni,1,false,mvp,0);
             GLES20.glUniform4f(colorUni,r,g,b,1);
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,vertices);
+            GLES20.glUniform1f(patternUni,pattern);
+            geometry.position(0);
+            GLES20.glVertexAttribPointer(posAttr,3,GLES20.GL_FLOAT,false,24,geometry);
+            geometry.position(3);
+            GLES20.glVertexAttribPointer(normalAttr,3,GLES20.GL_FLOAT,false,24,geometry);
+            GLES20.glEnableVertexAttribArray(posAttr);
+            GLES20.glEnableVertexAttribArray(normalAttr);
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,count);
         }
         private int shader(int kind,String source){
             int id=GLES20.glCreateShader(kind);
             GLES20.glShaderSource(id,source);GLES20.glCompileShader(id);
-            int[] result=new int[1];GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,result,0);
-            if(result[0]==0){String log=GLES20.glGetShaderInfoLog(id);GLES20.glDeleteShader(id);throw new RuntimeException("GL shader compile: "+log);}
+            int[] success=new int[1];GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,success,0);
+            if(success[0]==0){
+                String log=GLES20.glGetShaderInfoLog(id);GLES20.glDeleteShader(id);
+                throw new RuntimeException("GL shader compile: "+log);
+            }
             return id;
         }
         private int link(String vertex,String fragment){
-            int a=shader(GLES20.GL_VERTEX_SHADER,vertex),b=shader(GLES20.GL_FRAGMENT_SHADER,fragment);
-            int prog=GLES20.glCreateProgram();GLES20.glAttachShader(prog,a);GLES20.glAttachShader(prog,b);
-            GLES20.glLinkProgram(prog);
-            int[] ok=new int[1];GLES20.glGetProgramiv(prog,GLES20.GL_LINK_STATUS,ok,0);
-            GLES20.glDeleteShader(a);GLES20.glDeleteShader(b);
-            if(ok[0]==0)throw new RuntimeException("GL link: "+GLES20.glGetProgramInfoLog(prog));
-            return prog;
+            int vs=shader(GLES20.GL_VERTEX_SHADER,vertex),fs=shader(GLES20.GL_FRAGMENT_SHADER,fragment);
+            int id=GLES20.glCreateProgram();GLES20.glAttachShader(id,vs);
+            GLES20.glAttachShader(id,fs);GLES20.glLinkProgram(id);
+            int[] ok=new int[1];GLES20.glGetProgramiv(id,GLES20.GL_LINK_STATUS,ok,0);
+            GLES20.glDeleteShader(vs);GLES20.glDeleteShader(fs);
+            if(ok[0]==0)throw new RuntimeException("GL program: "+GLES20.glGetProgramInfoLog(id));
+            return id;
         }
     }
 }
