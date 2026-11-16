@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' }
+
+def buildNumber = (project.findProperty('appBuildNumber') ?: '1').toString().toInteger()
+android {
+    namespace 'com.z2846852.better'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.z2846852.better'
+        minSdk 24
+        targetSdk 34
+        versionCode buildNumber
+        versionName '0.1.' + Math.max(0,buildNumber-1)
+    }
+    buildTypes { debug { } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

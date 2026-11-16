@@ -1,0 +1,53 @@
+name: Android game demos · test / build / release
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+  workflow_dispatch:
+concurrency:
+  group: better-game-main
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK platform
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Unit tests and APK
+        run: gradle --no-daemon -PappBuildNumber="$GITHUB_RUN_NUMBER" :app:testDebugUnitTest :app:assembleDebug
+      - name: Copy apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk better-game-lab.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: better-game-lab-apk
+          path: better-game-lab.apk
+          if-no-files-found: error
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="v0.1.$((GITHUB_RUN_NUMBER - 1))"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" better-game-lab.apk --clobber
+            gh release edit "$tag" --latest
+          else
+            gh release create "$tag" "better-game-lab.apk#Android APK" --target "$GITHUB_SHA" \
+              --title "Better Game Lab $tag" \
+              --notes "Interactive 2D and real OpenGL ES 2.0 3D demos. Four playable scenes, touch controls and source code. Test build; not a production game." --latest
+          fi
+          echo "APK https://github.com/$GH_REPO/releases/latest/download/better-game-lab.apk"
