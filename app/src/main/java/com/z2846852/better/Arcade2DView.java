@@ -86,15 +86,15 @@ public final class Arcade2DView extends View {
         int currentWave=wave;
         boolean boss=currentWave%5==0&&!hasBoss()&&bossesDefeated<currentWave/5;
         if(boss){
-            enemies.add(new Enemy(getWidth()*.5f,d(140),d(52),d(28),
-                    90+currentWave*25,13+currentWave,boss));
+            enemies.add(new Enemy(getWidth()*.5f,d(140),d(52),d(38),
+                    110+currentWave*23,11+currentWave,boss));
             return;
         }
         if(currentWave%5==0&&hasBoss())return;
-        float r=d(17+rng.nextInt(12));
-        int hp=2+currentWave/2+rng.nextInt(Math.max(2,currentWave/2+2));
+        float r=d(15+rng.nextInt(12));
+        int hp=3+currentWave/2+rng.nextInt(Math.max(2,currentWave/2+2));
         float x=r+rng.nextFloat()*Math.max(1,getWidth()-2*r);
-        enemies.add(new Enemy(x,d(95)-r,r,d(45+currentWave*7+rng.nextInt(27)),hp,8+currentWave,false));
+        enemies.add(new Enemy(x,d(95)-r,r,d(96+currentWave*11+rng.nextInt(44)),hp,6+currentWave,false));
     }
     private boolean hasBoss(){for(Enemy e:enemies)if(e.boss)return true;return false;}
     private void burst(float x,float y,int count,boolean large,int color){
@@ -111,7 +111,7 @@ public final class Arcade2DView extends View {
     private void damagePlayer(int amount){
         if(invulnerable>0||gameOver)return;
         playerHp=Math.max(0,playerHp-amount);
-        invulnerable=.45f;hitScreenFlash=.20f;
+        invulnerable=.60f;hitScreenFlash=.20f;
         burst(shipX,shipY,11,true,0xFFFF766E);
         if(combatListener!=null)combatListener.onFeedback(false,true,amount);
         floats.add(new Floating(shipX,shipY-d(25),"-"+amount,0xFFFF8185));
@@ -119,7 +119,7 @@ public final class Arcade2DView extends View {
     }
     private void explode(Enemy e){
         score+=e.boss?350:15+wave*2;kills++;
-        floats.add(new Floating(e.x,e.y,e.boss?"BOSS +350":"+"+(15+wave*2),0xFFFFD384));
+        floats.add(new Floating(e.x,e.y,e.boss?"首领 +350":"+"+(15+wave*2),0xFFFFD384));
         burst(e.x,e.y,e.boss?42:18,true,e.boss?0xFFFFCA6F:0xFFFE7EAF);
         explosionFlash=Math.max(explosionFlash,e.boss?.25f:.08f);
         if(combatListener!=null)combatListener.onFeedback(true,false,e.boss?160:55);
@@ -134,14 +134,14 @@ public final class Arcade2DView extends View {
         hitScreenFlash=Math.max(0,hitScreenFlash-dt);
         explosionFlash=Math.max(0,explosionFlash-dt);
         for(Enemy e:enemies)e.hitFlash=Math.max(0,e.hitFlash-dt);
-        shipX+=(shipTarget-shipX)*Math.min(1,12*dt);
+        shipX+=(shipTarget-shipX)*Math.min(1,19*dt);
         shipX=Math.max(d(25),Math.min(getWidth()-d(25),shipX));
-        if(spawnClock>Math.max(.22f,.85f-wave*.035f)){
-            spawnClock=0;if(enemies.size()<15)spawn();
+        if(spawnClock>Math.max(.16f,.53f-wave*.022f)){
+            spawnClock=0;if(enemies.size()<24)spawn();
         }
-        if(shotClock>.13f){
+        if(shotClock>.085f){
             shotClock=0;
-            if(bullets.size()<110){
+            if(bullets.size()<180){
                 int attack=2+gun*2;
                 bullets.add(new Bullet(shipX,shipY-d(23),0,-d(580),d(4),attack,false));
                 if(gun>=2){
@@ -157,12 +157,12 @@ public final class Arcade2DView extends View {
             }else{enemy.y+=enemy.speed*dt;
                 enemy.x+= (float)Math.cos(enemy.phase*2.7f)*d(10)*dt;}
             enemy.fireClock+=dt;
-            float every=enemy.boss?.49f:1.4f;
+            float every=enemy.boss?.34f:.88f;
             if(enemy.fireClock>every && enemy.y>d(90)&&enemy.y<shipY-d(55)){
                 enemy.fireClock=0;
                 float dx=shipX-enemy.x,dy=shipY-enemy.y;
                 float length=Math.max(1,(float)Math.hypot(dx,dy));
-                float speed=d(enemy.boss?235:170+wave*3);
+                float speed=d(enemy.boss?270:205+wave*5);
                 bullets.add(new Bullet(enemy.x,enemy.y,dx/length*speed,
                         dy/length*speed,d(enemy.boss?7:5),enemy.attack,true));
                 if(enemy.boss){
@@ -212,9 +212,9 @@ public final class Arcade2DView extends View {
             float dx=p.x-shipX,dy=p.y-shipY;
             if(dx*dx+dy*dy<d(31)*d(31)){
                 if(p.heal){playerHp=Math.min(maxHp,playerHp+24);
-                    floats.add(new Floating(shipX,shipY,"HP +24",0xFF7BEBAC));}
+                    floats.add(new Floating(shipX,shipY,"生命 +24",0xFF7BEBAC));}
                 else{gun=Math.min(4,gun+1);
-                    floats.add(new Floating(shipX,shipY,"ATK UP",0xFFFFD78A));}
+                    floats.add(new Floating(shipX,shipY,"火力升级",0xFFFFD78A));}
                 iter.remove();
             }else if(p.y>getHeight())iter.remove();
         }
@@ -244,14 +244,14 @@ public final class Arcade2DView extends View {
         }
         paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         paint.setTextAlign(Paint.Align.LEFT);paint.setColor(Color.WHITE);paint.setTextSize(d(14));
-        c.drawText("SCORE  "+score+"    WAVE "+wave,d(14),d(94),paint);
-        c.drawText("ATK "+(2+gun*2)+"  ×"+(gun>=2?3:1),d(14),d(115),paint);
+        c.drawText("得分 "+score+"    波次 "+wave,d(14),d(94),paint);
+        c.drawText("攻击 "+(2+gun*2)+"  ×"+(gun>=2?3:1),d(14),d(115),paint);
         paint.setColor(0xFF36536A);c.drawRoundRect(getWidth()-d(145),d(91),getWidth()-d(12),d(104),d(5),d(5),paint);
         paint.setColor(playerHp>30?0xFF59DAA8:0xFFFF746F);
         c.drawRoundRect(getWidth()-d(145),d(91),getWidth()-d(145)+d(133)*playerHp/maxHp,
                 d(104),d(5),d(5),paint);
         paint.setTextAlign(Paint.Align.RIGHT);paint.setTextSize(d(12));paint.setColor(Color.WHITE);
-        c.drawText("HP "+playerHp+"/"+maxHp,getWidth()-d(13),d(118),paint);
+        c.drawText("生命 "+playerHp+"/"+maxHp,getWidth()-d(13),d(118),paint);
         paint.setTextAlign(Paint.Align.LEFT);
         for(Bullet b:bullets){
             paint.setStrokeWidth(Math.max(d(1.4f),b.r*.75f));
@@ -267,6 +267,8 @@ public final class Arcade2DView extends View {
             // Procedural multi-layer enemy sprite (no copyrighted assets).
             // Bright damage flash, armored wings, glowing reactor and exhaust.
             c.save();c.translate(e.x,e.y);
+            // Enemies advance DOWN from top of screen: point the nose down.
+            c.rotate(180);
             paint.setColor(e.hitFlash>0?0xFFFFFFFF:
                     e.boss?0xFF9C72E4:0xFFE44872);
             Path wing=new Path();
@@ -298,14 +300,14 @@ public final class Arcade2DView extends View {
                     Math.max(0,e.hp)/(float)e.maxHp,barY+d(5),d(2),d(2),paint);
             paint.setColor(Color.WHITE);paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(d(e.boss?13:10));paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            c.drawText(e.boss?"BOSS "+e.hp+"/"+e.maxHp:""+e.hp,e.x,e.y+d(4),paint);
+            c.drawText(e.boss?"首领 "+e.hp+"/"+e.maxHp:""+e.hp,e.x,e.y+d(4),paint);
             paint.setTextAlign(Paint.Align.LEFT);
         }
         for(Pickup drop:drops){
             paint.setColor(drop.heal?0xFF76EBAD:0xFFFFDB83);
             c.drawCircle(drop.x,drop.y,d(12),paint);
             paint.setColor(0xFF183047);paint.setTextSize(d(9));paint.setTextAlign(Paint.Align.CENTER);
-            c.drawText(drop.heal?"HP":"ATK",drop.x,drop.y+d(3),paint);
+            c.drawText(drop.heal?"血":"攻",drop.x,drop.y+d(3),paint);
         }
         for(Impact f:impacts){
             float fade=Math.max(0,f.life/f.full);
@@ -348,7 +350,7 @@ public final class Arcade2DView extends View {
                     getWidth()-d(22),getHeight()*.62f,d(20),d(20),paint);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setColor(0xFFFFAB98);paint.setTextSize(d(28));
-            c.drawText("MISSION FAILED",getWidth()*.5f,getHeight()*.44f,paint);
+            c.drawText("任务失败",getWidth()*.5f,getHeight()*.44f,paint);
             paint.setColor(Color.WHITE);paint.setTextSize(d(17));
             c.drawText("最终得分 "+score+"  ·  波次 "+wave,getWidth()*.5f,getHeight()*.50f,paint);
             paint.setTextSize(d(12));paint.setColor(0xFF9DBDD1);

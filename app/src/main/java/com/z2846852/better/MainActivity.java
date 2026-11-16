@@ -24,7 +24,7 @@ public final class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(Ui.dp(this,19),Ui.dp(this,28),Ui.dp(this,19),Ui.dp(this,30));
         scroll.addView(root);
-        TextView tag=Ui.text(this,"EXPERIMENTAL · ANDROID GAME LAB",11,0xFF53E1CE);
+        TextView tag=Ui.text(this,"安卓游戏实验室 · 玩法测试",11,0xFF53E1CE);
         tag.setTypeface(null,1);root.addView(tag);
         TextView title=Ui.text(this,"Better\n游戏实验室",34,Color.WHITE);
         title.setTypeface(null,1);
@@ -34,12 +34,12 @@ public final class MainActivity extends Activity {
         lead.setLineSpacing(Ui.dp(this,4),1f);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.topMargin=Ui.dp(this,14);lp.bottomMargin=Ui.dp(this,18);root.addView(lead,lp);
-        header(root,"2D · CANVAS");
-        card(root,"PHYSICS 01","1024 · 陀螺合成球","左右倾斜手机控制横向重力；相同数值碰撞升级，叠满危险线结算最终分数。","physics",0xFF42CDB3);
-        card(root,"ARCADE 02","雷电 · 弹幕射击","可见敌人血条、命中数字、敌方子弹、五波 Boss、攻击强化与玩家血量。","arcade",0xFF4FA6F5);
-        header(root,"3D · OPENGL ES 2.0");
-        card(root,"BACKROOMS 03","后室 · Liminal Escape","昏黄壁纸与日光灯迷宫、原创程序合成环境音乐；左右双摇杆和陀螺仪微调。","maze",0xFFDD9FF3);
-        card(root,"COSMIC SANDBOX 04","无垠宇宙 · Infinite Dive","在连续双指缩放中穿越程序化层级宇宙；真实 GPU 球体、光照和对数尺度错觉。","orbit",0xFFF6BF78);
+        header(root,"二维 · 图形绘制");
+        card(root,"物理游戏 01","1024 · 倾斜合成球","点击或长按连续投球；可多选无数字障碍与固定六球架；倾斜手机改变横向重力。","physics",0xFF42CDB3);
+        card(root,"弹幕射击 02","雷电 · 弹幕射击","快节奏密集敌机与弹幕、受击爆炸、每五波首领、攻击升级与血量显示。","arcade",0xFF4FA6F5);
+        header(root,"三维 · 图形加速");
+        card(root,"迷宫探索 03","后室 · 广角逃脱","第三人称广角镜头自动避墙；双摇杆控制角色，含地图、位置标识与方向微调。","maze",0xFFDD9FF3);
+        card(root,"宇宙沙盒 04","无垠宇宙 · 深入探索","连续缩放与层间渐进过渡；拖动、选中与收藏星体，支持返回收藏天体。","orbit",0xFFF6BF78);
         TextView foot=Ui.text(this,"说明：OpenGL ES 需要设备图形驱动支持。此 App 是可交互的技术样例，不代表完成商业游戏引擎、物理仿真或工业控制。",12,0xFF7996A8);
         foot.setLineSpacing(Ui.dp(this,3),1f);
         LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);
@@ -63,7 +63,7 @@ public final class MainActivity extends Activity {
         desc.setLineSpacing(Ui.dp(this,3),1f);
         LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-1,-2);
         dp.topMargin=Ui.dp(this,6);dp.bottomMargin=Ui.dp(this,12);item.addView(desc,dp);
-        Button go=Ui.button(this,"▶ 进入 Demo",0xFF254D61);
+        Button go=Ui.button(this,"▶ 开始体验",0xFF254D61);
         item.addView(go,new LinearLayout.LayoutParams(-1,Ui.dp(this,42)));
         go.setOnClickListener(v->open(mode));
         item.setOnClickListener(v->open(mode));

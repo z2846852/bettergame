@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -145,53 +146,70 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         }
     }
     private void physicsControls(LinearLayout p){
-        instructions(p,"快速连点可连投 · 越过危险线连续 5 秒才结束 · 连锁合成加分");
+        instructions(p,"点击投一个 · 长按连续投放 · 超危险线连续 5 秒才失败");
         Button drop=Ui.button(this,"投放",0xFF257A79);
-        Button sensor=Ui.button(this,tiltSensor!=null?"陀螺仪 ON":"无姿态传感器",0xFF365774);
+        Button sensor=Ui.button(this,tiltSensor!=null?"倾斜：开":"无姿态传感器",0xFF365774);
         Button reset=Ui.button(this,"重置",0xFF365774);
         Button haptic=hapticButton();
+        Button obstacles=Ui.button(this,"障碍设置",0xFF644E77);
         sensor.setEnabled(tiltSensor!=null);
-        controls(p,drop,sensor,haptic,reset);
-        drop.setOnClickListener(v->physics.drop());
+        controls(p,drop,sensor,obstacles,haptic,reset);
+        drop.setOnClickListener(v->{});
+        // Press/release are handled here, without delaying rapid taps.
+        // Holding triggers a fixed-rate repeat clock inside the game.
+        drop.setOnTouchListener((view,event)->{
+            int action=event.getActionMasked();
+            if(action==MotionEvent.ACTION_DOWN){
+                physics.beginAutoDrop();return true;
+            }
+            if(action==MotionEvent.ACTION_UP){
+                physics.endAutoDrop();view.performClick();return true;
+            }
+            if(action==MotionEvent.ACTION_CANCEL){
+                physics.cancelAutoDrop();return true;
+            }
+            return true;
+        });
+        obstacles.setOnClickListener(v->showObstacleChoices());
         sensor.setOnClickListener(v->{
             orientationEnabled=physics.toggleGravity();
-            sensor.setText(orientationEnabled?"陀螺仪 ON":"陀螺仪 OFF");
+            sensor.setText(orientationEnabled?"倾斜：开":"倾斜：关");
             if(!orientationEnabled)physics.setTilt(0);
         });
         reset.setOnClickListener(v->physics.reset());
     }
     private void arcadeControls(LinearLayout p){
-        instructions(p,"移动射击 · 命中粒子、爆炸闪光、伤害值和振动 · Boss 每 5 波");
+        instructions(p,"极速弹幕 · 敌机朝下 · 命中爆炸、伤害数字与振动 · 每 5 波首领");
         Button reset=Ui.button(this,"重新开局",0xFF286B72);
         Button haptic=hapticButton();
         controls(p,reset,haptic);
         reset.setOnClickListener(v->arcade.reset());
     }
     private void mazeControls(LinearLayout p){
-        instructions(p,"左摇杆转向，右摇杆移动 · 陀螺仪微调 · 地图显示当前位置");
+        instructions(p,"第三人称广角镜头 · 左摇杆转向、右摇杆移动 · 地图查看方位");
         gl.setWinListener(()->detail.setText("✓ 找到出口！点下方『重来』探索新路线"));
         LinearLayout sticks=new LinearLayout(this);
         sticks.setGravity(Gravity.CENTER);
         p.addView(sticks,new LinearLayout.LayoutParams(-1,Ui.dp(this,114)));
-        JoystickView look=new JoystickView(this,"左 · 视角");
+        JoystickView look=new JoystickView(this,"左 · 转向");
         JoystickView move=new JoystickView(this,"右 · 移动");
         sticks.addView(look,new LinearLayout.LayoutParams(0,-1,1));
         sticks.addView(move,new LinearLayout.LayoutParams(0,-1,1));
         look.setListener((x,y)->gl.setLook(x,y));
         move.setListener((x,y)->gl.setMove(x,y));
         Button reset=Ui.button(this,"重来",0xFF315E65);
-        Button music=Ui.button(this,"♪ 音乐 ON",0xFF315E65);
-        Button gyro=Ui.button(this,gyroSensor!=null?"陀螺微调 ON":"无陀螺仪",0xFF315E65);
+        Button music=Ui.button(this,"♪ 音乐：开",0xFF315E65);
+        Button gyro=Ui.button(this,gyroSensor!=null?"方向微调：开":"无方向传感器",0xFF315E65);
         gyro.setEnabled(gyroSensor!=null);
         controls(p,reset,music,gyro);
-        reset.setOnClickListener(v->{gl.resetMaze();detail.setText("左摇杆调整视角，右摇杆移动 · 寻找出口");});
+        reset.setOnClickListener(v->{gl.resetMaze();detail.setText("第三人称探索 · 左摇杆调角度，右摇杆移动");});
         music.setOnClickListener(v->{
             if(audio==null)return;
             boolean enable=!audio.enabled();audio.setEnabled(enable);
-            music.setText(enable?"♪ 音乐 ON":"♪ 音乐 OFF");
+            music.setText(enable?"♪ 音乐：开":"♪ 音乐：关");
         });
         gyro.setOnClickListener(v->{orientationEnabled=!orientationEnabled;
-            gyro.setText(orientationEnabled?"陀螺微调 ON":"陀螺微调 OFF");});
+            gyro.setText(orientationEnabled?"方向微调：开":"方向微调：关");});
     }
     private void orbitControls(LinearLayout p){
         instructions(p,"单指拖动平移 · 点击星体选中 · 双指缩放，收藏可跨尺度保留");
@@ -230,14 +248,29 @@ public final class DemoActivity extends Activity implements SensorEventListener 
             auto.setText(on?"暂停漫游":"恢复漫游");});
         reset.setOnClickListener(v->gl.resetUniverse());
     }
+    private void showObstacleChoices(){
+        if(physics==null)return;
+        final boolean[] selected={physics.obstaclesOn(),physics.rackOn()};
+        new AlertDialog.Builder(this)
+                .setTitle("合成球障碍赛（可多选）")
+                .setMultiChoiceItems(new String[]{
+                        "无数字障碍球 · 不参与合并",
+                        "六边形固定架 · 固定六球但允许升级"
+                },selected,(dialog,which,checked)->selected[which]=checked)
+                .setPositiveButton("应用并重新开局",(dialog,which)->{
+                    physics.setObstacles(selected[0],selected[1]);
+                    detail.setText("障碍赛已更新 · 点击或长按投放 · 危险倒计时 5 秒");
+                })
+                .setNegativeButton("取消",null).show();
+    }
     private Button hapticButton(){
         Button b=Ui.button(this,hasHapticHardware?
-                (hapticsEnabled?"震动 ON":"震动 OFF"):"无振动器",0xFF315D6E);
+                (hapticsEnabled?"振动：开":"振动：关"):"无振动器",0xFF315D6E);
         b.setEnabled(hasHapticHardware);
         b.setOnClickListener(v->{
             hapticsEnabled=!hapticsEnabled;
             getPreferences(0).edit().putBoolean("haptics",hapticsEnabled).apply();
-            b.setText(hapticsEnabled?"震动 ON":"震动 OFF");
+            b.setText(hapticsEnabled?"振动：开":"振动：关");
             if(hapticsEnabled)vibrateFeedback(28,110,false);
         });
         return b;

@@ -15,6 +15,24 @@ public final class UniverseMath {
     public static double shellScale(double octaves,int ahead){
         return scale(octaves)/Math.pow(2,OCTAVES*ahead);
     }
+    /**
+     * Continuous absolute-level scale. Unlike scale(), this does not reset
+     * at the 3-octave LOD boundary: the same star moves smoothly under zoom.
+     */
+    public static double absoluteScale(double zoom,long level){
+        return Math.pow(2,Math.max(-40,Math.min(40,zoom-OCTAVES*level)));
+    }
+    private static double smooth(double a,double b,double x){
+        double t=Math.max(0,Math.min(1,(x-a)/(b-a)));
+        return t*t*(3-2*t);
+    }
+    /** Fade populations in/out before they are introduced/removed from
+     * the nearby window; zero alpha exactly at outer iteration boundaries.
+     */
+    public static double visibility(double zoom,long level){
+        double delta=zoom/OCTAVES-level;
+        return smooth(-1.25,-.15,delta)*(1-smooth(1.20,2.35,delta));
+    }
     public static double sample(long level,int index,int axis){
         long z=level*0x9E3779B97F4A7C15L+(index+127L)*0xBF58476D1CE4E5B9L+axis*0x94D049BB133111EBL;
         z=(z^(z>>>30))*0xBF58476D1CE4E5B9L;
@@ -23,9 +41,9 @@ public final class UniverseMath {
         return (z>>>11)*0x1.0p-53;
     }
     public static String levelName(long depth){
-        String[] layers={"星系团 · Galaxy Clusters","恒星群 · Stellar Field",
-                "行星系 · Planetary System","微观结构 · Molecular Space",
-                "平行宇宙 · Nested Cosmos"};
+        String[] layers={"星系团","恒星群",
+                "行星系","微观结构",
+                "嵌套宇宙"};
         int k=(int)Math.floorMod(depth,layers.length);return layers[k];
     }
 }

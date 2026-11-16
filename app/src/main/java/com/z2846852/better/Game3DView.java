@@ -90,7 +90,7 @@ public final class Game3DView extends GLSurfaceView {
             selectedLevel=level;selectedIndex=index;
             queueEvent(()->{
                 renderer.logZoom=level*UniverseMath.OCTAVES+.33;
-                float scale=(float)UniverseMath.scale(renderer.logZoom);
+                float scale=(float)UniverseMath.absoluteScale(renderer.logZoom,level);
                 renderer.panX=(float)((UniverseMath.sample(level,index,0)*2-1)*4.5*scale);
                 renderer.panZ=(float)((UniverseMath.sample(level,index,2)*2-1)*4.5*scale);
             });
@@ -195,6 +195,7 @@ public final class Game3DView extends GLSurfaceView {
         private float panX=0,panZ=0;
         private int surfaceW=1,surfaceH=1;
         private float azimuth=.70f,elevation=.30f;
+        private float drawOpacity=1f;
         private double logZoom=0;
         private final String vertexShader=
                 "attribute vec3 aPosition; attribute vec3 aNormal;"+
@@ -241,13 +242,15 @@ public final class Game3DView extends GLSurfaceView {
             sphere=buffer(sv);sphereVertices=sv.length/6;
             GLES20.glEnable(GLES20.GL_DEPTH_TEST);
             GLES20.glDepthFunc(GLES20.GL_LEQUAL);
+            GLES20.glEnable(GLES20.GL_BLEND);
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA,GLES20.GL_ONE_MINUS_SRC_ALPHA);
             GLES20.glClearColor(.07f,.085f,.057f,1);
             lastNs=0;
         }
         @Override public void onSurfaceChanged(GL10 gl,int w,int h){
             surfaceW=Math.max(1,w);surfaceH=Math.max(1,h);
             GLES20.glViewport(0,0,w,h);
-            Matrix.perspectiveM(projection,0,maze?72:63,(float)w/Math.max(1,h),.06f,140f);
+            Matrix.perspectiveM(projection,0,maze?96:63,(float)w/Math.max(1,h),.06f,140f);
         }
         @Override public void onDrawFrame(GL10 gl){
             long now=SystemClock.elapsedRealtimeNanos();
@@ -275,23 +278,28 @@ public final class Game3DView extends GLSurfaceView {
                         if(win!=null)post(win);
                     }
                 }
-                float aim=(float)Math.cos(pitch);
-                Matrix.setLookAtM(view,0,playerX,.79f,playerZ,
-                        playerX+(float)Math.sin(yaw)*aim,
-                        .79f+(float)Math.sin(pitch),
-                        playerZ-(float)Math.cos(yaw)*aim,0,1,0);
+                // Third-person wide-angle follow camera. Retreat behind the
+                // avatar along a collision-tested ray. This keeps the lens
+                // from moving into solid geometry near a wall.
+                float fx=(float)Math.sin(yaw),fz=-(float)Math.cos(yaw);
+                float follow=MazeModel.followDistance(playerX,playerZ,yaw);
+                float cameraX=playerX-fx*follow;
+                float cameraZ=playerZ-fz*follow;
+                Matrix.setLookAtM(view,0,cameraX,1.38f,cameraZ,
+                        playerX+fx*.52f,.78f+(float)Math.sin(pitch)*.4f,
+                        playerZ+fz*.52f,0,1,0);
             }else{
                 azimuth+=dYaw;
                 elevation=Math.max(-.12f,Math.min(1.25f,elevation+dPitch));
-                float oldScale=(float)UniverseMath.scale(logZoom);
+                double oldZoom=logZoom;
                 logZoom=Math.max(-100000,Math.min(100000,logZoom+dOctaves));
-                float newScale=(float)UniverseMath.scale(logZoom);
-                // Pan translates with relative scale, preserving position on pinch.
-                if(UniverseMath.level(logZoom)==UniverseMath.level(logZoom-dOctaves)
-                        && oldScale>.0001f){
-                    panX*=newScale/oldScale;panZ*=newScale/oldScale;
-                }else{panX=0;panZ=0;}
-                panX+=panDeltaX;panZ+=panDeltaZ;panDeltaX=panDeltaZ=0;
+                // Pan is continuous through every level seam: never reset.
+                // Scale increments are limited per frame for touch stability.
+                float relative=(float)Math.pow(2,Math.max(-1.0,
+                        Math.min(1.0,logZoom-oldZoom)));
+                panX=panX*relative+panDeltaX;
+                panZ=panZ*relative+panDeltaZ;
+                panDeltaX=panDeltaZ=0;
                 if(!paused&&autoOrbit)azimuth+=dt*.06f;
                 float distance=9.1f;
                 Matrix.setLookAtM(view,0,
@@ -311,7 +319,7 @@ public final class Game3DView extends GLSurfaceView {
                 lastStatus=now;StatusListener l=statusListener;
                 if(l!=null){
                     long level=UniverseMath.level(logZoom);
-                    String label=UniverseMath.levelName(level)+"  ·  SCALE 2^"+
+                    String label=UniverseMath.levelName(level)+"  ·  尺度 2^"+
                             String.format(java.util.Locale.US,"%.1f",logZoom);
                     post(()->l.onStatus(label));
                 }
@@ -339,6 +347,14 @@ public final class Game3DView extends GLSurfaceView {
                             .45f,.39f,.24f,0,0);
                 }
             }
+            // Readable third-person avatar instead of a disembodied camera.
+            // The model remains visible near corridors and when turning.
+            drawCube(playerX,.39f,playerZ,.29f,.71f,.25f,
+                    .23f,.66f,.82f,yaw*57.29578f,0);
+            drawSphere(playerX,.91f,playerZ,.18f,.18f,.18f,
+                    .96f,.82f,.59f,0,0);
+            drawCube(playerX,.56f,playerZ,.31f,.10f,.31f,
+                    .13f,.28f,.42f,yaw*57.29578f,0);
             int[] goal=MazeModel.exit();float gx=goal[0]+.5f,gz=goal[1]+.5f;
             drawCube(gx,.18f,gz,.58f,.18f,.58f,.42f,.84f,.65f,time*.5f,0);
             drawSphere(gx,.98f,gz,.44f,.44f,.44f,
@@ -351,55 +367,58 @@ public final class Game3DView extends GLSurfaceView {
             }
         }
         private void drawUniverse(){
-            long stage=UniverseMath.level(logZoom);
-            float parent=(float)UniverseMath.scale(logZoom);
-            int density=objectDensity;
-            // Three nested LOD shells, so each outgoing shell becomes the
-            // next shell at the octave seam, minimizing jumps on zoom.
-            for(int depth=0;depth<3;depth++){
-                long level=stage+depth;
-                float scale=(float)(parent/Math.pow(8,depth));
-                int n=depth==2?density/2:density;
-                float fade=depth==0?(float)Math.min(1,Math.max(0,
-                        (1-UniverseMath.fraction(logZoom))*4)):1;
+            final double absolute=logZoom/UniverseMath.OCTAVES;
+            final long stage=(long)Math.floor(absolute);
+            final int density=objectDensity;
+            // Each absolute-level population follows the same continuous
+            // world scale 2^(zoom - 3*level), with a smooth visibility window.
+            // No abrupt random population replacement at integer boundaries.
+            // Render distant layers first for stable transparent blending.
+            for(int offset=-2;offset<=3;offset++){
+                long level=stage+offset;
+                float fade=(float)UniverseMath.visibility(logZoom,level);
+                if(fade<=.002f)continue;
+                float scale=(float)UniverseMath.absoluteScale(logZoom,level);
+                if(scale<.001f||scale>64)continue;
+                drawOpacity=fade;
+                int n=offset>=2?Math.max(20,density/2):density;
                 for(int i=0;i<n;i++){
                     double rx=UniverseMath.sample(level,i,0)*2-1;
                     double ry=UniverseMath.sample(level,i,1)*2-1;
                     double rz=UniverseMath.sample(level,i,2)*2-1;
-                    // Constellations are 3D, with sparse gaps like real space.
                     float spread=4.5f*scale;
-                    float x=(float)(rx*spread)-panX,y=(float)(ry*spread*.71),
-                            z=(float)(rz*spread)-panZ;
+                    float x=(float)(rx*spread)-panX;
+                    float y=(float)(ry*spread*.71);
+                    float z=(float)(rz*spread)-panZ;
                     float size=(float)(.036+UniverseMath.sample(level,i,3)*.13)*scale;
                     float hue=(float)UniverseMath.sample(level,i,4);
-                    float r=(.25f+.68f*hue)*fade;
-                    float g=(.45f+.35f*(1-hue))*fade;
-                    float b=(.54f+.39f*(1-hue*.5f))*fade;
-                    if(size>.003f && size<18) {
+                    float r=.25f+.68f*hue;
+                    float g=.45f+.35f*(1-hue);
+                    float b=.54f+.39f*(1-hue*.5f);
+                    if(size>.002f&&size<18){
                         if(level==selectedLevel&&i==selectedIndex){
-                            r=1.0f;g=.91f;b=.30f;
-                            drawSphere(x,y,z,size*1.22f,size*1.22f,
-                                    size*1.22f,r,g,b,0,0);
+                            drawOpacity=Math.max(.65f,fade);
+                            drawSphere(x,y,z,size*1.24f,size*1.24f,
+                                    size*1.24f,1.0f,.91f,.30f,0,0);
+                            drawOpacity=fade;
                         }else drawSphere(x,y,z,size,size,size,r,g,b,0,0);
                     }
                 }
             }
-            // No artificial "reference sphere" at the origin: the previous
-            // LOD-scaled pulsing ball looked like a broken zoom anchor.
-            // Selection / favorites retain stable level:index IDs instead.
+            drawOpacity=1;
         }
         private void pickObject(float touchX,float touchY){
             if(maze)return;
             float[] pv=new float[16],clip=new float[4],pos=new float[4];
             Matrix.multiplyMM(pv,0,projection,0,view,0);
             long stage=UniverseMath.level(logZoom);
-            float parent=(float)UniverseMath.scale(logZoom);
             float best=55f*55f;
             long hitLevel=0;int hitIndex=-1;
-            for(int depth=0;depth<3;depth++){
-                long level=stage+depth;
-                float scale=(float)(parent/Math.pow(8,depth));
-                int n=depth==2?objectDensity/2:objectDensity;
+            for(int offset=-2;offset<=3;offset++){
+                long level=stage+offset;
+                if(UniverseMath.visibility(logZoom,level)<.12)continue;
+                float scale=(float)UniverseMath.absoluteScale(logZoom,level);
+                int n=offset>=2?objectDensity/2:objectDensity;
                 for(int i=0;i<n;i++){
                     float x=(float)((UniverseMath.sample(level,i,0)*2-1)*4.5*scale)-panX;
                     float y=(float)((UniverseMath.sample(level,i,1)*2-1)*4.5*scale*.71);
@@ -439,7 +458,7 @@ public final class Game3DView extends GLSurfaceView {
             Matrix.multiplyMM(mvp,0,projection,0,mv,0);
             GLES20.glUniformMatrix4fv(modelUni,1,false,world,0);
             GLES20.glUniformMatrix4fv(mvpUni,1,false,mvp,0);
-            GLES20.glUniform4f(colorUni,r,g,b,1);
+            GLES20.glUniform4f(colorUni,r,g,b,drawOpacity);
             GLES20.glUniform1f(patternUni,pattern);
             geometry.position(0);
             GLES20.glVertexAttribPointer(posAttr,3,GLES20.GL_FLOAT,false,24,geometry);

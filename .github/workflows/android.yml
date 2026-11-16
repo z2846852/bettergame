@@ -45,13 +45,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag="v0.3.$((GITHUB_RUN_NUMBER - 5))"
+          tag="v0.4.$((GITHUB_RUN_NUMBER - 6))"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" better-game-lab.apk --clobber
             gh release edit "$tag" --latest
           else
             gh release create "$tag" "better-game-lab.apk#Android APK" --target "$GITHUB_SHA" \
               --title "Better Game Lab $tag" \
-              --notes "v0.3: 1024 rapid taps and 5-second sustained overflow countdown, merge combos, optional haptics; shooter hit sparks, armor flashes, explosion particles and optional haptics; Backrooms corrected stick yaw and live expandable mini/full map; galaxy pan, tap select and persistent favorites, center pulse removed. Personal prototype, not production-grade." --latest
+              --notes "v0.4: 1024 press-and-hold rapid repeat with optional inert obstacle balls and hex six-ball bracket; faster Chinese-labeled shooter with downward-facing enemies; third-person wide-angle Backrooms camera with collision-aware retreat; galaxy absolute-scale continuous LOD blending and stable panning. JVM tests, Android APK checks. Prototype only." --latest
           fi
           echo "APK https://github.com/$GH_REPO/releases/latest/download/better-game-lab.apk"

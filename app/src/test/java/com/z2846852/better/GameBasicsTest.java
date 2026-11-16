@@ -57,6 +57,40 @@ public final class GameBasicsTest {
         assertTrue(total>1024);
         assertTrue(MergeRules.radiusScale(512)>MergeRules.radiusScale(2));
     }
+    @Test public void thirdPersonCameraStopsBeforeWall(){
+        // Start cell is bounded by walls and camera must never enter one.
+        double x=1.5,z=1.5,yaw=Math.PI;
+        double follow=MazeModel.followDistance(x,z,yaw);
+        assertTrue(follow>=.06 && follow<1.55);
+        assertTrue(MazeModel.canStand(x-Math.sin(yaw)*follow,
+                z+Math.cos(yaw)*follow,.07));
+        for(int i=0;i<12;i++){
+            double heading=i*Math.PI/6;
+            double distance=MazeModel.followDistance(x,z,heading);
+            assertTrue(distance>=.06);
+            assertTrue(MazeModel.canStand(x-Math.sin(heading)*distance,
+                    z+Math.cos(heading)*distance,.07));
+        }
+    }
+
+    @Test public void absoluteUniverseLevelsHaveSmoothCoordinatesAndFade(){
+        for(int boundary=-3;boundary<=3;boundary++){
+            double z=boundary*UniverseMath.OCTAVES;
+            for(int layer=boundary-2;layer<=boundary+3;layer++){
+                double a=UniverseMath.absoluteScale(z-.000001,layer);
+                double b=UniverseMath.absoluteScale(z+.000001,layer);
+                assertEquals("Same population must not change scale at level seam",
+                        a,b,Math.max(.00001,a*.00001));
+                double left=UniverseMath.visibility(z-.000001,layer);
+                double right=UniverseMath.visibility(z+.000001,layer);
+                assertEquals("LOD opacity should be continuous",left,right,.00001);
+                assertTrue(left>=0&&left<=1&&right>=0&&right<=1);
+            }
+        }
+        assertEquals(1,UniverseMath.absoluteScale(3,1),1e-10);
+        assertEquals(8,UniverseMath.absoluteScale(3,0),1e-10);
+    }
+
     @Test public void universeLevelSeamMaintainsShellContinuity(){
         for(int l=-3;l<=3;l++){
             double boundary=l*UniverseMath.OCTAVES;

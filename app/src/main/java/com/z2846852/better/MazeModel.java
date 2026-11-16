@@ -53,6 +53,16 @@ public final class MazeModel {
     public static boolean reachedExit(double x,double z){
         return (int)Math.floor(x)==SIZE-2&&(int)Math.floor(z)==SIZE-2;
     }
+    /** Largest collision-safe third-person camera retreat from the avatar. */
+    public static float followDistance(double playerX,double playerZ,double yaw){
+        double fx=Math.sin(yaw),fz=-Math.cos(yaw);
+        float safe=.06f;
+        for(float dist=.12f;dist<=1.55f;dist+=.07f){
+            if(!canStand(playerX-fx*dist,playerZ-fz*dist,.075))break;
+            safe=dist;
+        }
+        return safe;
+    }
     public static int[] start(){return new int[]{1,1};}
     public static int[] exit(){return new int[]{SIZE-2,SIZE-2};}
 }
