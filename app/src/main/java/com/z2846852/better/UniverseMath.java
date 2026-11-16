@@ -33,6 +33,23 @@ public final class UniverseMath {
         double delta=zoom/OCTAVES-level;
         return smooth(-1.25,-.15,delta)*(1-smooth(1.20,2.35,delta));
     }
+    /**
+     * Infinite-dive is a VISUAL illusion, not a physical metric. Saturating
+     * coordinates guarantee that zooming IN never ejects the entire scene.
+     * Unlike modulo LOD geometry, this mapping is continuous in zoom for
+     * each persistent (level, index) object.
+     */
+    public static double displayCoordinate(double zoom,long level,int index,int axis){
+        double normalized=sample(level,index,axis)*2.0-1.0;
+        double scale=absoluteScale(zoom,level);
+        double span=axis==1?2.3:4.0;
+        return span*Math.tanh(normalized*scale*.83);
+    }
+    public static double displayRadius(double zoom,long level,int index){
+        double scale=absoluteScale(zoom,level);
+        double detail=sample(level,index,3);
+        return .052+(.068+.09*detail)*Math.sqrt(Math.min(9.0,scale));
+    }
     public static double sample(long level,int index,int axis){
         long z=level*0x9E3779B97F4A7C15L+(index+127L)*0xBF58476D1CE4E5B9L+axis*0x94D049BB133111EBL;
         z=(z^(z>>>30))*0xBF58476D1CE4E5B9L;

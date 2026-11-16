@@ -62,7 +62,8 @@ public final class Arcade2DView extends View {
     private float shipX,shipY,shipTarget,spawnClock=0,shotClock=0,invulnerable=0;
     private float accumulator=0,worldTime=0;
     private int score=0,wave=1,playerHp=100,gun=1,bossesDefeated=0;
-    private int kills=0;
+    private int kills=0,killStreak=0,pulseCharges=1;
+    private float streakTime=0;
     private boolean paused=false,gameOver=false;
     private long last=0;
     private int maxHp=100;
@@ -71,11 +72,13 @@ public final class Arcade2DView extends View {
     public void setPaused(boolean x){paused=x;last=0;invalidate();}
     public int score(){return score;}
     public int playerHp(){return playerHp;}
+    public int pulseCharges(){return pulseCharges;}
     public void reset(){
         enemies.clear();bullets.clear();floats.clear();drops.clear();
         impacts.clear();hitScreenFlash=0;explosionFlash=0;
         score=0;wave=1;kills=0;gun=1;playerHp=maxHp=100;
         bossesDefeated=0;spawnClock=0;shotClock=0;worldTime=0;invulnerable=0;
+        pulseCharges=1;killStreak=0;streakTime=0;
         accumulator=0;last=0;gameOver=false;shipX=shipTarget=getWidth()*.5f;
         invalidate();
     }
@@ -108,9 +111,30 @@ public final class Arcade2DView extends View {
         }
         if(impacts.size()>330)impacts.subList(0,impacts.size()-330).clear();
     }
+    /** One-touch screen-clearing ability. Bosses are damaged but not
+     *  removed unless HP reaches zero. Charges replenish on progression.
+     */
+    public boolean usePulse(){
+        if(gameOver||paused||pulseCharges<=0)return false;
+        pulseCharges--;
+        for(Iterator<Enemy> it=enemies.iterator();it.hasNext();){
+            Enemy e=it.next();
+            if(e.boss){
+                e.hp-=85;e.hitFlash=.26f;burst(e.x,e.y,24,true,0xFF8EFFF5);
+                if(e.hp>0)continue;
+            }
+            it.remove();explode(e);
+        }
+        for(Iterator<Bullet> it=bullets.iterator();it.hasNext();)
+            if(it.next().hostile)it.remove();
+        explosionFlash=.28f;
+        hitScreenFlash=0;
+        invalidate();return true;
+    }
     private void damagePlayer(int amount){
         if(invulnerable>0||gameOver)return;
         playerHp=Math.max(0,playerHp-amount);
+        killStreak=0;streakTime=0;
         invulnerable=.60f;hitScreenFlash=.20f;
         burst(shipX,shipY,11,true,0xFFFF766E);
         if(combatListener!=null)combatListener.onFeedback(false,true,amount);
@@ -118,18 +142,32 @@ public final class Arcade2DView extends View {
         if(playerHp==0)gameOver=true;
     }
     private void explode(Enemy e){
-        score+=e.boss?350:15+wave*2;kills++;
+        kills++;
+        killStreak=streakTime>0?killStreak+1:1;
+        streakTime=2.8f;
+        int base=e.boss?350:15+wave*2;
+        int bonus=(killStreak/3)*Math.min(24,killStreak)*3;
+        score+=base+bonus;
+        if(killStreak>=3)floats.add(new Floating(e.x,e.y-d(20),
+                "连击×"+killStreak+"  +"+bonus,0xFFFFED96));
         floats.add(new Floating(e.x,e.y,e.boss?"首领 +350":"+"+(15+wave*2),0xFFFFD384));
         burst(e.x,e.y,e.boss?42:18,true,e.boss?0xFFFFCA6F:0xFFFE7EAF);
         explosionFlash=Math.max(explosionFlash,e.boss?.25f:.08f);
         if(combatListener!=null)combatListener.onFeedback(true,false,e.boss?160:55);
-        if(e.boss){bossesDefeated++;wave++;}
-        else if(kills%11==0){wave++;}
+        if(e.boss){
+            bossesDefeated++;wave++;
+            pulseCharges=Math.min(3,pulseCharges+1);
+        }else if(kills%11==0){
+            wave++;
+            if(wave%3==0)pulseCharges=Math.min(3,pulseCharges+1);
+        }
         if(rng.nextInt(e.boss?1:10)==0){drops.add(new Pickup(e.x,e.y,rng.nextBoolean()));}
     }
     private void step(float dt){
         if(gameOver)return;
         worldTime+=dt;spawnClock+=dt;shotClock+=dt;
+        streakTime=Math.max(0,streakTime-dt);
+        if(streakTime==0)killStreak=0;
         invulnerable=Math.max(0,invulnerable-dt);
         hitScreenFlash=Math.max(0,hitScreenFlash-dt);
         explosionFlash=Math.max(0,explosionFlash-dt);
@@ -245,7 +283,13 @@ public final class Arcade2DView extends View {
         paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         paint.setTextAlign(Paint.Align.LEFT);paint.setColor(Color.WHITE);paint.setTextSize(d(14));
         c.drawText("得分 "+score+"    波次 "+wave,d(14),d(94),paint);
-        c.drawText("攻击 "+(2+gun*2)+"  ×"+(gun>=2?3:1),d(14),d(115),paint);
+        c.drawText("攻击 "+(2+gun*2)+"  ×"+(gun>=2?3:1)+
+                "  脉冲×"+pulseCharges,d(14),d(115),paint);
+        if(killStreak>=3){
+            paint.setColor(0xFFFFE294);paint.setTextSize(d(12));
+            c.drawText("连击 "+killStreak,d(14),d(134),paint);
+            paint.setColor(Color.WHITE);
+        }
         paint.setColor(0xFF36536A);c.drawRoundRect(getWidth()-d(145),d(91),getWidth()-d(12),d(104),d(5),d(5),paint);
         paint.setColor(playerHp>30?0xFF59DAA8:0xFFFF746F);
         c.drawRoundRect(getWidth()-d(145),d(91),getWidth()-d(145)+d(133)*playerHp/maxHp,

@@ -27,6 +27,8 @@ public final class DemoActivity extends Activity implements SensorEventListener 
     private Physics2DView physics;
     private Arcade2DView arcade;
     private BackroomsAudio audio;
+    private MergeAudio mergeAudio;
+    private boolean mergeSoundEnabled=true;
     private SensorManager sensors;
     private Sensor tiltSensor,gyroSensor;
     private String mode;
@@ -102,7 +104,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         bottom.setPadding(Ui.dp(this,8),Ui.dp(this,7),Ui.dp(this,8),Ui.dp(this,7));
         bottom.setBackground(Ui.bg(0xDB0D1E2E,14,this));
         // Two 114dp joysticks plus 33dp hint + 55dp buttons + padding need 216dp.
-        int height=mode.equals("maze")?228:128;
+        int height=mode.equals("maze")?228:mode.equals("physics")?185:128;
         FrameLayout.LayoutParams ctl=new FrameLayout.LayoutParams(-1,Ui.dp(this,height),Gravity.BOTTOM);
         ctl.setMargins(Ui.dp(this,10),0,Ui.dp(this,10),Ui.dp(this,12));
         root.addView(bottom,ctl);
@@ -118,11 +120,22 @@ public final class DemoActivity extends Activity implements SensorEventListener 
             root.addView(mapOverlay,mapParams);
             mapOverlay.setOnClickListener(v->toggleMap());
         }
-        if(physics!=null)
-            physics.setMergeListener((value,combo)->{
-                int ms=value>=256?42:value>=64?26:14;
-                vibrateFeedback(ms,combo>=3?170:95,false);
+        if(physics!=null){
+            mergeAudio=new MergeAudio(this);
+            mergeSoundEnabled=getPreferences(0).getBoolean("merge_sounds",true);
+            mergeAudio.setEnabled(mergeSoundEnabled);
+            physics.setMergeListener(new Physics2DView.MergeListener(){
+                @Override public void onMerge(int value,int combo){
+                    int ms=value>=256?42:value>=64?26:14;
+                    vibrateFeedback(ms,combo>=3?170:95,false);
+                    if(mergeAudio!=null)mergeAudio.merge(value,combo);
+                }
+                @Override public void onSpecial(int kind){
+                    vibrateFeedback(kind==2?100:43,210,false);
+                    if(mergeAudio!=null)mergeAudio.special();
+                }
             });
+        }
         if(arcade!=null)
             arcade.setCombatListener((killed,playerHit,power)->{
                 if(playerHit)vibrateFeedback(55,190,true);
@@ -146,14 +159,23 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         }
     }
     private void physicsControls(LinearLayout p){
-        instructions(p,"点击投一个 · 长按连续投放 · 超危险线连续 5 秒才失败");
+        instructions(p,"短按一球、长按连投 · 障碍从上方掉落 · 连续越界 5 秒失败");
         Button drop=Ui.button(this,"投放",0xFF257A79);
         Button sensor=Ui.button(this,tiltSensor!=null?"倾斜：开":"无姿态传感器",0xFF365774);
         Button reset=Ui.button(this,"重置",0xFF365774);
         Button haptic=hapticButton();
         Button obstacles=Ui.button(this,"障碍设置",0xFF644E77);
         sensor.setEnabled(tiltSensor!=null);
-        controls(p,drop,sensor,obstacles,haptic,reset);
+        Button sound=Ui.button(this,
+                mergeSoundEnabled?"音效：开":"音效：关",0xFF516473);
+        controls(p,drop,sensor,obstacles);
+        controls(p,sound,haptic,reset);
+        sound.setOnClickListener(v->{
+            mergeSoundEnabled=!mergeSoundEnabled;
+            getPreferences(0).edit().putBoolean("merge_sounds",mergeSoundEnabled).apply();
+            if(mergeAudio!=null)mergeAudio.setEnabled(mergeSoundEnabled);
+            sound.setText(mergeSoundEnabled?"音效：开":"音效：关");
+        });
         drop.setOnClickListener(v->{});
         // Press/release are handled here, without delaying rapid taps.
         // Holding triggers a fixed-rate repeat clock inside the game.
@@ -179,30 +201,35 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         reset.setOnClickListener(v->physics.reset());
     }
     private void arcadeControls(LinearLayout p){
-        instructions(p,"极速弹幕 · 敌机朝下 · 命中爆炸、伤害数字与振动 · 每 5 波首领");
+        instructions(p,"连击奖励 · 升级火力 · 限量清屏脉冲 · 每 5 波首领");
         Button reset=Ui.button(this,"重新开局",0xFF286B72);
         Button haptic=hapticButton();
-        controls(p,reset,haptic);
+        Button pulse=Ui.button(this,"清屏脉冲",0xFF6861A3);
+        controls(p,reset,pulse,haptic);
         reset.setOnClickListener(v->arcade.reset());
+        pulse.setOnClickListener(v->{
+            if(arcade.usePulse())vibrateFeedback(72,210,false);
+            else if(detail!=null)detail.setText("清屏脉冲次数不足");
+        });
     }
     private void mazeControls(LinearLayout p){
-        instructions(p,"第三人称广角镜头 · 左摇杆转向、右摇杆移动 · 地图查看方位");
+        instructions(p,"标准双摇杆：左侧移动、右侧视角 · 广角第三人称");
         gl.setWinListener(()->detail.setText("✓ 找到出口！点下方『重来』探索新路线"));
         LinearLayout sticks=new LinearLayout(this);
         sticks.setGravity(Gravity.CENTER);
         p.addView(sticks,new LinearLayout.LayoutParams(-1,Ui.dp(this,114)));
-        JoystickView look=new JoystickView(this,"左 · 转向");
-        JoystickView move=new JoystickView(this,"右 · 移动");
-        sticks.addView(look,new LinearLayout.LayoutParams(0,-1,1));
+        JoystickView move=new JoystickView(this,"左 · 移动");
+        JoystickView look=new JoystickView(this,"右 · 视角");
         sticks.addView(move,new LinearLayout.LayoutParams(0,-1,1));
-        look.setListener((x,y)->gl.setLook(x,y));
+        sticks.addView(look,new LinearLayout.LayoutParams(0,-1,1));
         move.setListener((x,y)->gl.setMove(x,y));
+        look.setListener((x,y)->gl.setLook(x,y));
         Button reset=Ui.button(this,"重来",0xFF315E65);
         Button music=Ui.button(this,"♪ 音乐：开",0xFF315E65);
         Button gyro=Ui.button(this,gyroSensor!=null?"方向微调：开":"无方向传感器",0xFF315E65);
         gyro.setEnabled(gyroSensor!=null);
         controls(p,reset,music,gyro);
-        reset.setOnClickListener(v->{gl.resetMaze();detail.setText("第三人称探索 · 左摇杆调角度，右摇杆移动");});
+        reset.setOnClickListener(v->{gl.resetMaze();detail.setText("第三人称探索 · 左摇杆移动、右摇杆视角");});
         music.setOnClickListener(v->{
             if(audio==null)return;
             boolean enable=!audio.enabled();audio.setEnabled(enable);
@@ -222,7 +249,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         Button orbit=Ui.button(this,"平移模式",0xFF315E65);
         Button favorite=Ui.button(this,"☆ 收藏",0xFF315E65);
         Button saved=Ui.button(this,"★ 列表",0xFF315E65);
-        Button auto=Ui.button(this,"暂停漫游",0xFF305A72);
+        Button auto=Ui.button(this,"开始漫游",0xFF305A72);
         Button reset=Ui.button(this,"重置",0xFF305A72);
         controls(p,orbit,favorite,saved,auto,reset);
         orbit.setOnClickListener(v->{
@@ -254,8 +281,8 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         new AlertDialog.Builder(this)
                 .setTitle("合成球障碍赛（可多选）")
                 .setMultiChoiceItems(new String[]{
-                        "无数字障碍球 · 不参与合并",
-                        "六边形固定架 · 固定六球但允许升级"
+                        "无数字球 · 从顶部落下、遇 1024 双双清除",
+                        "六角架 · 从顶部落下、六球升到 1024 后消除"
                 },selected,(dialog,which,checked)->selected[which]=checked)
                 .setPositiveButton("应用并重新开局",(dialog,which)->{
                     physics.setObstacles(selected[0],selected[1]);
@@ -373,6 +400,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
     }
     @Override protected void onDestroy(){
         if(audio!=null)audio.release();
+        if(mergeAudio!=null)mergeAudio.release();
         super.onDestroy();
     }
 }

@@ -20,7 +20,7 @@ public final class Game3DView extends GLSurfaceView {
     public interface SelectionListener {void onSelection(String text);}
     private final Scene renderer;
     private final boolean maze;
-    private volatile boolean paused=false,autoOrbit=true;
+    private volatile boolean paused=false,autoOrbit=false;
     private volatile float lookX=0,lookY=0,moveX=0,moveY=0;
     private volatile int objectDensity=110;
     private volatile float deltaYaw=0,deltaPitch=0;
@@ -91,8 +91,9 @@ public final class Game3DView extends GLSurfaceView {
             queueEvent(()->{
                 renderer.logZoom=level*UniverseMath.OCTAVES+.33;
                 float scale=(float)UniverseMath.absoluteScale(renderer.logZoom,level);
-                renderer.panX=(float)((UniverseMath.sample(level,index,0)*2-1)*4.5*scale);
-                renderer.panZ=(float)((UniverseMath.sample(level,index,2)*2-1)*4.5*scale);
+                renderer.panX=(float)UniverseMath.displayCoordinate(renderer.logZoom,level,index,0);
+                renderer.panY=(float)UniverseMath.displayCoordinate(renderer.logZoom,level,index,1);
+                renderer.panZ=(float)UniverseMath.displayCoordinate(renderer.logZoom,level,index,2);
             });
             notifySelection();
         }catch(RuntimeException ignored){}
@@ -107,7 +108,7 @@ public final class Game3DView extends GLSurfaceView {
     }
     public void resetUniverse(){queueEvent(()->{
         renderer.logZoom=0;renderer.azimuth=.70f;renderer.elevation=.30f;
-        renderer.time=0;renderer.panX=0;renderer.panZ=0;});
+        renderer.time=0;renderer.panX=renderer.panY=renderer.panZ=0;});
         selectedIndex=-1;notifySelection();
     }
     public void setLook(float x,float y){lookX=x;lookY=y;}
@@ -125,15 +126,20 @@ public final class Game3DView extends GLSurfaceView {
     }
     public void addCube(int count){objectDensity=Math.max(30,Math.min(260,objectDensity+count*20));}
     public boolean toggleAutoRotate(){autoOrbit=!autoOrbit;return autoOrbit;}
-    public void zoomBy(double octaves){deltaOctaves+=octaves;}
+    public void zoomBy(double octaves){
+        final float amount=(float)Math.max(-2,Math.min(2,octaves));
+        queueEvent(()->renderer.applyUniverseGesture(amount,0,0,
+                renderer.surfaceW*.5f,renderer.surfaceH*.5f));
+    }
     @Override public boolean onTouchEvent(MotionEvent e){
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             lastX=e.getX();lastY=e.getY();lastPinch=0;
             touchStartX=lastX;touchStartY=lastY;dragged=false;return true;
         }
-        if(action==MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount()>=2){
-            dragged=true;lastPinch=(float)Math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
+        if(action==MotionEvent.ACTION_POINTER_DOWN&&e.getPointerCount()>=2){
+            dragged=true;lastPinch=(float)Math.hypot(
+                    e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
             lastTwoX=(e.getX(0)+e.getX(1))*.5f;
             lastTwoY=(e.getY(0)+e.getY(1))*.5f;return true;
         }
@@ -141,26 +147,26 @@ public final class Game3DView extends GLSurfaceView {
             if(!maze&&e.getPointerCount()>=2){
                 float mx=(e.getX(0)+e.getX(1))*.5f;
                 float my=(e.getY(0)+e.getY(1))*.5f;
-                float distance=(float)Math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
-                if(lastPinch>8&&distance>8){
-                    deltaOctaves+=Math.log(distance/lastPinch)/Math.log(2);
+                float length=(float)Math.hypot(
+                        e.getX(0)-e.getX(1),e.getY(0)-e.getY(1));
+                float zoom=0;
+                if(lastPinch>10&&length>10){
+                    zoom=(float)(Math.log(length/lastPinch)/Math.log(2));
+                    zoom=Math.max(-.48f,Math.min(.48f,zoom));
                 }
-                // Two-finger pan translates the view instead of rotating it.
-                double factor=UniverseMath.scale(renderer.logZoom);
-                panDeltaX-=(mx-lastTwoX)*.012f*factor;
-                panDeltaZ+=(my-lastTwoY)*.012f*factor;
-                lastPinch=distance;lastTwoX=mx;lastTwoY=my;
+                final float dz=zoom,dx=mx-lastTwoX,dy=my-lastTwoY;
+                queueEvent(()->renderer.applyUniverseGesture(dz,dx,dy,mx,my));
+                lastPinch=length;lastTwoX=mx;lastTwoY=my;
             }else{
                 float dx=e.getX()-lastX,dy=e.getY()-lastY;
                 if(Math.hypot(e.getX()-touchStartX,e.getY()-touchStartY)>12)
                     dragged=true;
-                if(maze || orbitGesture){
+                if(maze||orbitGesture){
                     deltaYaw+=dx*.005f;
                     if(!maze)deltaPitch+=dy*.004f;
                 }else{
-                    double factor=UniverseMath.scale(renderer.logZoom);
-                    panDeltaX-=dx*.012f*factor;
-                    panDeltaZ+=dy*.012f*factor;
+                    final float x=e.getX(),y=e.getY();
+                    queueEvent(()->renderer.applyUniverseGesture(0,dx,dy,x,y));
                 }
                 lastX=e.getX();lastY=e.getY();
             }
@@ -171,13 +177,14 @@ public final class Game3DView extends GLSurfaceView {
             int remaining=1-e.getActionIndex();
             if(remaining>=0&&remaining<e.getPointerCount()){
                 lastX=e.getX(remaining);lastY=e.getY(remaining);
+                touchStartX=lastX;touchStartY=lastY;
             }
             return true;
         }
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
             if(!maze&&!dragged&&action==MotionEvent.ACTION_UP){
-                final float px=e.getX(),py=e.getY();
-                queueEvent(()->renderer.pickObject(px,py));
+                final float x=e.getX(),y=e.getY();
+                queueEvent(()->renderer.pickObject(x,y));
             }
             lastPinch=0;return true;
         }
@@ -192,8 +199,41 @@ public final class Game3DView extends GLSurfaceView {
         private long lastNs,lastStatus;
         private float time=0,pitch=0;
         private volatile float playerX=1.5f,playerZ=1.5f,yaw=(float)Math.PI;
-        private float panX=0,panZ=0;
+        private float panX=0,panY=0,panZ=0;
         private int surfaceW=1,surfaceH=1;
+        /** Gesture mutations run on the GL thread, in event order.
+         * Convert finger movement to the camera's right/up basis.
+         */
+        private void applyUniverseGesture(float zoomDelta,float dragX,float dragY,
+                                          float fingerX,float fingerY){
+            if(paused)return;
+            float unit=(float)(2*9.1*Math.tan(Math.toRadians(31.5))
+                    /Math.max(1,surfaceH));
+            float ca=(float)Math.cos(azimuth),sa=(float)Math.sin(azimuth);
+            float ce=(float)Math.cos(elevation),se=(float)Math.sin(elevation);
+            float rightX=ca,rightZ=-sa;
+            float upX=-se*sa,upY=ce,upZ=-se*ca;
+            panX-=rightX*dragX*unit;
+            panZ-=rightZ*dragX*unit;
+            panX+=upX*dragY*unit;
+            panY+=upY*dragY*unit;
+            panZ+=upZ*dragY*unit;
+            if(zoomDelta!=0){
+                double before=logZoom;
+                logZoom=Math.max(-10000,Math.min(10000,logZoom+zoomDelta));
+                float factor=(float)Math.pow(2,Math.max(-.5,
+                        Math.min(.5,logZoom-before)));
+                float fx=(fingerX-surfaceW*.5f)*unit;
+                float fy=(fingerY-surfaceH*.5f)*unit;
+                float bias=(factor-1)*.18f;
+                panX+=rightX*fx*bias-upX*fy*bias;
+                panY-=upY*fy*bias;
+                panZ+=rightZ*fx*bias-upZ*fy*bias;
+            }
+            panX=Math.max(-5,Math.min(5,panX));
+            panY=Math.max(-3,Math.min(3,panY));
+            panZ=Math.max(-5,Math.min(5,panZ));
+        }
         private float azimuth=.70f,elevation=.30f;
         private float drawOpacity=1f;
         private double logZoom=0;
@@ -291,15 +331,7 @@ public final class Game3DView extends GLSurfaceView {
             }else{
                 azimuth+=dYaw;
                 elevation=Math.max(-.12f,Math.min(1.25f,elevation+dPitch));
-                double oldZoom=logZoom;
-                logZoom=Math.max(-100000,Math.min(100000,logZoom+dOctaves));
-                // Pan is continuous through every level seam: never reset.
-                // Scale increments are limited per frame for touch stability.
-                float relative=(float)Math.pow(2,Math.max(-1.0,
-                        Math.min(1.0,logZoom-oldZoom)));
-                panX=panX*relative+panDeltaX;
-                panZ=panZ*relative+panDeltaZ;
-                panDeltaX=panDeltaZ=0;
+                // Zoom/pan arrive through ordered GL-thread gestures.
                 if(!paused&&autoOrbit)azimuth+=dt*.06f;
                 float distance=9.1f;
                 Matrix.setLookAtM(view,0,
@@ -379,18 +411,17 @@ public final class Game3DView extends GLSurfaceView {
                 float fade=(float)UniverseMath.visibility(logZoom,level);
                 if(fade<=.002f)continue;
                 float scale=(float)UniverseMath.absoluteScale(logZoom,level);
-                if(scale<.001f||scale>64)continue;
+                // Bounded display coordinates keep objects in view.
                 drawOpacity=fade;
                 int n=offset>=2?Math.max(20,density/2):density;
                 for(int i=0;i<n;i++){
-                    double rx=UniverseMath.sample(level,i,0)*2-1;
-                    double ry=UniverseMath.sample(level,i,1)*2-1;
-                    double rz=UniverseMath.sample(level,i,2)*2-1;
-                    float spread=4.5f*scale;
-                    float x=(float)(rx*spread)-panX;
-                    float y=(float)(ry*spread*.71);
-                    float z=(float)(rz*spread)-panZ;
-                    float size=(float)(.036+UniverseMath.sample(level,i,3)*.13)*scale;
+                    float x=(float)UniverseMath.displayCoordinate(
+                            logZoom,level,i,0)-panX;
+                    float y=(float)UniverseMath.displayCoordinate(
+                            logZoom,level,i,1)-panY;
+                    float z=(float)UniverseMath.displayCoordinate(
+                            logZoom,level,i,2)-panZ;
+                    float size=(float)UniverseMath.displayRadius(logZoom,level,i);
                     float hue=(float)UniverseMath.sample(level,i,4);
                     float r=.25f+.68f*hue;
                     float g=.45f+.35f*(1-hue);
@@ -420,9 +451,12 @@ public final class Game3DView extends GLSurfaceView {
                 float scale=(float)UniverseMath.absoluteScale(logZoom,level);
                 int n=offset>=2?objectDensity/2:objectDensity;
                 for(int i=0;i<n;i++){
-                    float x=(float)((UniverseMath.sample(level,i,0)*2-1)*4.5*scale)-panX;
-                    float y=(float)((UniverseMath.sample(level,i,1)*2-1)*4.5*scale*.71);
-                    float z=(float)((UniverseMath.sample(level,i,2)*2-1)*4.5*scale)-panZ;
+                    float x=(float)UniverseMath.displayCoordinate(
+                            logZoom,level,i,0)-panX;
+                    float y=(float)UniverseMath.displayCoordinate(
+                            logZoom,level,i,1)-panY;
+                    float z=(float)UniverseMath.displayCoordinate(
+                            logZoom,level,i,2)-panZ;
                     pos[0]=x;pos[1]=y;pos[2]=z;pos[3]=1;
                     Matrix.multiplyMV(clip,0,pv,0,pos,0);
                     if(clip[3]<=.05f)continue;

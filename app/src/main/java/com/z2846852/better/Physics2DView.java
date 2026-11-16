@@ -15,21 +15,35 @@ import java.util.Random;
 /** Suika-style sensor-tilt merge game. Ball physics is intentionally lightweight,
  * not a production continuous rigid body solver. No network or assets required. */
 public final class Physics2DView extends View {
-    public interface MergeListener { void onMerge(int mergedValue,int combo); }
+    public interface MergeListener {
+        void onMerge(int mergedValue,int combo);
+        default void onSpecial(int kind){}
+    }
     private MergeListener mergeListener;
     public void setMergeListener(MergeListener listener){mergeListener=listener;}
     private static final int MAX_BALLS=74;
     private final MergeDangerTimer dangerTimer=new MergeDangerTimer();
     private static final class Ball {
         float x,y,vx,vy,r;int value;float age;
-        boolean pinned=false;float pinX,pinY;
+        boolean pinned=false;float pinX,pinY;Rack rack;
         Ball(float x,float y,float vx,float vy,float r,int value){
             this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.r=r;this.value=value;
         }
     }
-    private static final class Blocker {
-        float x,y,r;
-        Blocker(float x,float y,float r){this.x=x;this.y=y;this.r=r;}
+    /** A falling rigid hex assembly. All mounted balls follow its six
+     *  positions; they can level up but are never detached.
+     */
+    private static final class Rack {
+        float x,y,vy;boolean landed;
+        final Ball[] slots=new Ball[6];
+        Rack(float x,float y){this.x=x;this.y=y;}
+    }
+    private static final class FloatingLabel {
+        final float x,y;final int color;final String text;
+        float elapsed;
+        FloatingLabel(float x,float y,String text,int color){
+            this.x=x;this.y=y;this.text=text;this.color=color;
+        }
     }
     private static final class Spark {
         float x,y,life,dx,dy;int color;
@@ -39,7 +53,8 @@ public final class Physics2DView extends View {
     }
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final ArrayList<Ball> balls=new ArrayList<>();
-    private final ArrayList<Blocker> blockers=new ArrayList<>();
+    private final ArrayList<Rack> racks=new ArrayList<>();
+    private final ArrayList<FloatingLabel> labels=new ArrayList<>();
     private final ArrayList<Spark> sparks=new ArrayList<>();
     private final Random random=new Random(2781);
     private final int[] palette={0xFF64DCE2,0xFF75B9FE,0xFFAF9AFB,0xFFE59DED,
@@ -49,8 +64,7 @@ public final class Physics2DView extends View {
     private final MergeDropCadence dropCadence=new MergeDropCadence();
     private int score=0,best=0,highest=2,next=2,combo=0;
     private float tilt=0,aimX=0,left,top,right,bottom,warningLine,mergeFlash=0;
-    private float chainWindow=0,mergeCaptionLife=0,mergeX=0,mergeY=0;
-    private String mergeCaption="";
+    private float chainWindow=0,mergeX=0,mergeY=0;
     private long last=0;private float accumulator=0;
     private String endReason="";
     public Physics2DView(Context c){super(c);setFocusable(true);}
@@ -61,10 +75,9 @@ public final class Physics2DView extends View {
         warningLine=top+d(105);aimX=(left+right)*.5f;reset();
     }
     public void reset(){
-        balls.clear();blockers.clear();sparks.clear();score=0;highest=2;combo=0;
+        balls.clear();racks.clear();labels.clear();sparks.clear();score=0;highest=2;combo=0;
         dropCadence.cancel();
         dangerTimer.reset();mergeFlash=0;chainWindow=0;
-        mergeCaptionLife=0;mergeCaption="";
         over=false;endReason="";aimX=(left+right)*.5f;next=pick();last=0;accumulator=0;
         if(right-left>d(140)){
             // A small initial stack makes the first second playable.
@@ -73,7 +86,6 @@ public final class Physics2DView extends View {
                 balls.add(new Ball(left+d(56+i*52),bottom-r-d(2),0,0,r,v));
             }
         }
-        initializeObstacles();
         invalidate();
     }
     public void setObstacles(boolean inertBalls,boolean hexRack){
@@ -82,27 +94,38 @@ public final class Physics2DView extends View {
     }
     public boolean obstaclesOn(){return blockersOn;}
     public boolean rackOn(){return rackOn;}
-    private void initializeObstacles(){
-        if(right-left<d(150))return;
-        if(blockersOn){
-            blockers.add(new Blocker(left+(right-left)*.27f,bottom-d(105),d(25)));
-            blockers.add(new Blocker(left+(right-left)*.73f,bottom-d(208),d(22)));
+    public int rackCount(){return racks.size();}
+    private void dropRack(float center){
+        final float orbit=d(52);
+        Rack rack=new Rack(clamp(center,left+d(78),right-d(78)),top+d(110));
+        int[] initial={2,4,8,16,4,2};
+        for(int i=0;i<6;i++){
+            Ball mounted=new Ball(rack.x,rack.y,0,0,radius(initial[i]),initial[i]);
+            mounted.pinned=true;mounted.rack=rack;
+            rack.slots[i]=mounted;
+            balls.add(mounted);
         }
-        if(rackOn){
-            float cx=(left+right)*.5f;
-            float cy=Math.max(warningLine+d(93),bottom-d(142));
-            float orbit=d(52);
-            int[] initial={2,4,8,16,4,2};
-            for(int i=0;i<6;i++){
-                double angle=2*Math.PI*i/6-Math.PI/2;
-                float px=cx+(float)Math.cos(angle)*orbit;
-                float py=cy+(float)Math.sin(angle)*orbit;
-                int value=initial[i];
-                Ball b=new Ball(px,py,0,0,radius(value),value);
-                b.pinned=true;b.pinX=px;b.pinY=py;b.age=2;
-                balls.add(b);
-            }
+        racks.add(rack);
+        updateRackSlots(rack);
+    }
+    private void updateRackSlots(Rack rack){
+        for(int i=0;i<6;i++){
+            double angle=Math.PI*i/3-Math.PI/2;
+            Ball slot=rack.slots[i];
+            slot.pinX=rack.x+(float)Math.cos(angle)*d(52);
+            slot.pinY=rack.y+(float)Math.sin(angle)*d(52);
+            slot.x=slot.pinX;slot.y=slot.pinY;
+            slot.vx=slot.vy=0;
         }
+    }
+    private boolean allSlotsComplete(Rack rack){
+        int[] v=new int[6];
+        for(int i=0;i<6;i++)v[i]=rack.slots[i].value;
+        return MergeSpecialRules.isRackComplete(v);
+    }
+    private void label(float x,float y,String text,int color){
+        labels.add(new FloatingLabel(x,y,text,color));
+        if(labels.size()>26)labels.remove(0);
     }
     public void beginAutoDrop(){dropCadence.press();invalidate();}
     public void endAutoDrop(){
@@ -110,7 +133,13 @@ public final class Physics2DView extends View {
         invalidate();
     }
     public void cancelAutoDrop(){dropCadence.cancel();}
-    private int pick(){return MergeRules.SPAWN[random.nextInt(MergeRules.SPAWN.length)];}
+    private int pick(){
+        // Both are dropped from the same chute as ordinary numeric balls.
+        // One active rigid hex assembly at a time avoids impossible overlap.
+        if(rackOn&&racks.isEmpty()&&random.nextInt(17)==0)return -1;
+        if(blockersOn&&random.nextInt(6)==0)return 0;
+        return MergeRules.SPAWN[random.nextInt(MergeRules.SPAWN.length)];
+    }
     public void setPaused(boolean x){paused=x;last=0;invalidate();}
     public boolean toggleGravity(){tiltEnabled=!tiltEnabled;invalidate();return tiltEnabled;}
     public void setTilt(float value){tilt=clamp(value,-1,1);}
@@ -119,7 +148,11 @@ public final class Physics2DView extends View {
     public int highest(){return highest;}
     public float dangerRemaining(){return dangerTimer.remaining();}
     public boolean dangerActive(){return dangerTimer.elapsed()>0;}
-    private float radius(int value){return (float)(d(15)*MergeRules.radiusScale(value));}
+    private float radius(int value){
+        if(value==-1)return d(58);
+        if(value==0)return d(22);
+        return (float)(d(15)*MergeRules.radiusScale(value));
+    }
     public void addRandom(){drop();}
     public void drop(){
         if(over||paused||right-left<d(80))return;
@@ -127,8 +160,10 @@ public final class Physics2DView extends View {
         // another ball. The physics/merge solver resolves the contact.
         // The capacity is a performance limit, NOT an instant-loss rule.
         if(balls.size()>=MAX_BALLS)return;
-        float r=radius(next),x=clamp(aimX,left+r+1,right-r-1),y=top+d(45);
-        balls.add(new Ball(x,y,(random.nextFloat()-.5f)*d(20),0,r,next));
+        int type=next;
+        float r=radius(type),x=clamp(aimX,left+r+1,right-r-1),y=top+d(45);
+        if(type==-1)dropRack(x);
+        else balls.add(new Ball(x,y,(random.nextFloat()-.5f)*d(20),0,r,type));
         next=pick();invalidate();
     }
     private static float clamp(float v,float a,float b){return Math.max(a,Math.min(b,v));}
@@ -140,13 +175,28 @@ public final class Physics2DView extends View {
         }
     }
     private int color(int value){
+        if(value<=0)return value==0?0xFF647887:0xFFC89868;
         int exponent=Integer.numberOfTrailingZeros(value);
         return palette[Math.min(palette.length-1,Math.max(0,exponent-1))];
     }
     private void tick(float dt){
         for(int i=dropCadence.step(dt);i>0;i--)drop();
         chainWindow=Math.max(0,chainWindow-dt);
-        mergeCaptionLife=Math.max(0,mergeCaptionLife-dt);
+        for(int j=labels.size()-1;j>=0;j--){
+            FloatingLabel label=labels.get(j);
+            label.elapsed+=dt;
+            if(label.elapsed>=MergeFloatAnimation.LENGTH)labels.remove(j);
+        }
+        for(Rack rack:racks){
+            if(!rack.landed){
+                rack.vy=Math.min(d(480),rack.vy+d(530)*dt);
+                rack.y+=rack.vy*dt;
+                if(rack.y>=bottom-d(78)){
+                    rack.y=bottom-d(78);rack.vy=0;rack.landed=true;
+                }
+            }
+            updateRackSlots(rack);
+        }
         float accX=tiltEnabled?tilt*d(520):0;
         for(Ball b:balls){
             b.age+=dt;
@@ -163,24 +213,6 @@ public final class Physics2DView extends View {
             if(b.y+b.r>bottom){b.y=bottom-b.r;b.vy=-Math.abs(b.vy)*.25f;b.vx*=.93f;}
             if(b.y-b.r<top){b.y=top+b.r;b.vy=Math.abs(b.vy)*.12f;}
         }
-        // Inert obstacles have no numeric value and can never merge.
-        for(Ball ball:balls){
-            if(ball.pinned)continue;
-            for(Blocker block:blockers){
-                float dx=ball.x-block.x,dy=ball.y-block.y;
-                float min=ball.r+block.r;
-                float dist=(float)Math.hypot(dx,dy);
-                if(dist>=min)continue;
-                float nx=dist<.0001f?1:dx/dist,ny=dist<.0001f?0:dy/dist;
-                ball.x=block.x+nx*(min+.2f);
-                ball.y=block.y+ny*(min+.2f);
-                float toward=ball.vx*nx+ball.vy*ny;
-                if(toward<0){
-                    ball.vx-=toward*1.20f*nx;
-                    ball.vy-=toward*1.20f*ny;
-                }
-            }
-        }
         for(int round=0;round<3;round++){
             boolean merged=false;
             for(int i=0;i<balls.size();i++){
@@ -192,6 +224,18 @@ public final class Physics2DView extends View {
                     if(squared>=min*min)continue;
                     float dist=(float)Math.sqrt(Math.max(.0001f,squared));
                     float nx=dist<.01f?1:dx/dist,ny=dist<.01f?0:dy/dist;
+                    // A standalone 1024 neutralizes one numberless ball.
+                    // Rack-mounted 1024s are not expendable.
+                    if(MergeSpecialRules.neutralizes(
+                            a.value,b.value,a.pinned,b.pinned)){
+                        balls.remove(j);balls.remove(i);
+                        score+=256;best=Math.max(best,score);
+                        label((a.x+b.x)*.5f,(a.y+b.y)*.5f,
+                                "障碍清除 +256",0xFFFFDA8C);
+                        sparkle(a.x,a.y,0xFFFFB780);
+                        if(mergeListener!=null)mergeListener.onSpecial(1);
+                        merged=true;break;
+                    }
                     if(MergeObstacleRules.canCombine(a.value,b.value,a.pinned,b.pinned)){
                         // A hex rack ball is welded to its position, but may
                         // consume a matching loose ball and upgrade its value.
@@ -212,10 +256,22 @@ public final class Physics2DView extends View {
                         int bonus=(combo-1)*Math.max(2,added/8);
                         score+=added+bonus;best=Math.max(best,score);
                         highest=Math.max(highest,newValue);mergeFlash=.28f;
-                        mergeCaption="+"+(added+bonus)+(combo>1?"  连锁×"+combo:"");
-                        mergeCaptionLife=.80f;mergeX=fx;mergeY=fy;
+                        mergeX=fx;mergeY=fy;
+                        label(fx,fy,"+"+(added+bonus)+
+                                (combo>1?"  连锁×"+combo:""),
+                                combo>=3?0xFFFFDF95:0xFFDCFFEE);
                         sparkle(fx,fy,color(newValue));
                         if(mergeListener!=null)mergeListener.onMerge(newValue,combo);
+                        Rack holding=keeper.rack;
+                        if(holding!=null && allSlotsComplete(holding)){
+                            for(Ball mounted:holding.slots)balls.remove(mounted);
+                            racks.remove(holding);
+                            score+=6144;best=Math.max(best,score);
+                            label(holding.x,holding.y,"六星合一 +6144",
+                                    0xFFFFDE83);
+                            sparkle(holding.x,holding.y,0xFFFFE78C);
+                            if(mergeListener!=null)mergeListener.onSpecial(2);
+                        }
                         merged=true;break;
                     }
                     if(a.pinned&&b.pinned)continue;
@@ -283,7 +339,7 @@ public final class Physics2DView extends View {
         paint.setTextAlign(Paint.Align.LEFT);paint.setTextSize(d(14));
         paint.setColor(Color.WHITE);canvas.drawText("分数  "+score,left+d(8),top-d(44),paint);
         paint.setTextSize(d(12));paint.setColor(0xFFB3D7DF);
-        canvas.drawText("最大 "+highest+"   ·   下一个 "+next,left+d(9),top-d(21),paint);
+        canvas.drawText("最大 "+highest+"   ·   下一个 "+(next==-1?"六角架":next==0?"无数字":next),left+d(9),top-d(21),paint);
         paint.setTextAlign(Paint.Align.RIGHT);paint.setColor(0xFF7EE6CF);
         canvas.drawText("倾斜 "+(tiltEnabled?String.format(java.util.Locale.US,"%+.0f%%",tilt*100):"关"),right-d(6),top-d(21),paint);
         paint.setTextAlign(Paint.Align.LEFT);
@@ -295,40 +351,18 @@ public final class Physics2DView extends View {
             canvas.drawRoundRect(left,top-d(7),
                     left+(right-left)*fraction,top-d(2),d(2),d(2),paint);
         }
-        // Obstacles are below the incoming-ball launcher: no-number
-        // bumper balls cannot merge. Hex braces keep six mounted balls fixed.
-        if(rackOn){
-            float cx=(left+right)*.5f;
-            float cy=Math.max(warningLine+d(93),bottom-d(142));
-            float orbit=d(52);
+        for(Rack rack:racks){
             Path hex=new Path();
             for(int i=0;i<6;i++){
-                double angle=2*Math.PI*i/6-Math.PI/2;
-                float x=cx+(float)Math.cos(angle)*orbit;
-                float y=cy+(float)Math.sin(angle)*orbit;
-                if(i==0)hex.moveTo(x,y);else hex.lineTo(x,y);
+                Ball mounted=rack.slots[i];
+                if(i==0)hex.moveTo(mounted.x,mounted.y);
+                else hex.lineTo(mounted.x,mounted.y);
             }
             hex.close();
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(d(4));paint.setColor(0xFFD7A568);
-            canvas.drawPath(hex,paint);paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xAA394558);
-            canvas.drawCircle(cx,cy,d(16),paint);
-            paint.setColor(0xFFFFE9AE);paint.setTextSize(d(10));
-            paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText("固定架",cx,cy+d(4),paint);
-        }
-        for(Blocker block:blockers){
-            paint.setColor(0xFF475C66);
-            canvas.drawCircle(block.x,block.y,block.r,paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(d(3));paint.setColor(0xFFFFAB75);
-            canvas.drawCircle(block.x,block.y,block.r-d(3),paint);
-            canvas.drawLine(block.x-block.r*.55f,block.y-block.r*.55f,
-                    block.x+block.r*.55f,block.y+block.r*.55f,paint);
-            canvas.drawLine(block.x+block.r*.55f,block.y-block.r*.55f,
-                    block.x-block.r*.55f,block.y+block.r*.55f,paint);
-            paint.setStyle(Paint.Style.FILL);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(5));
+            paint.setColor(0xFFD4A56C);canvas.drawPath(hex,paint);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0xC9444E60);
+            canvas.drawCircle(rack.x,rack.y,d(13),paint);
         }
         for(Ball b:balls){
             int col=color(b.value);
@@ -345,7 +379,7 @@ public final class Physics2DView extends View {
             paint.setTextSize(d(b.value>=128?11:13));paint.setColor(0xFF102330);
             paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText(""+b.value,b.x,b.y+d(4),paint);
+            canvas.drawText(b.value==0?"×":""+b.value,b.x,b.y+d(4),paint);
         }
         for(Spark s:sparks){
             int alpha=(int)(Math.min(1,s.life/.48f)*255);
@@ -359,23 +393,38 @@ public final class Physics2DView extends View {
                     d(24)+(1-mergeFlash/.28f)*d(55),paint);
             paint.setStyle(Paint.Style.FILL);
         }
-        if(mergeCaptionLife>0){
-            paint.setTextAlign(Paint.Align.CENTER);
+        // Concurrent PPT-style upward-ease-and-fade, never a one-frame pop.
+        for(FloatingLabel tag:labels){
+            float alpha=MergeFloatAnimation.alpha(tag.elapsed);
+            float easeY=MergeFloatAnimation.offset(tag.elapsed,d(84));
+            float scale=MergeFloatAnimation.scale(tag.elapsed);
             paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            paint.setTextSize(d(16));
-            int alpha=(int)(255*Math.min(1,mergeCaptionLife/.35f));
-            paint.setColor((alpha<<24)|0x00FFF2B3);
-            canvas.drawText(mergeCaption,mergeX,
-                    mergeY-d(30)-(1-mergeCaptionLife/.80f)*d(18),paint);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(d(17)*scale);
+            paint.setColor(((int)(alpha*255)<<24)|(tag.color&0xFFFFFF));
+            canvas.drawText(tag.text,tag.x,tag.y+easeY,paint);
         }
         if(!over){
             float rad=radius(next);
             paint.setColor(0x55FFFFFF);paint.setStrokeWidth(d(1));
             for(float y=top+d(50);y<bottom;y+=d(18))canvas.drawLine(aimX,y,aimX,Math.min(y+d(8),bottom),paint);
-            paint.setColor(color(next));canvas.drawCircle(aimX,top+d(48),rad,paint);
+            if(next==-1){
+                paint.setColor(0xFFD4AB74);
+                Path preview=new Path();
+                for(int i=0;i<6;i++){
+                    double a=i*Math.PI/3-Math.PI/2;
+                    float x=aimX+(float)Math.cos(a)*d(21);
+                    float y=top+d(48)+(float)Math.sin(a)*d(21);
+                    if(i==0)preview.moveTo(x,y);else preview.lineTo(x,y);
+                }
+                preview.close();canvas.drawPath(preview,paint);
+            }else{
+                paint.setColor(color(next));canvas.drawCircle(aimX,top+d(48),rad,paint);
+            }
             paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);paint.setTextSize(d(12));
             paint.setTextAlign(Paint.Align.CENTER);paint.setColor(0xFF102330);
-            canvas.drawText(""+next,aimX,top+d(52),paint);
+            canvas.drawText(next==-1?"六角架":next==0?"×":""+next,
+                    aimX,top+d(52),paint);
         }
         if(dangerActive()&&!over){
             paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(d(15));
