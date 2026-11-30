@@ -38,6 +38,8 @@ public final class MainActivity extends Activity {
         root.addView(update,new LinearLayout.LayoutParams(-1,Ui.dp(this,44)));
         UpdateManager updater=new UpdateManager(this);
         update.setOnClickListener(v->updater.menu());
+        header(root,"最新游戏");
+        card(root,"数字弹幕 · 闯关升级","病毒大作战","单指移动、自动射击、病毒分裂、金币升级主炮和副武器。","virus",0xFFFF9C70);
         header(root,"休闲小游戏");
         card(root,"益智 · 街机 · 闯关","48 款离线小游戏","倒水排序、停车华容道、宝石三消、合成水果、螺旋跳跃、切水果等。","webgames",0xFF53E1CE);
         header(root,"原有游戏 · 二维");
@@ -75,7 +77,7 @@ public final class MainActivity extends Activity {
         item.setOnClickListener(v->open(mode));
     }
     private void open(String mode){
-        Intent i=new Intent(this,mode.equals("webgames")?WebGamesActivity.class:DemoActivity.class);
+        Intent i=new Intent(this,mode.equals("virus")?VirusActivity.class:mode.equals("webgames")?WebGamesActivity.class:DemoActivity.class);
         i.putExtra("mode",mode);startActivity(i);
     }
 }
