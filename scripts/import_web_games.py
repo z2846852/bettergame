@@ -19,7 +19,7 @@ for f in [src/"index.html",*games]:
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(html,encoding="utf-8")
 i18n=(src/"i18n.js").read_text(encoding="utf-8")
-i18n,n=re.subn(r"var GC_SITE = '[^']+';", "var GC_SITE = '';", i18n)
+i18n,n=re.subn(r"^  var GC_SITE = '[^']+';", "  var GC_SITE = '';", i18n, flags=re.MULTILINE)
 assert n==1,"Analytics configuration changed"
 (dst/"i18n.js").write_text(i18n,encoding="utf-8")
 shutil.copyfile(src/"LICENSE",dst/"LICENSE")
