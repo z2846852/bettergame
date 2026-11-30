@@ -6,97 +6,138 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.ScrollView;
 import android.widget.Toast;
+import java.util.Random;
 
-/** Independent campaign; progress and currency committed together per completed attempt. */
 public final class VirusActivity extends Activity {
-    private SharedPreferences prefs;
+    private VirusProfile data;
     private VirusView game;
-    private TextView summary;
-    private Button start,powerBtn,rateBtn,sideBtn,sideUp;
-    private int level,bank,power,rate,side,sideLevel,best;
-    private boolean playing=false,paused=false;
-    private static final String[] WEAPONS={"无副武器","散射炮","追踪导弹","贯穿激光"};
+    private LinearLayout root,menu,combat,skillRow;
+    private TextView summary,combatTitle;
+    private Button start,pause;
+    private boolean playing,paused,sandbox;
+    private int mode,selectedStage;
+    private final Random random=new Random();
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        prefs=getSharedPreferences("virus_campaign_v1",MODE_PRIVATE);
-        level=Math.max(1,Math.min(10000,prefs.getInt("level",1)));bank=Math.max(0,prefs.getInt("coins",0));
-        power=Math.max(1,Math.min(1000,prefs.getInt("power",1)));rate=Math.max(1,Math.min(30,prefs.getInt("rate",1)));
-        side=Math.max(0,Math.min(3,prefs.getInt("side",0)));sideLevel=Math.max(1,Math.min(1000,prefs.getInt("sideLevel",1)));best=prefs.getInt("best",0);
-        if(level<VirusModel.unlock(side))side=0;
-        getWindow().setStatusBarColor(0xFF080D1D);getWindow().setNavigationBarColor(0xFF080D1D);
-        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xFF080D1D);setContentView(root);
-        LinearLayout top=row(root);Button back=button(top,"‹");back.setOnClickListener(v->onBackPressed());
-        summary=Ui.text(this,"",13,Color.WHITE);summary.setGravity(Gravity.CENTER);top.addView(summary,new LinearLayout.LayoutParams(0,-1,3));
-        Button settings=button(top,"设置");settings.setOnClickListener(v->settings());
-        game=new VirusView(this,this::finished);game.setHaptics(prefs.getBoolean("haptics",true));root.addView(game,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout upgrades=row(root);powerBtn=button(upgrades,"");rateBtn=button(upgrades,"");
-        powerBtn.setOnClickListener(v->upgrade(0));rateBtn.setOnClickListener(v->upgrade(1));
-        LinearLayout secondary=row(root);sideBtn=button(secondary,"");sideUp=button(secondary,"");sideBtn.setOnClickListener(v->chooseSide());sideUp.setOnClickListener(v->upgrade(2));
-        LinearLayout controls=row(root);start=button(controls,"开始");start.setOnClickListener(v->startOrPause());
-        refresh();
+        sandbox=state!=null&&state.getBoolean("sandbox");
+        load();getWindow().setStatusBarColor(0xFF080D1D);getWindow().setNavigationBarColor(0xFF080D1D);
+        showMenu();
     }
-    private LinearLayout row(LinearLayout parent){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(Ui.dp(this,5),0,Ui.dp(this,5),0);parent.addView(row,new LinearLayout.LayoutParams(-1,Ui.dp(this,45)));return row;}
-    private Button button(LinearLayout row,String title){Button b=Ui.button(this,title,0xFF253C55);b.setTextSize(12);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(3,2,3,2);row.addView(b,lp);return b;}
-    private boolean save(){return prefs.edit().putInt("level",level).putInt("coins",bank).putInt("power",power).putInt("rate",rate).putInt("side",side).putInt("sideLevel",sideLevel).putInt("best",best).commit();}
-    private void refresh(){
-        summary.setText("第 "+level+" 关  ·  金币 "+bank+"\n最高分 "+best);
-        powerBtn.setText("火力 Lv."+power+" · "+(power>=1000?"满级":VirusModel.cost(power)));
-        rateBtn.setText("射速 Lv."+rate+" · "+(rate>=30?"满级":VirusModel.cost(rate)));
-        sideBtn.setText(WEAPONS[side]+" ▾");
-        sideUp.setText("副炮 Lv."+sideLevel+" · "+(sideLevel>=1000?"满级":VirusModel.cost(sideLevel)));
-        powerBtn.setEnabled(!playing&&power<1000&&bank>=VirusModel.cost(power));
-        rateBtn.setEnabled(!playing&&rate<30&&bank>=VirusModel.cost(rate));
-        sideBtn.setEnabled(!playing);
-        sideUp.setEnabled(!playing&&side!=0&&sideLevel<1000&&bank>=VirusModel.cost(sideLevel));
-        start.setText(playing?(paused?"继续":"暂停"):"开始第 "+level+" 关");
+    private void load(){data=new VirusProfile(getSharedPreferences(sandbox?"virus_sandbox_v2":"virus_campaign_v1",MODE_PRIVATE),sandbox);selectedStage=data.stage;}
+    private void save(){if(!data.save()){toast("存档写入失败，已重新读取");load();}}
+    private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
+    private LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setBackgroundColor(0xFF080D1D);return l;}
+    private LinearLayout row(LinearLayout parent){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(Ui.dp(this,5),0,Ui.dp(this,5),0);parent.addView(r,new LinearLayout.LayoutParams(-1,Ui.dp(this,48)));return r;}
+    private Button btn(LinearLayout row,String title,Runnable action){Button b=Ui.button(this,title,0xFF253C55);b.setTextSize(12);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(3,3,3,3);row.addView(b,lp);b.setOnClickListener(v->action.run());return b;}
+    private void label(LinearLayout parent,String title,int size,int color){TextView t=Ui.text(this,title,size,color);t.setPadding(Ui.dp(this,12),Ui.dp(this,8),Ui.dp(this,12),Ui.dp(this,5));parent.addView(t);}
+    private void showMenu(){
+        if(game!=null){game.suspend(true);game.release();game=null;}
+        playing=paused=false;root=col();setContentView(root);
+        LinearLayout top=row(root);btn(top,"‹ 大厅",this::finish);btn(top,sandbox?"沙盒":"正常存档",()->{sandbox=!sandbox;load();showMenu();});btn(top,"设置",this::settings);
+        ScrollView scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));menu=col();scroll.addView(menu);
+        label(menu,"病毒大作战  /  "+(sandbox?"沙盒":"战役"),26,0xFF78E7F2);
+        label(menu,"金币 "+data.coins+"   晶体 "+data.crystals+"   核心 "+data.cores,16,0xFFFFD56A);
+        label(menu,"第 "+selectedStage+" 关 · 已解锁 "+data.stage+" 关\n模式 "+VirusBalance.MODES[mode]+" · 基础病毒 HP "+VirusBalance.hp(selectedStage)+" · 预计 "+VirusBalance.seconds(selectedStage)+" 秒",17,Color.WHITE);
+        LinearLayout stages=row(menu);btn(stages,"上一关",()->{selectedStage=Math.max(1,selectedStage-1);showMenu();});btn(stages,"选关",this::chooseStage);btn(stages,"下一关",()->{selectedStage=Math.min(data.stage,selectedStage+1);showMenu();});
+        btn(row(menu),"模式： "+VirusBalance.MODES[mode],this::chooseMode);
+        label(menu,"主炮工坊",18,0xFF78E7F2);
+        LinearLayout upgrades=row(menu);btn(upgrades,"火力 Lv."+data.power+"\n"+VirusBalance.cost(data.power)+" 金币",()->upgrade(0,0));btn(upgrades,"射速 Lv."+data.rate+"\n"+VirusBalance.cost(data.rate)+" 金币",()->upgrade(1,0));
+        label(menu,"副武器搭配 · 2 个槽位",18,0xFF78E7F2);
+        for(int slot=0;slot<2;slot++){final int s=slot;int w=slot==0?data.side:data.side2;LinearLayout r=row(menu);btn(r,VirusBalance.WEAPONS[w]+" ▾",()->chooseWeapon(s));btn(r,w==0?"空槽":"Lv."+data.weapon[w]+" 强化 "+VirusBalance.cost(data.weapon[w]),()->{if(w!=0)upgrade(2,w);});}
+        label(menu,"装备核心："+(data.rarity<0?"未装备":VirusBalance.RARITY[data.rarity])+"  ·  伤害 +"+data.bonus()+"%",15,0xFFB8D5E9);
+        LinearLayout tools=row(menu);btn(tools,"补给商城",this::shop);btn(tools,"图鉴 / 成就",this::collection);btn(tools,"里程碑",this::milestone);
+        label(menu,"累计击杀 "+data.kills+" · 通关 "+data.clears+" · 无尽纪录 "+data.record,13,0xFFABC0CE);
+        start=btn(row(root),"▶ 开始第 "+selectedStage+" 关",this::begin);
     }
-    private void upgrade(int type){
-        if(playing)return;
-        int value=type==0?power:type==1?rate:sideLevel,cost=VirusModel.cost(value);
-        if(bank<cost||value>=(type==1?30:1000)||type==2&&side==0)return;
-        bank-=cost;if(type==0)power++;else if(type==1)rate++;else sideLevel++;
-        if(!save()){bank+=cost;if(type==0)power--;else if(type==1)rate--;else sideLevel--;Toast.makeText(this,"存档失败",Toast.LENGTH_SHORT).show();}
-        refresh();
+    private void chooseStage(){String[] items=new String[data.stage];for(int i=0;i<items.length;i++)items[i]="第 "+(i+1)+" 关"+((i+1)%5==0?" · BOSS":"");new AlertDialog.Builder(this).setTitle("已解锁关卡").setItems(items,(d,i)->{selectedStage=i+1;showMenu();}).show();}
+    private void chooseMode(){new AlertDialog.Builder(this).setTitle("选择玩法").setSingleChoiceItems(VirusBalance.MODES,mode,(d,i)->{mode=i;d.dismiss();showMenu();}).setNegativeButton("取消",null).show();}
+    private void chooseWeapon(int slot){
+        String[] names=VirusBalance.WEAPONS.clone();for(int i=1;i<names.length;i++)names[i]+=" · "+(data.stage<VirusBalance.unlock(i)?"第"+VirusBalance.unlock(i)+"关解锁":"Lv."+data.weapon[i]);
+        new AlertDialog.Builder(this).setTitle("选择副武器").setItems(names,(d,i)->{
+            if(data.stage<VirusBalance.unlock(i)){toast("尚未解锁");return;}
+            if(i!=0&&(slot==0?data.side2:data.side)==i){toast("两个槽位不能装备相同武器");return;}
+            if(slot==0)data.side=i;else data.side2=i;save();showMenu();
+        }).show();
     }
-    private void chooseSide(){
-        if(playing)return;
-        String[] items=WEAPONS.clone();for(int i=1;i<4;i++)if(level<VirusModel.unlock(i))items[i]+="（第 "+VirusModel.unlock(i)+" 关解锁）";
-        new AlertDialog.Builder(this).setTitle("选择副武器").setSingleChoiceItems(items,side,(d,i)->{
-            if(level<VirusModel.unlock(i)){Toast.makeText(this,"尚未解锁",Toast.LENGTH_SHORT).show();return;}
-            int old=side;side=i;if(!save())side=old;refresh();d.dismiss();
-        }).setNegativeButton("关闭",null).show();
+    private void upgrade(int type,int weapon){
+        int lv=type==0?data.power:type==1?data.rate:data.weapon[weapon];
+        if(lv>=100){toast("已满级");return;}int cost=VirusBalance.cost(lv),crystal=lv%10==9?1:0;
+        if(data.coins<cost||data.crystals<crystal){toast("需要 "+cost+" 金币、"+crystal+" 晶体");return;}
+        data.coins-=cost;data.crystals-=crystal;if(type==0)data.power++;else if(type==1)data.rate++;else data.weapon[weapon]++;
+        save();showMenu();toast("强化成功"+(crystal>0?" · 突破！":""));
     }
-    private void startOrPause(){
-        if(!playing){playing=true;paused=false;game.start(level,power,rate,side,sideLevel);}
-        else{paused=!paused;game.suspend(paused);}
-        refresh();
+    private void shop(){
+        String[] items={"兑换补给：1000 金币 → 5 晶体","兑换核心：5 晶体 → 1 核心","定向装备：10 核心 → 传奇核心","补给箱：1000 金币（"+(data.randomRewards?"公开随机":"确定奖励")+"）","高级补给：10 核心（"+(data.randomRewards?"公开随机":"确定奖励")+"）",sandbox?"沙盒补给：免费 100万金币、100晶体、100核心":"普通存档：无真实付费"};
+        String probabilities="普通55% · 稀有28% · 史诗12% · 传奇4% · 神话1%\n连续29次未获传奇及以上，第30次必出传奇。当前 "+data.misses+"/30。重复装备保留最高品质并返还晶体。";
+        new AlertDialog.Builder(this).setTitle("离线模拟商城").setMessage(probabilities).setPositiveButton("查看商品",(d,w)->new AlertDialog.Builder(this).setTitle("虚拟货币商品").setItems(items,(a,i)->purchase(i)).setNegativeButton("关闭",null).show()).setNegativeButton("关闭",null).show();
     }
+    private void purchase(int i){
+        int gold=i==0||i==3?1000:0,crystal=i==1?5:0,core=i==2||i==4?10:0;
+        if(i==5&&!sandbox)return;
+        if(data.coins<gold||data.crystals<crystal||data.cores<core){toast("虚拟货币不足");return;}
+        data.coins-=gold;data.crystals-=crystal;data.cores-=core;String result="";
+        if(i==0){data.crystals=VirusProfile.add(data.crystals,5);result="获得 5 晶体";}
+        else if(i==1){data.cores=VirusProfile.add(data.cores,1);result="获得 1 核心";}
+        else if(i==5){data.coins=VirusProfile.add(data.coins,1000000);data.crystals=VirusProfile.add(data.crystals,100);data.cores=VirusProfile.add(data.cores,100);result="沙盒补给已领取";}
+        else{
+            int rarity=i==2?3:data.randomRewards?VirusBalance.rarity(random.nextInt(100),data.misses):i==4?3:1;
+            if(i!=2&&data.randomRewards)data.misses=rarity>=3?0:data.misses+1;
+            if(rarity<=data.rarity)data.crystals=VirusProfile.add(data.crystals,rarity+1);
+            data.rarity=Math.max(data.rarity,rarity);result="获得 "+VirusBalance.RARITY[rarity]+" 核心 · 伤害 +"+VirusBalance.rarityBonus(rarity)+"%";
+        }
+        save();showMenu();new AlertDialog.Builder(this).setTitle("补给到账").setMessage(result).setPositiveButton("确定",null).show();
+    }
+    private void collection(){
+        StringBuilder b=new StringBuilder("武器图鉴\n");for(int i=1;i<VirusBalance.WEAPONS.length;i++)b.append(data.stage>=VirusBalance.unlock(i)?"✓ ":"🔒 ").append(VirusBalance.WEAPONS[i]).append(" · 第 ").append(VirusBalance.unlock(i)).append(" 关\n");
+        b.append("\n击杀成就：").append(data.kills).append("/1000\n通关成就：").append(data.clears).append("/30\n最高积分：").append(data.best);
+        new AlertDialog.Builder(this).setTitle("图鉴与成就").setMessage(b.toString()).setPositiveButton("关闭",null).show();
+    }
+    private void milestone(){
+        int reached=(data.stage-1)/5;
+        if(reached<=data.claimed){toast("下一个里程碑：第 "+((data.claimed+1)*5)+" 关");return;}
+        int n=reached-data.claimed;data.claimed=reached;data.coins=VirusProfile.add(data.coins,n*300);data.crystals=VirusProfile.add(data.crystals,n*3);data.cores=VirusProfile.add(data.cores,n);save();showMenu();
+        new AlertDialog.Builder(this).setTitle("里程碑奖励").setMessage("金币 +"+n*300+" · 晶体 +"+n*3+" · 核心 +"+n).setPositiveButton("领取完成",null).show();
+    }
+    private void begin(){
+        playing=true;paused=false;root=col();setContentView(root);
+        LinearLayout top=row(root);btn(top,"‹ 退出",this::onBackPressed);combatTitle=Ui.text(this,"第 "+selectedStage+" 关 · "+VirusBalance.MODES[mode],13,Color.WHITE);combatTitle.setGravity(Gravity.CENTER);top.addView(combatTitle,new LinearLayout.LayoutParams(0,-1,2));pause=btn(top,"暂停",this::togglePause);
+        game=new VirusView(this,this::finished);game.setHaptics(data.prefs.getBoolean("haptics",true));game.setSound(data.prefs.getBoolean("sound",true));root.addView(game,new LinearLayout.LayoutParams(-1,0,1));
+        skillRow=row(root);btn(skillRow,"火力×2",()->skill(0));btn(skillRow,"射速×2",()->skill(1));btn(skillRow,"击退护盾",()->skill(2));
+        game.start(selectedStage,data.power,data.rate,data.side,data.weapon[data.side]);
+        game.model.configure(mode,data.side2,data.weapon[data.side2],data.bonus(),data.assist&&data.failures>=3);
+    }
+    private void skill(int i){if(!playing||paused||game==null)return;game.model.skill(i);toast("剩余技能次数 "+game.model.skillCharges);}
+    private void togglePause(){if(!playing)return;paused=!paused;game.suspend(paused);pause.setText(paused?"继续":"暂停");}
     private void finished(boolean win,int reward,int score){
         if(!playing||isFinishing()||isDestroyed())return;
-        playing=false;paused=false;game.suspend(true);
-        int oldBank=bank,oldLevel=level,oldBest=best;
-        bank=(int)Math.min(Integer.MAX_VALUE,(long)bank+reward);best=Math.max(best,score);
-        if(win)level=Math.min(10000,level+1);
-        if(!save()){bank=oldBank;level=oldLevel;best=oldBest;Toast.makeText(this,"存档失败，本局奖励未保存",Toast.LENGTH_LONG).show();}
-        refresh();
-        new AlertDialog.Builder(this).setTitle(win?"通关成功":"挑战失败").setMessage("获得金币 "+reward+" · 积分 "+score+"\n可升级武器后继续。失败可直接重试，无广告。")
-            .setPositiveButton(win?"下一关":"再试一次",(d,w)->{if(!playing)startOrPause();}).setNegativeButton("升级武器",null).show();
+        VirusModel m=game.model;playing=false;
+        data.coins=VirusProfile.add(data.coins,Math.max(reward,win?0:20));data.best=Math.max(data.best,score);data.kills=VirusProfile.add(data.kills,m.kills);
+        if(mode==VirusBalance.ENDLESS)data.record=Math.max(data.record,m.level);
+        if(win){data.clears=VirusProfile.add(data.clears,1);data.failures=0;data.crystals=VirusProfile.add(data.crystals,selectedStage%5==0?3:1);if(selectedStage%5==0)data.cores=VirusProfile.add(data.cores,1);
+            if(mode!=VirusBalance.ENDLESS&&selectedStage==data.stage)data.stage=Math.min(VirusBalance.MAX_STAGE,data.stage+1);
+        }else data.failures=VirusProfile.add(data.failures,1);
+        save();int cleared=selectedStage;if(win&&mode!=VirusBalance.ENDLESS)selectedStage=Math.min(data.stage,selectedStage+1);
+        showMenu();new AlertDialog.Builder(this).setTitle(win?"战斗胜利":"挑战结束").setMessage("第 "+cleared+" 关 · "+m.kills+" 击杀 · "+m.peakCombo+" 最高连击\n金币 +"+Math.max(reward,win?0:20)+" · 积分 "+score+(win?"\n晶体与里程碑奖励已更新":"\n保留击杀奖励，可直接重试"))
+            .setPositiveButton(win?"继续战斗":"再次挑战",(d,w)->begin()).setNegativeButton("返回工坊",null).show();
     }
     private void settings(){
-        if(playing&&!paused){paused=true;game.suspend(true);refresh();}
-        boolean current=prefs.getBoolean("haptics",true);
-        new AlertDialog.Builder(this).setTitle("游戏设置").setMultiChoiceItems(new String[]{"击破振动"},new boolean[]{current},(d,i,checked)->{prefs.edit().putBoolean("haptics",checked).apply();game.setHaptics(checked);})
-            .setPositiveButton("关闭",null).show();
+        String[] labels={"击破振动","游戏音效","随机补给箱（关闭后固定奖励）","连续失败辅助护盾"};
+        boolean[] checked={data.prefs.getBoolean("haptics",true),data.prefs.getBoolean("sound",true),data.randomRewards,data.assist};
+        new AlertDialog.Builder(this).setTitle("游戏设置").setMultiChoiceItems(labels,checked,(d,i,on)->{
+            if(i==0)data.prefs.edit().putBoolean("haptics",on).apply();if(i==1)data.prefs.edit().putBoolean("sound",on).apply();if(i==2)data.randomRewards=on;if(i==3)data.assist=on;save();
+        }).setPositiveButton("关闭",null).show();
     }
-    @Override protected void onPause(){if(playing){paused=true;game.suspend(true);refresh();}super.onPause();}
+    @Override protected void onPause(){if(playing&&!paused)togglePause();super.onPause();}
+    @Override protected void onSaveInstanceState(Bundle out){out.putBoolean("sandbox",sandbox);super.onSaveInstanceState(out);}
+    @Override protected void onDestroy(){if(game!=null)game.release();super.onDestroy();}
     @Override public void onBackPressed(){
-        if(!playing){finish();return;}
-        paused=true;game.suspend(true);refresh();
-        new AlertDialog.Builder(this).setTitle("退出本局？").setMessage("已完成关卡和武器升级保留，本局未结算金币不保存。")
-            .setPositiveButton("退出",(d,w)->finish()).setNegativeButton("继续",(d,w)->{paused=false;game.suspend(false);refresh();}).show();
+        if(!playing){finish();return;}if(!paused)togglePause();
+        new AlertDialog.Builder(this).setTitle("退出本局？").setMessage("已保存的成长不受影响，本局未结算收益不保存。").setPositiveButton("返回工坊",(d,w)->showMenu()).setNegativeButton("继续",(d,w)->{if(paused)togglePause();}).show();
     }
 }

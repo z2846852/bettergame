@@ -1,0 +1,31 @@
+package com.z2846852.better;
+
+import android.content.SharedPreferences;
+
+/** A single preference transaction per purchase, upgrade or settlement. Separate sandbox. */
+final class VirusProfile {
+    final SharedPreferences prefs;
+    int stage,coins,power,rate,side,side2,crystals,cores,best,rarity,misses,kills,clears,failures,claimed,record;
+    final int[] weapon=new int[VirusBalance.WEAPONS.length];
+    boolean randomRewards,assist;
+    VirusProfile(SharedPreferences p,boolean sandbox){
+        prefs=p;
+        stage=VirusBalance.limit(p.getInt("level",sandbox?30:1),1,VirusBalance.MAX_STAGE);
+        coins=Math.max(0,p.getInt("coins",sandbox?10000000:100));power=VirusBalance.limit(p.getInt("power",sandbox?25:1),1,100);
+        rate=VirusBalance.limit(p.getInt("rate",sandbox?25:1),1,100);
+        side=VirusBalance.limit(p.getInt("side",sandbox?3:0),0,9);side2=VirusBalance.limit(p.getInt("side2",sandbox?4:0),0,9);
+        if(VirusBalance.unlock(side)>stage)side=0;if(side2==side||VirusBalance.unlock(side2)>stage)side2=0;
+        for(int i=0;i<weapon.length;i++)weapon[i]=VirusBalance.limit(p.getInt("weapon"+i,i==side?p.getInt("sideLevel",sandbox?25:1):sandbox?25:1),1,100);
+        crystals=Math.max(0,p.getInt("crystals",sandbox?10000:0));cores=Math.max(0,p.getInt("cores",sandbox?10000:0));
+        best=p.getInt("best",0);rarity=VirusBalance.limit(p.getInt("rarity",-1),-1,4);
+        misses=VirusBalance.limit(p.getInt("misses",0),0,29);kills=p.getInt("kills",0);clears=p.getInt("clears",0);failures=p.getInt("failures",0);
+        claimed=p.getInt("claimed",0);record=p.getInt("record",0);randomRewards=p.getBoolean("randomRewards",true);assist=p.getBoolean("assist",true);
+    }
+    static int add(int a,int b){return (int)Math.min(Integer.MAX_VALUE,Math.max(0L,(long)a+b));}
+    int bonus(){return rarity<0?0:VirusBalance.rarityBonus(rarity);}
+    boolean save(){
+        SharedPreferences.Editor e=prefs.edit().putInt("saveVersion",2).putInt("level",stage).putInt("coins",coins).putInt("power",power).putInt("rate",rate).putInt("side",side).putInt("side2",side2).putInt("sideLevel",weapon[side])
+            .putInt("crystals",crystals).putInt("cores",cores).putInt("best",best).putInt("rarity",rarity).putInt("misses",misses).putInt("kills",kills).putInt("clears",clears).putInt("failures",failures).putInt("claimed",claimed).putInt("record",record).putBoolean("randomRewards",randomRewards).putBoolean("assist",assist);
+        for(int i=0;i<weapon.length;i++)e.putInt("weapon"+i,weapon[i]);return e.commit();
+    }
+}

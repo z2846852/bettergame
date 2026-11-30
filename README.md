@@ -5,6 +5,7 @@
 [下载 APK](https://github.com/z2846852/better/releases/latest/download/better-game-lab.apk) · [发行历史](https://github.com/z2846852/better/releases) · [构建进度](https://github.com/z2846852/better/actions)
 
 ## 小游戏
+- 病毒大作战 v2：30个手工数值关卡及31–150关生成，9类副武器、双槽、8类特殊敌人、Boss、5种模式、三种主动技能、虚拟商城、核心品质、里程碑、图鉴和隔离沙盒。旧存档通过默认字段兼容。所有数值为原创初始配置，尚需真机平衡验证。
 - 48 款 HTML5 小游戏来自 [mashukui/web-games](https://github.com/mashukui/web-games)，固定提交 `6a3105fcd37a4ec8637847d8a71388d8afc0dab1`，MIT 许可。构建时导入原始游戏和许可证，关闭 GoatCounter，不包含统计脚本。WebView 只加载本地资源，拦截外部请求，默认中文。
 - 新增原创原生《病毒大作战》：竖屏单指相对拖动、自动射击、数字血量、弹性碰撞与分裂、连击、金币、关卡存档、火力/射速升级、散射炮/追踪导弹/贯穿激光逐级解锁。失败可直接重试，金币在结算时保存；主动退出或进程结束不恢复未完成对局。使用原创程序化图形，不使用商业游戏源码、美术或音效。
 - 保留原四款原生游戏：1024 倾斜合成球、雷电弹幕、后室逃脱、无垠宇宙。

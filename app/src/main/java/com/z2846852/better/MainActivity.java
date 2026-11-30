@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
         UpdateManager updater=new UpdateManager(this);
         update.setOnClickListener(v->updater.menu());
         header(root,"最新游戏");
-        card(root,"数字弹幕 · 闯关升级","病毒大作战","单指移动、自动射击、病毒分裂、金币升级主炮和副武器。","virus",0xFFFF9C70);
+        card(root,"数字弹幕 · 闯关升级","病毒大作战","双副武器构筑、150关、Boss、无尽挑战、装备核心与离线模拟商城。","virus",0xFFFF9C70);
         header(root,"休闲小游戏");
         card(root,"益智 · 街机 · 闯关","48 款离线小游戏","倒水排序、停车华容道、宝石三消、合成水果、螺旋跳跃、切水果等。","webgames",0xFF53E1CE);
         header(root,"原有游戏 · 二维");

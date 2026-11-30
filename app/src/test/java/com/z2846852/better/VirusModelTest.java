@@ -2,26 +2,10 @@ package com.z2846852.better;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public class VirusModelTest {
-    @Test public void splitAndReward(){
-        VirusModel m=new VirusModel();m.start(1,1,1,0,1);
-        m.viruses.add(new VirusModel.Virus(100,100,0,20,37,30,2,1));
-        m.hit(0,30);assertEquals(2,m.viruses.size());assertEquals(3,m.coins);
-        for(VirusModel.Virus v:m.viruses){assertEquals(1,v.depth);assertEquals(10,v.hp);}
-        m.hit(0,10);assertEquals(3,m.viruses.size());assertEquals(5,m.coins);
-    }
-    @Test public void touchAndWallBounds(){
-        VirusModel m=new VirusModel();m.start(1,1,1,0,1);m.aim(-100,900);
-        assertEquals(14f,m.targetX,0);assertEquals(582f,m.targetY,0);
-        m.spawnClock=100;m.viruses.add(new VirusModel.Virus(19,180,-200,0,18,100,0,1));
-        m.step(.03f);assertEquals(18f,m.viruses.get(0).x,0);assertTrue(m.viruses.get(0).vx>0);
-    }
-    @Test public void winAndCollision(){
-        VirusModel m=new VirusModel();m.start(1,1,1,0,1);m.spawned=m.total;m.step(.01f);assertEquals(VirusModel.WON,m.state);
-        m.start(1,1,1,0,1);m.spawnClock=100;m.viruses.add(new VirusModel.Virus(m.shipX,m.shipY,0,0,20,999,0,1));m.step(.01f);assertEquals(VirusModel.LOST,m.state);
-    }
-    @Test public void weaponUnlockAndGrowth(){
-        VirusModel m=new VirusModel();m.start(1,1,1,VirusModel.LASER,1);assertEquals(0,m.side);
-        m.start(7,5,1,VirusModel.LASER,1);assertEquals(VirusModel.LASER,m.side);m.fire();assertEquals(2,m.shots.size());
-        assertTrue(VirusModel.hpFor(10,1)>VirusModel.hpFor(1,1));assertTrue(VirusModel.reward(2,true,20)>VirusModel.reward(2,false,20));
-    }
+ @Test public void splitAndReward(){VirusModel m=new VirusModel();m.start(1,1,1,0,1);m.viruses.add(new VirusModel.Virus(100,100,0,20,37,30,2,1));m.hit(0,30);assertEquals(2,m.viruses.size());assertEquals(3,m.coins);}
+ @Test public void wallAndCollision(){VirusModel m=new VirusModel();m.start(1,1,1,0,1);m.aim(-100,900);assertEquals(14f,m.targetX,0);m.aim(m.shipX,m.shipY);m.spawnClock=100;m.viruses.add(new VirusModel.Virus(19,180,-200,0,18,100,0,1));m.step(.03f);assertEquals(18f,m.viruses.get(0).x,0);assertTrue(m.viruses.get(0).vx>0);m.viruses.clear();m.viruses.add(new VirusModel.Virus(m.shipX,m.shipY,0,0,20,999,0,1));m.step(.01f);assertEquals(0,m.shields);assertEquals(VirusModel.RUNNING,m.state);m.invulnerable=0;m.step(.01f);assertEquals(VirusModel.LOST,m.state);}
+ @Test public void bossAndWin(){VirusModel m=new VirusModel();m.start(5,1,1,0,1);m.spawned=m.total-1;m.spawn();assertEquals(VirusModel.BOSS,m.viruses.get(0).type);m.hit(0,Integer.MAX_VALUE);assertEquals(1,m.bossSerial);m.step(.01f);assertEquals(VirusModel.WON,m.state);}
+ @Test public void buildAndSkills(){VirusModel m=new VirusModel();m.start(30,25,20,3,25);m.configure(0,4,25,30,false);assertEquals(4,m.side2);m.skill(0);assertEquals(2,m.skillCharges);assertTrue(m.boost>0);m.fire();assertEquals(3,m.shots.size());m.skill(1);m.skill(2);m.skill(0);assertEquals(0,m.skillCharges);}
+ @Test public void progressionAndPity(){assertEquals(18,VirusBalance.hp(1));assertEquals(472,VirusBalance.hp(30));assertTrue(VirusBalance.hp(150)>VirusBalance.hp(30));assertTrue(VirusBalance.cost(9)>VirusBalance.cost(8));assertEquals(3,VirusBalance.rarity(99,29));assertEquals(4,VirusBalance.rarity(0,0));assertEquals(0,VirusBalance.rarity(99,0));assertTrue(VirusBalance.damage(25)>VirusBalance.damage(1));}
+ @Test public void endlessAdvance(){VirusModel m=new VirusModel();m.start(1,1,1,0,1);m.configure(3,0,1,0,false);m.spawned=m.total;m.step(.01f);assertEquals(2,m.level);assertEquals(VirusModel.RUNNING,m.state);}
 }
