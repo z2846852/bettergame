@@ -24,17 +24,23 @@ public final class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(Ui.dp(this,19),Ui.dp(this,28),Ui.dp(this,19),Ui.dp(this,30));
         scroll.addView(root);
-        TextView tag=Ui.text(this,"安卓游戏实验室 · 玩法测试",11,0xFF53E1CE);
+        TextView tag=Ui.text(this,"离线小游戏合集",11,0xFF53E1CE);
         tag.setTypeface(null,1);root.addView(tag);
-        TextView title=Ui.text(this,"Better\n游戏实验室",34,Color.WHITE);
+        TextView title=Ui.text(this,"Game",34,Color.WHITE);
         title.setTypeface(null,1);
         LinearLayout.LayoutParams tl=new LinearLayout.LayoutParams(-1,-2);
         tl.topMargin=Ui.dp(this,10);root.addView(title,tl);
-        TextView lead=Ui.text(this,"4 款可玩的独立作品：传感器合成球、弹幕射击、双摇杆后室逃脱、无垠宇宙缩放。原生 Java + OpenGL ES 2.0。",14,0xFFABC0CE);
+        TextView lead=Ui.text(this,"单人游戏 · 无广告 · 不需要联网游玩",14,0xFFABC0CE);
         lead.setLineSpacing(Ui.dp(this,4),1f);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.topMargin=Ui.dp(this,14);lp.bottomMargin=Ui.dp(this,18);root.addView(lead,lp);
-        header(root,"二维 · 图形绘制");
+        Button update=Ui.button(this,"检查更新",0xFF254D61);
+        root.addView(update,new LinearLayout.LayoutParams(-1,Ui.dp(this,44)));
+        UpdateManager updater=new UpdateManager(this);
+        update.setOnClickListener(v->updater.menu());
+        header(root,"休闲小游戏");
+        card(root,"益智 · 街机 · 闯关","48 款离线小游戏","倒水排序、停车华容道、宝石三消、合成水果、螺旋跳跃、切水果等。","webgames",0xFF53E1CE);
+        header(root,"原有游戏 · 二维");
         card(root,"物理游戏 01","1024 · 倾斜合成球","点击或长按连续投球；可多选无数字障碍与固定六球架；倾斜手机改变横向重力。","physics",0xFF42CDB3);
         card(root,"弹幕射击 02","雷电 · 弹幕射击","快节奏密集敌机与弹幕、受击爆炸、每五波首领、攻击升级与血量显示。","arcade",0xFF4FA6F5);
         header(root,"三维 · 图形加速");
@@ -69,7 +75,7 @@ public final class MainActivity extends Activity {
         item.setOnClickListener(v->open(mode));
     }
     private void open(String mode){
-        Intent i=new Intent(this,DemoActivity.class);
+        Intent i=new Intent(this,mode.equals("webgames")?WebGamesActivity.class:DemoActivity.class);
         i.putExtra("mode",mode);startActivity(i);
     }
 }

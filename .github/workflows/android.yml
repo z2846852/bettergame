@@ -1,4 +1,4 @@
-name: Android game demos · test / build / release
+name: Game Android · test / build / release
 on:
   push:
     branches: [main]
@@ -16,6 +16,14 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: mashukui/web-games
+          ref: 6a3105fcd37a4ec8637847d8a71388d8afc0dab1
+          path: upstream-webgames
+          persist-credentials: false
+      - name: Import offline games
+        run: python3 scripts/import_web_games.py upstream-webgames
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -34,6 +42,13 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 3
       - name: Copy apk
         run: cp app/build/outputs/apk/debug/app-debug.apk better-game-lab.apk
+      - name: Verify bundled games and build direct deltas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python3 -c 'import zipfile; z=zipfile.ZipFile("better-game-lab.apk"); n=z.namelist(); assert sum(x.startswith("assets/webgames/") and x.endswith("/index.html") for x in n)==49; assert "assets/webgames/LICENSE" in n; assert "assets/webgames/analytics.js" not in n'
+          python3 scripts/apk_delta.py --target better-game-lab.apk --version "$GITHUB_RUN_NUMBER" --output release-updates --max-versions 10
       - uses: actions/upload-artifact@v4
         with:
           name: better-game-lab-apk
@@ -45,13 +60,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag="v0.5.$((GITHUB_RUN_NUMBER - 7))"
+          tag="v0.6.$GITHUB_RUN_NUMBER"
+          shopt -s nullglob
+          patches=(release-updates/*.btpatch)
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" better-game-lab.apk --clobber
+            gh release upload "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --clobber
             gh release edit "$tag" --latest
           else
-            gh release create "$tag" "better-game-lab.apk#Android APK" --target "$GITHUB_SHA" \
-              --title "Better Game Lab $tag" \
-              --notes "v0.5: 1.35s rising/fading merge scores, freely dropped numberless balls neutralized by 1024, falling rigid six-slot rack that clears when all 1024, original match SFX and optional system TTS phrases, streak combos and pulse in shooter, standard left-move/right-look controls, robust bidirectional cosmos zoom and camera-based pan. Tests included. Prototype only." --latest
+            gh release create "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --target "$GITHUB_SHA" --title "Game $tag" --notes "48 offline HTML5 games + four existing native games. Direct APK deltas verified before publication." --latest
           fi
-          echo "APK https://github.com/$GH_REPO/releases/latest/download/better-game-lab.apk"

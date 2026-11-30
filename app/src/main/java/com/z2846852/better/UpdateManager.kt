@@ -1,0 +1,415 @@
+package com.z2846852.better
+
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.pm.PackageInstaller
+import android.app.PendingIntent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.text.format.Formatter
+import android.os.SystemClock
+import java.io.IOException
+import java.io.FileOutputStream
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlin.concurrent.thread
+
+internal class UpdateManager(private val activity: MainActivity) {
+    private val repo = "https://api.github.com/repos/z2846852/better"
+    private val prefs = activity.getSharedPreferences("game-update",0)
+    private val keyName = "game-pat-v1"
+    private val dir = File(activity.cacheDir,"updates")
+    private var running = false
+    private data class Transfer(val label:String,val done:Long=0,val total:Long=0,val speed:Long=0)
+    private var state=Transfer("检查更新")
+    private var target=""
+    private var panel:AlertDialog?=null
+    private var label:TextView?=null
+    private var details:TextView?=null
+    private var bar:ProgressBar?=null
+    private fun size(n:Long)=Formatter.formatShortFileSize(activity,n)
+    init {
+        val current=BuildConfig.VERSION_NAME
+        val previous=prefs.getString("observed_version",null)
+        if(previous!=current)prefs.edit().putString("previous_version",previous).putString("observed_version",current).apply()
+    }
+    private fun render(){
+        panel?.setTitle("更新 · "+BuildConfig.VERSION_NAME+(if(target.isEmpty())"" else " → "+target))
+        label?.text=state.label
+        val t=state
+        bar?.isIndeterminate=t.total<=0
+        if(t.total>0)bar?.progress=(t.done.coerceIn(0L,t.total)*1000L/t.total).toInt()
+        details?.text=if(t.total>0){
+            val percent=String.format(java.util.Locale.ROOT,"%.1f%%",100.0*t.done/t.total)
+            val speed=if(t.speed>0)size(t.speed)+"/s" else "— /s"
+            val eta=if(t.speed>0 && t.done<t.total)" · 预计 "+((t.total-t.done+t.speed-1)/t.speed)+" 秒" else ""
+            percent+" · "+size(t.done)+" / "+size(t.total)+"\n"+speed+eta
+        }else ""
+    }
+    private fun report(t:Transfer)=activity.runOnUiThread{state=t;render()}
+    private fun showProgress(){
+        if(activity.isFinishing || activity.isDestroyed)return
+        if(panel?.isShowing==true){render();return}
+        val box=LinearLayout(activity).apply{
+            orientation=LinearLayout.VERTICAL
+            val pad=(20*resources.displayMetrics.density).toInt()
+            setPadding(pad,pad/2,pad,pad/2)
+        }
+        label=TextView(activity).also{box.addView(it)}
+        bar=ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal).apply{max=1000}.also{box.addView(it)}
+        details=TextView(activity).also{box.addView(it)}
+        panel=AlertDialog.Builder(activity).setView(box).setNegativeButton("隐藏（继续更新）",null).create()
+        panel?.show();render()
+    }
+    private fun closeProgress(){panel?.dismiss();panel=null;label=null;bar=null;details=null}
+
+    private var pendingApk:File?=null
+    private val installPrefs=activity.getSharedPreferences("game-install",0)
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(keyName,null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder(keyName,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        }.generateKey()
+    }
+    private fun token(): String {
+        val saved=prefs.getString("pat",null) ?: return ""
+        val b=Base64.decode(saved,Base64.NO_WRAP)
+        return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,b.copyOfRange(0,12))) }
+            .doFinal(b.copyOfRange(12,b.size)).toString(Charsets.UTF_8)
+    }
+    private fun saveToken(value:String) {
+        if(value.isBlank()){prefs.edit().remove("pat").apply();return}
+        val c=Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE,key()) }
+        prefs.edit().putString("pat",Base64.encodeToString(c.iv+c.doFinal(value.toByteArray()),Base64.NO_WRAP)).apply()
+    }
+    fun menu() {
+        if(running){showProgress();return}
+        val configured=prefs.contains("pat")
+        val cached=File(dir,"verified.apk").takeIf{it.isFile && prefs.contains("ready_hash") && prefs.getInt("ready_version",0)>BuildConfig.VERSION_CODE}
+        AlertDialog.Builder(activity).setTitle("应用更新")
+            .setMessage("当前版本："+BuildConfig.VERSION_NAME+"\n上次实际运行版本："+(prefs.getString("previous_version",null)?:"未记录")+"\nGitHub PAT："+(if(configured)"已配置" else "未配置")+"\n优先差分升级"+(installPrefs.getString("last_result",null)?.let{"\n上次安装："+it}?:""))
+            .setPositiveButton(if(cached!=null)"继续安装" else "检查并更新"){_,_->if(cached!=null)resumeInstall(cached) else if(configured)update() else configure()}
+            .setNeutralButton("PAT 设置"){_,_->configure()}
+            .setNegativeButton("关闭",null).show()
+    }
+    private fun configure() {
+        val input=EditText(activity).apply { hint="fine-grained PAT · Contents: Read-only"; inputType=129 }
+        AlertDialog.Builder(activity).setTitle("GitHub 私有仓库访问").setMessage("仅授权 better 仓库的 Contents 读取权限。PAT 加密保存在本机，不传给其他玩家。")
+            .setView(input).setPositiveButton("保存"){_,_->try{saveToken(input.text.toString().trim());toast("已保存");if(prefs.contains("pat"))update()}catch(e:Exception){toast("保存失败")}}
+            .setNeutralButton("清除"){_,_->saveToken("");toast("PAT 已清除")}
+            .setNegativeButton("取消",null).show()
+    }
+    private fun toast(s:String)=Toast.makeText(activity,s,Toast.LENGTH_LONG).show()
+    private fun open(address:String,pat:String,binary:Boolean,from:Long=0): HttpURLConnection {
+        var url=URL(address)
+        repeat(6) {
+            require(url.protocol=="https")
+            val host=url.host
+            require(host=="api.github.com" || host=="github.com" || host.endsWith(".githubusercontent.com"))
+            val c=(url.openConnection() as HttpURLConnection).apply{
+                instanceFollowRedirects=false;connectTimeout=15000;readTimeout=45000
+                setRequestProperty("User-Agent","Game-Updater")
+                setRequestProperty("Accept-Encoding","identity")
+                if(from>0)setRequestProperty("Range","bytes="+from+"-")
+                if(host=="api.github.com"){
+                    if(pat.isNotBlank())setRequestProperty("Authorization","Bearer "+pat)
+                    setRequestProperty("Accept",if(binary)"application/octet-stream" else "application/vnd.github+json")
+                    setRequestProperty("X-GitHub-Api-Version","2022-11-28")
+                }
+            }
+            val status=c.responseCode
+            if(status in 300..399){val next=c.getHeaderField("Location");c.disconnect();require(!next.isNullOrBlank());url=URL(url,next);return@repeat}
+            if(status!=200 && !(binary && from>0 && status==206)){val retry=c.getHeaderField("Retry-After");c.disconnect();error("GitHub HTTP "+status+when(status){401->"：PAT 无效";403->"：权限不足或请求限流";404->"：仓库、Release 或 PAT 授权不可见";415->"：资产媒体类型错误";else->""}+(if(retry!=null)"；Retry-After="+retry else ""))}
+            return c
+        }
+        error("重定向过多")
+    }
+    private fun download(address:String,pat:String,binary:Boolean,file:File,max:Long) {
+        val c=open(address,pat,binary)
+        try{if(binary && c.contentType?.contains("application/json")==true && !file.name.endsWith(".json"))error("GitHub 返回资产元数据而非下载文件")
+        c.inputStream.use{input->file.outputStream().use{out->
+            val b=ByteArray(65536);var total=0L
+            while(true){val n=input.read(b);if(n<0)break;total+=n;require(total<=max){"下载超过限制"};out.write(b,0,n)}
+        }}}finally{c.disconnect()}
+    }
+    // Digest-bound partial files (MyWork); monotonic 350 ms transfer samples (Replay).
+    private fun downloadAsset(address:String,pat:String,file:File,expected:Long,digest:String,label:String){
+        require(expected in 1..200L*1024*1024){"资产大小异常"}
+        require(digest.matches(Regex("[a-f0-9]{64}"))){"缺少有效 SHA256"}
+        val marker=File(file.path+".sha256")
+        val identity=digest+":"+expected
+        if(!marker.isFile || marker.readText()!=identity || file.length()>expected){
+            file.delete();marker.writeText(identity)
+        }
+        for(attempt in 0..2){
+            val have=file.length()
+            report(Transfer(label,have,expected))
+            try{
+                if(have<expected){
+                    val c=open(address,pat,true,have)
+                    try{
+                        if(c.contentType?.contains("application/json")==true)error("GitHub 返回资产元数据而非下载文件")
+                        val resumed=c.responseCode==206
+                        if(resumed && (have<=0 || c.getHeaderField("Content-Range")!="bytes "+have+"-"+(expected-1)+"/"+expected)){
+                            file.delete();throw IOException("服务器返回错误续传区间")
+                        }
+                        var read=if(resumed)have else 0L
+                        val length=c.getContentLengthLong()
+                        require(length<0 || length==expected-read){"响应长度不匹配"}
+                        var lastBytes=read
+                        var lastMs=SystemClock.elapsedRealtime()
+                        c.inputStream.use{input->FileOutputStream(file,resumed).use{out->
+                            val buffer=ByteArray(65536)
+                            while(true){
+                                val n=input.read(buffer);if(n<0)break
+                                read+=n
+                                if(read>expected){file.delete();throw SecurityException("资产超过预期大小")}
+                                out.write(buffer,0,n)
+                                val now=SystemClock.elapsedRealtime()
+                                val elapsed=now-lastMs
+                                if(elapsed>=350 || read==expected){
+                                    report(Transfer(label,read,expected,if(elapsed>0)(read-lastBytes)*1000L/elapsed else 0L))
+                                    lastBytes=read;lastMs=now
+                                }
+                            }
+                            out.fd.sync()
+                        }}
+                        if(read!=expected)throw IOException("下载提前中断")
+                    }finally{c.disconnect()}
+                }
+                report(Transfer("校验下载文件…",file.length(),expected))
+                if(ApkDeltaPatch.sha256(file)!=digest){
+                    file.delete();marker.delete();throw SecurityException("资产 SHA256 不一致")
+                }
+                return
+            }catch(e:IOException){
+                if(attempt==2)throw IOException("下载中断，已保留 "+size(file.length())+"；重试将继续下载",e)
+                report(Transfer("连接中断，正在重试 "+(attempt+1)+"/2",file.length(),expected))
+                Thread.sleep(if(attempt==0)2000L else 5000L)
+            }
+        }
+    }
+    private fun clearReady(){
+        pendingApk=null
+        prefs.edit().remove("ready_hash").remove("ready_size").remove("ready_version").apply()
+    }
+    private fun verifyApk(apk:File,version:Int,targetSize:Long,targetHash:String){
+        require(apk.isFile && apk.length()==targetSize && ApkDeltaPatch.sha256(apk)==targetHash){"APK SHA256 或大小不匹配"}
+        val pi=activity.packageManager.getPackageArchiveInfo(apk.absolutePath,0)?:error("无法解析 APK")
+        val code=if(Build.VERSION.SDK_INT>=28)pi.longVersionCode else pi.versionCode.toLong()
+        require(pi.packageName==activity.packageName && code==version.toLong() && code>BuildConfig.VERSION_CODE && cert(apk.absolutePath)==cert()){"包名、版本或签名不匹配"}
+    }
+    private fun resumeInstall(apk:File){
+        if(running)return
+        running=true;state=Transfer("重新校验已下载 APK");target="";showProgress()
+        thread(name="game-verify"){
+            var failure:String?=null
+            try{verifyApk(apk,prefs.getInt("ready_version",0),prefs.getLong("ready_size",0),prefs.getString("ready_hash","")?:"")}
+            catch(e:Exception){clearReady();apk.delete();failure=e.message?:e.javaClass.simpleName}
+            activity.runOnUiThread{
+                running=false;closeProgress()
+                if(!activity.isFinishing && !activity.isDestroyed){
+                    if(failure==null)install(apk)
+                    else AlertDialog.Builder(activity).setTitle("缓存校验失败").setMessage(failure).setPositiveButton("重新检查"){_,_->update()}.setNegativeButton("关闭",null).show()
+                }
+            }
+        }
+    }
+    private fun cert(path:String?=null): String {
+        val pm=activity.packageManager
+        val flags=if(Build.VERSION.SDK_INT>=28)PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val pi=if(path==null)pm.getPackageInfo(activity.packageName,flags) else pm.getPackageArchiveInfo(path,flags)?:error("APK 无法解析")
+        val signs=if(Build.VERSION.SDK_INT>=28)pi.signingInfo!!.apkContentsSigners else pi.signatures!!
+        require(signs.size==1){"签名数量异常"}
+        return java.security.MessageDigest.getInstance("SHA-256").digest(signs[0].toByteArray()).joinToString(""){"%02x".format(it.toInt() and 255)}
+    }
+    private fun update(){
+        if(running){showProgress();return}
+        running=true;target="";state=Transfer("获取 GitHub Release…");showProgress()
+        thread(name="game-updater"){
+            var stage="检查 Release"
+            var ready:File?=null
+            var failure:String?=null
+            var upToDate=false
+            try{
+                val pat=token();require(pat.isNotBlank()){"请配置 PAT"};dir.mkdirs()
+                val meta=File(dir,"release.json");download(repo+"/releases/latest",pat,false,meta,2_000_000)
+                val release=JSONObject(meta.readText())
+                val version=release.getString("tag_name").removePrefix("v0.6.").toInt()
+                activity.runOnUiThread{target="v0.6."+version;render()}
+                if(version<=BuildConfig.VERSION_CODE){upToDate=true;return@thread}
+                val assets=release.getJSONArray("assets")
+                fun asset(name:String):JSONObject{
+                    for(i in 0 until assets.length()){val a=assets.getJSONObject(i);if(a.getString("name")==name)return a}
+                    error("Release 缺少 "+name)
+                }
+                fun address(a:JSONObject)=repo+"/releases/assets/"+a.getLong("id")+"?download=1"
+                fun fetchAsset(name:String,file:File,expected:Long,hash:String,desc:String){
+                    stage=desc
+                    val a=asset(name)
+                    require(a.getLong("size")==expected){"Release 与更新索引大小不一致"}
+                    val digest=a.optString("digest").removePrefix("sha256:")
+                    if(digest.matches(Regex("[a-f0-9]{64}")))require(digest==hash){"Release 与索引 SHA256 不一致"}
+                    downloadAsset(address(a),pat,file,expected,hash,desc)
+                }
+                stage="获取差分索引";report(Transfer(stage))
+                val mf=File(dir,"manifest.json")
+                val ma=asset("Game-updates.json")
+                download(address(ma),pat,true,mf,1_000_000)
+                require(mf.length()==ma.getLong("size")){"索引长度不一致"}
+                val md=ma.optString("digest").removePrefix("sha256:")
+                if(md.matches(Regex("[a-f0-9]{64}")))require(ApkDeltaPatch.sha256(mf)==md){"索引 SHA256 不一致"}
+                val m=JSONObject(mf.readText())
+                require(m.getInt("schema")==1 && m.getInt("target_version_code")==version && m.getString("apk_asset")=="better-game-lab.apk")
+                val targetHash=m.getString("target_sha256");require(targetHash.matches(Regex("[a-f0-9]{64}")))
+                val targetSize=m.getLong("target_size");require(targetSize in 1..200L*1024*1024)
+                val apk=File(dir,"verified.apk")
+                val full=File(dir,"full.apk.part")
+                val patch=File(dir,"update.btpatch")
+                clearReady()
+                stage="匹配已安装 APK";report(Transfer(stage))
+                val old=File(activity.applicationInfo.sourceDir)
+                val oldHash=ApkDeltaPatch.sha256(old)
+                val patches=m.getJSONArray("patches")
+                var used=apk.isFile && apk.length()==targetSize && ApkDeltaPatch.sha256(apk)==targetHash
+                var reason="没有匹配的差分"
+                if(!used){
+                    apk.delete()
+                    for(i in 0 until patches.length()){
+                        val p=patches.getJSONObject(i)
+                        if(p.getString("from_sha256")!=oldHash || p.getInt("from_version_code")!=BuildConfig.VERSION_CODE)continue
+                        val patchSize=p.getLong("bytes")
+                        if(patchSize<=0 || patchSize>=targetSize){reason="差分不比完整包小";break}
+                        try{
+                            fetchAsset(p.getString("asset"),patch,patchSize,p.getString("patch_sha256"),"下载差分补丁（完整包 "+size(targetSize)+"）")
+                            stage="还原差分";report(Transfer("本地还原已签名 APK…"))
+                            ApkDeltaPatch.apply(old,patch,apk)
+                            used=true
+                        }catch(e:IOException){
+                            apk.delete();throw e
+                        }catch(e:Exception){
+                            apk.delete();reason="差分不可用："+(e.message?:e.javaClass.simpleName)
+                        }
+                        break
+                    }
+                    if(!used){
+                        fetchAsset("better-game-lab.apk",full,targetSize,targetHash,"下载完整 APK（"+reason+"）")
+                        require(full.renameTo(apk)){"无法保存下载文件"}
+                    }
+                }
+                stage="校验 APK";report(Transfer("验证 APK 大小、SHA256、包名、版本与签名…"))
+                verifyApk(apk,version,targetSize,targetHash)
+                prefs.edit().putString("ready_hash",targetHash).putLong("ready_size",targetSize).putInt("ready_version",version).apply()
+                pendingApk=apk;ready=apk
+                patch.delete();File(patch.path+".sha256").delete()
+                full.delete();File(full.path+".sha256").delete()
+            }catch(e:Exception){
+                failure=stage+"：\n"+(e.message?:e.javaClass.simpleName)+"\n请确认手机仍能访问 GitHub。"
+            }finally{
+                activity.runOnUiThread{
+                    running=false;closeProgress()
+                    if(!activity.isFinishing && !activity.isDestroyed){
+                        val next=ready
+                        if(next!=null)install(next)
+                        else if(upToDate)toast("当前已是最新版")
+                        else if(failure!=null)AlertDialog.Builder(activity).setTitle("更新失败").setMessage(failure).setPositiveButton("重试"){_,_->update()}.setNegativeButton("关闭",null).show()
+                    }
+                }
+            }
+        }
+    }
+    private fun install(apk:File){
+        if(Build.VERSION.SDK_INT>=26 && !activity.packageManager.canRequestPackageInstalls()){
+            activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+activity.packageName)))
+            toast("授权后返回更新页，点击继续安装");return
+        }
+        var sessionId=-1
+        try {
+            require(apk.isFile && apk.length()>0){"APK 文件不存在"}
+            val pm=activity.packageManager
+            val pi=pm.getPackageArchiveInfo(apk.absolutePath,0)?:error("APK 无法解析")
+            require(pi.packageName==activity.packageName && cert(apk.absolutePath)==cert()){"包名或签名不匹配"}
+            val code=if(Build.VERSION.SDK_INT>=28)pi.longVersionCode else pi.versionCode.toLong()
+            require(code>BuildConfig.VERSION_CODE){"安装包不是更新版本"}
+            val installer=pm.packageInstaller
+            val params=PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(activity.packageName)
+                setSize(apk.length())
+                if(Build.VERSION.SDK_INT>=31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+            }
+            sessionId=installer.createSession(params)
+            installer.openSession(sessionId).use { session ->
+                session.openWrite("base.apk",0,apk.length()).use { out ->
+                    apk.inputStream().use { input -> input.copyTo(out,65536) }
+                    session.fsync(out)
+                }
+                val result=Intent(activity,InstallResultReceiver::class.java)
+                    .setAction("com.z2846852.game.INSTALL_RESULT")
+                val flags=PendingIntent.FLAG_UPDATE_CURRENT or (if(Build.VERSION.SDK_INT>=31) PendingIntent.FLAG_MUTABLE else 0)
+                val callback=PendingIntent.getBroadcast(activity,sessionId,result,flags)
+                installPrefs.edit().putString("last_result","已提交安装会话 "+sessionId).apply()
+                session.commit(callback.intentSender)
+            }
+        } catch(e:Exception) {
+            if(sessionId>=0) try{activity.packageManager.packageInstaller.abandonSession(sessionId)}catch(_:Exception){}
+            val detail=e.message?:e.javaClass.simpleName
+            installPrefs.edit().putString("last_result",detail).apply()
+            AlertDialog.Builder(activity).setTitle("无法提交安装").setMessage(detail).setPositiveButton("确定",null)
+                .setNeutralButton("传统安装"){_,_->
+                    try{
+                        val uri=FileProvider.getUriForFile(activity,activity.packageName+".updates",apk)
+                        val intent=Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        intent.clipData=android.content.ClipData.newRawUri("APK",uri)
+                        activity.startActivity(intent)
+                    }catch(ex:Exception){toast(ex.message?:"无法打开安装器")}
+                }.show()
+        }
+    }
+}
+
+class InstallResultReceiver:BroadcastReceiver(){
+    override fun onReceive(context:Context,intent:Intent){
+        val status=intent.getIntExtra(PackageInstaller.EXTRA_STATUS,PackageInstaller.STATUS_FAILURE)
+        val msg=intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?:""
+        val prefs=context.getSharedPreferences("game-install",0)
+        if(status==PackageInstaller.STATUS_PENDING_USER_ACTION){
+            @Suppress("DEPRECATION")
+            val confirmation=if(Build.VERSION.SDK_INT>=33)intent.getParcelableExtra(Intent.EXTRA_INTENT,Intent::class.java) else intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+            if(confirmation!=null)try{
+                confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(confirmation)
+                return
+            }catch(e:Exception){
+                prefs.edit().putString("last_result","无法打开安装确认："+e.message).apply()
+                Toast.makeText(context,"无法打开安装确认，请返回更新菜单",Toast.LENGTH_LONG).show()
+                return
+            }
+        }
+        val result="status="+status+" "+msg
+        prefs.edit().putString("last_result",result).apply()
+        Toast.makeText(context,if(status==PackageInstaller.STATUS_SUCCESS)"安装成功" else "安装失败："+result,Toast.LENGTH_LONG).show()
+    }
+}

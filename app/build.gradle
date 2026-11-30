@@ -1,4 +1,4 @@
-plugins { id 'com.android.application' }
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
 
 def buildNumber = (project.findProperty('appBuildNumber') ?: '1').toString().toInteger()
 android {
@@ -18,14 +18,18 @@ android {
         minSdk 24
         targetSdk 34
         versionCode buildNumber
-        versionName '0.5.' + Math.max(0,buildNumber-7)
+        versionName '0.6.' + buildNumber
     }
     buildTypes { debug { signingConfig signingConfigs.debug } }
+    buildFeatures { buildConfig true }
+    kotlinOptions { jvmTarget = '17' }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
 }
 dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.webkit:webkit:1.12.1'
     testImplementation 'junit:junit:4.13.2'
 }
