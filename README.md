@@ -25,3 +25,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 Java 17 / Gradle 8.9 / Android SDK 35。Actions 检查单元测试、APK 签名、游戏资产及差分逐字节还原。真机交互需单独验收。
 
 原版说明：[旧版本文档](docs/legacy.md)。
+
+## 分支管理约定
+
+- 日常开发和维护只在 `main` 直接修改与提交，不创建功能分支或 PR；只有仓库所有者明确要求时才例外。
