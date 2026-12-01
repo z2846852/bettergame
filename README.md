@@ -1,5 +1,7 @@
 # Game
 
+> **统一开发与 CI/CD 约定：** 所有活跃工程均采用 `main` 作为唯一日常开发分支。ChatGPT、Codex 及其他开发者直接在 `main` 修改、提交和推送，无需创建功能分支或 PR、无需额外合并环节，以便快速触发已配置的 CI/CD（持续集成与持续交付）。具体触发范围以各仓库现有工作流为准；保留必要的构建、签名、完整性验证及独立自动化测试。除非仓库所有者明确要求，否则不得改变此开发方式。
+
 **无广告、无内购、离线单人小游戏合集。** 原 Better Game Lab，保留原包名、签名和 APK 文件名，兼容覆盖安装。
 
 [下载 APK](https://github.com/z2846852/better/releases/latest/download/better-game-lab.apk) · [发行历史](https://github.com/z2846852/better/releases) · [构建进度](https://github.com/z2846852/better/actions)
