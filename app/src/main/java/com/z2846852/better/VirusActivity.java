@@ -16,7 +16,7 @@ import java.util.Random;
 
 public final class VirusActivity extends Activity {
     private VirusProfile data;
-    private VirusView game;
+    private VirusView game; private VirusAudio audio;
     private LinearLayout root,menu,combat,skillRow;
     private TextView summary,combatTitle;
     private Button start,pause;
@@ -26,30 +26,32 @@ public final class VirusActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         sandbox=state!=null&&state.getBoolean("sandbox");
-        load();getWindow().setStatusBarColor(0xFF080D1D);getWindow().setNavigationBarColor(0xFF080D1D);
+        load();audio=new VirusAudio(this);applyAudio();getWindow().setStatusBarColor(0xFF080D1D);getWindow().setNavigationBarColor(0xFF080D1D);
         showMenu();
     }
+    private void applyAudio(){if(audio!=null)audio.configure(data.prefs.getBoolean("sound",true),data.prefs.getInt("soundVolume",75));}
     private void load(){data=new VirusProfile(getSharedPreferences(sandbox?"virus_sandbox_v2":"virus_campaign_v1",MODE_PRIVATE),sandbox);selectedStage=data.stage;}
     private void save(){if(!data.save()){toast("存档写入失败，已重新读取");load();}}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     private LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setBackgroundColor(0xFF080D1D);return l;}
     private LinearLayout row(LinearLayout parent){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(Ui.dp(this,5),0,Ui.dp(this,5),0);parent.addView(r,new LinearLayout.LayoutParams(-1,Ui.dp(this,48)));return r;}
-    private Button btn(LinearLayout row,String title,Runnable action){Button b=Ui.button(this,title,0xFF253C55);b.setTextSize(12);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(3,3,3,3);row.addView(b,lp);b.setOnClickListener(v->action.run());return b;}
+    private Button btn(LinearLayout row,String title,Runnable action){Button b=Ui.button(this,title,0xFF253C55);b.setTextSize(12);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(3,3,3,3);row.addView(b,lp);b.setOnClickListener(v->{if(audio!=null)audio.play(VirusAudio.CLICK);action.run();});return b;}
     private void label(LinearLayout parent,String title,int size,int color){TextView t=Ui.text(this,title,size,color);t.setPadding(Ui.dp(this,12),Ui.dp(this,8),Ui.dp(this,12),Ui.dp(this,5));parent.addView(t);}
     private void showMenu(){
         if(game!=null){game.suspend(true);game.release();game=null;}
         playing=paused=false;root=col();setContentView(root);
-        LinearLayout top=row(root);btn(top,"‹ 大厅",this::finish);btn(top,sandbox?"沙盒":"正常存档",()->{sandbox=!sandbox;load();showMenu();});btn(top,"设置",this::settings);
+        LinearLayout top=row(root);btn(top,"‹ 大厅",this::finish);btn(top,sandbox?"沙盒":"正常存档",()->{sandbox=!sandbox;load();applyAudio();showMenu();});btn(top,"设置",this::settings);
         ScrollView scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));menu=col();scroll.addView(menu);
         label(menu,"病毒大作战  /  "+(sandbox?"沙盒":"战役"),26,0xFF78E7F2);
         label(menu,"金币 "+data.coins+"   晶体 "+data.crystals+"   核心 "+data.cores,16,0xFFFFD56A);
         label(menu,"第 "+selectedStage+" 关 · 已解锁 "+data.stage+" 关\n模式 "+VirusBalance.MODES[mode]+" · 基础病毒 HP "+VirusBalance.hp(selectedStage)+" · 预计 "+VirusBalance.seconds(selectedStage)+" 秒",17,Color.WHITE);
         LinearLayout stages=row(menu);btn(stages,"上一关",()->{selectedStage=Math.max(1,selectedStage-1);showMenu();});btn(stages,"选关",this::chooseStage);btn(stages,"下一关",()->{selectedStage=Math.min(data.stage,selectedStage+1);showMenu();});
         btn(row(menu),"模式： "+VirusBalance.MODES[mode],this::chooseMode);
+        LinearLayout skin=row(menu);android.widget.ImageView shipIcon=new android.widget.ImageView(this);int skinId=VirusBalance.limit(data.prefs.getInt("shipSkin",0),0,2);shipIcon.setImageResource(VirusArt.SHIP[skinId]);skin.addView(shipIcon,new LinearLayout.LayoutParams(Ui.dp(this,48),-1));btn(skin,"机体涂装 · "+VirusArt.SHIPS[skinId],this::chooseSkin);
         label(menu,"主炮工坊",18,0xFF78E7F2);
         LinearLayout upgrades=row(menu);btn(upgrades,"火力 Lv."+data.power+"\n"+VirusBalance.cost(data.power)+" 金币",()->upgrade(0,0));btn(upgrades,"射速 Lv."+data.rate+"\n"+VirusBalance.cost(data.rate)+" 金币",()->upgrade(1,0));
         label(menu,"副武器搭配 · 2 个槽位",18,0xFF78E7F2);
-        for(int slot=0;slot<2;slot++){final int s=slot;int w=slot==0?data.side:data.side2;LinearLayout r=row(menu);btn(r,VirusBalance.WEAPONS[w]+" ▾",()->chooseWeapon(s));btn(r,w==0?"空槽":"Lv."+data.weapon[w]+" 强化 "+VirusBalance.cost(data.weapon[w]),()->{if(w!=0)upgrade(2,w);});}
+        for(int slot=0;slot<2;slot++){final int s=slot;int w=slot==0?data.side:data.side2;LinearLayout r=row(menu);if(w>0){android.widget.ImageView icon=new android.widget.ImageView(this);icon.setImageResource(VirusArt.WEAPON[w]);r.addView(icon,new LinearLayout.LayoutParams(Ui.dp(this,40),-1));}btn(r,VirusBalance.WEAPONS[w]+" ▾",()->chooseWeapon(s));btn(r,w==0?"空槽":"Lv."+data.weapon[w]+" 强化 "+VirusBalance.cost(data.weapon[w]),()->{if(w!=0)upgrade(2,w);});}
         label(menu,"装备核心："+(data.rarity<0?"未装备":VirusBalance.RARITY[data.rarity])+"  ·  伤害 +"+data.bonus()+"%",15,0xFFB8D5E9);
         VirusGear.Stats gs=data.stats();label(menu,"装备：火力 +"+gs.damage+"% · 暴击 "+gs.crit+"% · 射速 +"+gs.rate+"%\n套装："+(gs.sets().isEmpty()?"未激活":gs.sets())+" · 联动："+VirusGear.EVOLUTIONS[VirusGear.evolution(data.side,data.side2,data.weapon[data.side],data.weapon[data.side2])],14,0xFFB8D5E9);
         btn(row(menu),"装备仓库 / 套装 / 武器联动",this::gear);
@@ -57,6 +59,7 @@ public final class VirusActivity extends Activity {
         label(menu,"累计击杀 "+data.kills+" · 通关 "+data.clears+" · 无尽纪录 "+data.record,13,0xFFABC0CE);
         start=btn(row(root),"▶ 开始第 "+selectedStage+" 关",this::begin);
     }
+    private void chooseSkin(){new AlertDialog.Builder(this).setTitle("选择机体涂装（不影响属性）").setSingleChoiceItems(VirusArt.SHIPS,VirusBalance.limit(data.prefs.getInt("shipSkin",0),0,2),(d,i)->{data.prefs.edit().putInt("shipSkin",i).apply();d.dismiss();showMenu();}).setNegativeButton("关闭",null).show();}
     private void chooseStage(){String[] items=new String[data.stage];for(int i=0;i<items.length;i++)items[i]="第 "+(i+1)+" 关"+((i+1)%5==0?" · BOSS":"");new AlertDialog.Builder(this).setTitle("已解锁关卡").setItems(items,(d,i)->{selectedStage=i+1;showMenu();}).show();}
     private void chooseMode(){new AlertDialog.Builder(this).setTitle("选择玩法").setSingleChoiceItems(VirusBalance.MODES,mode,(d,i)->{mode=i;d.dismiss();showMenu();}).setNegativeButton("取消",null).show();}
     private void chooseWeapon(int slot){
@@ -72,7 +75,7 @@ public final class VirusActivity extends Activity {
         if(lv>=100){toast("已满级");return;}int cost=VirusBalance.cost(lv),crystal=lv%10==9?1:0;
         if(data.coins<cost||data.crystals<crystal){toast("需要 "+cost+" 金币、"+crystal+" 晶体");return;}
         data.coins-=cost;data.crystals-=crystal;if(type==0)data.power++;else if(type==1)data.rate++;else data.weapon[weapon]++;
-        save();showMenu();toast("强化成功"+(crystal>0?" · 突破！":""));
+        save();showMenu();audio.play(VirusAudio.UPGRADE);toast("强化成功"+(crystal>0?" · 突破！":""));
     }
     private void gear(){
         String[] items=new String[3];for(int i=0;i<3;i++){int set=data.equipped[i];items[i]=VirusGear.SLOTS[i]+"："+(set<0?"未装备":VirusGear.SETS[set]+" · "+VirusBalance.RARITY[data.owned[VirusGear.index(i,set)]]);}
@@ -89,6 +92,7 @@ public final class VirusActivity extends Activity {
         }).show()).show();
     }
     private void rewardDialog(String title,String message,int gold,Runnable next){
+        audio.play(VirusAudio.REWARD);
         android.widget.LinearLayout content=col();content.setPadding(Ui.dp(this,16),Ui.dp(this,12),Ui.dp(this,16),Ui.dp(this,12));
         label(content,message,16,Color.WHITE);
         VirusRewardView animation=new VirusRewardView(this,gold,data.coins);content.addView(animation,new LinearLayout.LayoutParams(-1,Ui.dp(this,160)));
@@ -130,7 +134,7 @@ public final class VirusActivity extends Activity {
     private void begin(){
         playing=true;paused=false;root=col();setContentView(root);
         LinearLayout top=row(root);btn(top,"‹ 退出",this::onBackPressed);combatTitle=Ui.text(this,"第 "+selectedStage+" 关 · "+VirusBalance.MODES[mode],13,Color.WHITE);combatTitle.setGravity(Gravity.CENTER);top.addView(combatTitle,new LinearLayout.LayoutParams(0,-1,2));pause=btn(top,"暂停",this::togglePause);
-        game=new VirusView(this,this::finished);game.setHaptics(data.prefs.getBoolean("haptics",true));game.setSound(data.prefs.getBoolean("sound",true));root.addView(game,new LinearLayout.LayoutParams(-1,0,1));
+        game=new VirusView(this,this::finished,audio);game.setHaptics(data.prefs.getBoolean("haptics",true));game.setShipSkin(data.prefs.getInt("shipSkin",0));root.addView(game,new LinearLayout.LayoutParams(-1,0,1));
         skillRow=row(root);btn(skillRow,"火力×2",()->skill(0));btn(skillRow,"射速×2",()->skill(1));btn(skillRow,"击退护盾",()->skill(2));
         game.start(selectedStage,data.power,data.rate,data.side,data.weapon[data.side]);
         game.model.configure(mode,data.side2,data.weapon[data.side2],data.bonus(),data.assist&&data.failures>=3);game.model.equip(data.stats());
@@ -139,7 +143,7 @@ public final class VirusActivity extends Activity {
     private void togglePause(){if(!playing)return;paused=!paused;game.suspend(paused);pause.setText(paused?"继续":"暂停");}
     private void finished(boolean win,int reward,int score){
         if(!playing||isFinishing()||isDestroyed())return;
-        VirusModel m=game.model;playing=false;
+        VirusModel m=game.model;playing=false;audio.play(win?VirusAudio.WIN:VirusAudio.LOSE);
         data.coins=VirusProfile.add(data.coins,Math.max(reward,win?0:20));data.best=Math.max(data.best,score);data.kills=VirusProfile.add(data.kills,m.kills);
         if(mode==VirusBalance.ENDLESS){data.record=Math.max(data.record,m.level);data.crystals=VirusProfile.add(data.crystals,m.endlessCleared);}
         if(win&&mode!=VirusBalance.ENDLESS&&selectedStage%5==0){int slot=(selectedStage/5-1)%3,set=((selectedStage/5-1)/3)%3;data.acquire(slot,set,Math.min(4,selectedStage/25));}
@@ -155,12 +159,13 @@ public final class VirusActivity extends Activity {
         String[] labels={"击破振动","游戏音效","随机补给箱（关闭后固定奖励）","连续失败辅助护盾"};
         boolean[] checked={data.prefs.getBoolean("haptics",true),data.prefs.getBoolean("sound",true),data.randomRewards,data.assist};
         new AlertDialog.Builder(this).setTitle("游戏设置").setMultiChoiceItems(labels,checked,(d,i,on)->{
-            if(i==0)data.prefs.edit().putBoolean("haptics",on).apply();if(i==1)data.prefs.edit().putBoolean("sound",on).apply();if(i==2)data.randomRewards=on;if(i==3)data.assist=on;save();
-        }).setPositiveButton("关闭",null).show();
+            if(i==0)data.prefs.edit().putBoolean("haptics",on).apply();if(i==1){data.prefs.edit().putBoolean("sound",on).apply();applyAudio();}if(i==2)data.randomRewards=on;if(i==3)data.assist=on;save();
+        }).setNeutralButton("音量与试听",(d,w)->audioSettings()).setPositiveButton("关闭",null).show();
     }
-    @Override protected void onPause(){if(playing&&!paused)togglePause();super.onPause();}
+    private void audioSettings(){LinearLayout content=col();label(content,"音效音量",16,Color.WHITE);android.widget.SeekBar seek=new android.widget.SeekBar(this);seek.setMax(100);seek.setProgress(data.prefs.getInt("soundVolume",75));content.addView(seek);seek.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(android.widget.SeekBar s,int n,boolean user){if(user){data.prefs.edit().putInt("soundVolume",n).apply();applyAudio();}}public void onStartTrackingTouch(android.widget.SeekBar s){}public void onStopTrackingTouch(android.widget.SeekBar s){audio.play(VirusAudio.POP);}});new AlertDialog.Builder(this).setTitle("音效设置").setView(content).setNeutralButton("逐个试听",(d,w)->new AlertDialog.Builder(this).setTitle("音效资源包").setItems(VirusAudio.LABELS,(x,i)->audio.play(i)).show()).setPositiveButton("完成",null).show();}
+    @Override protected void onPause(){if(playing&&!paused)togglePause();if(audio!=null)audio.pause();super.onPause();}
     @Override protected void onSaveInstanceState(Bundle out){out.putBoolean("sandbox",sandbox);super.onSaveInstanceState(out);}
-    @Override protected void onDestroy(){if(game!=null)game.release();super.onDestroy();}
+    @Override protected void onDestroy(){if(game!=null)game.release();if(audio!=null)audio.release();super.onDestroy();}
     @Override public void onBackPressed(){
         if(!playing){finish();return;}if(!paused)togglePause();
         new AlertDialog.Builder(this).setTitle("退出本局？").setMessage("已保存的成长不受影响，本局未结算收益不保存。").setPositiveButton("返回工坊",(d,w)->showMenu()).setNegativeButton("继续",(d,w)->{if(paused)togglePause();}).show();

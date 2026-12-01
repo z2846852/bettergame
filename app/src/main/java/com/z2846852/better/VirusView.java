@@ -21,18 +21,17 @@ final class VirusView extends View {
     private final Listener listener;
     private long last;
     private float accumulator,scale=1,ox,oy,lastX,lastY;
-    private int pointer=-1,seenKill,seenBoss; private boolean sound=true; private android.media.ToneGenerator tones; private VirusAudio audio;
+    private int pointer=-1,seenKill,seenBoss,seenHit,seenFire,seenSplit,seenShield,seenSkill,seenWarning,seenBoost,seenCrit,seenWave,shipSkin; private final int[] seenWeapons=new int[10]; private final VirusAudio audio; private final VirusArt art;
     private boolean suspended=true,notified=false,haptics=true;
-    VirusView(Context c,Listener listener){super(c);this.listener=listener;setFocusable(true);audio=new VirusAudio(c);}
+    VirusView(Context c,Listener listener,VirusAudio audio){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c);}
+    void setShipSkin(int skin){shipSkin=skin;}
     void start(int level,int power,int rate,int side,int sideLevel){
-        model.start(level,power,rate,side,sideLevel);notified=false;seenKill=seenBoss=0;
+        model.start(level,power,rate,side,sideLevel);notified=false;seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenWarning=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
         accumulator=0;last=0;pointer=-1;suspended=false;invalidate();
     }
     void suspend(boolean value){suspended=value;pointer=-1;last=0;accumulator=0;invalidate();}
     void setHaptics(boolean value){haptics=value;}
-    void setSound(boolean value){sound=value;}
-    void release(){if(audio!=null){audio.release();audio=null;}if(tones!=null){tones.release();tones=null;}}
-    private void tone(int type,int ms){if(!sound)return;try{if(tones==null)tones=new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC,35);tones.startTone(type,ms);}catch(RuntimeException ignored){}}
+    void release(){}
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
         scale=Math.max(.01f,Math.min(w/VirusModel.W,h/VirusModel.H));ox=(w-VirusModel.W*scale)*.5f;oy=(h-VirusModel.H*scale)*.5f;
     }
@@ -47,18 +46,22 @@ final class VirusView extends View {
         if(!suspended&&model.state==VirusModel.RUNNING){
             if(last!=0)accumulator+=Math.min(.10f,(now-last)/1000f);
             while(accumulator>=1f/120f&&model.state==VirusModel.RUNNING){model.step(1f/120f);accumulator-=1f/120f;}
-            if(seenKill!=model.killSerial){
-                seenKill=model.killSerial;
-                if(haptics)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                if(sound&&audio!=null)audio.play(0);
-            }
-            if(seenBoss!=model.bossSerial){seenBoss=model.bossSerial;if(sound&&audio!=null)audio.play(1);if(haptics)performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            }
+            if(seenFire!=model.fireSerial){seenFire=model.fireSerial;audio.play(VirusAudio.SHOT);}
+            if(seenHit!=model.hitSerial){seenHit=model.hitSerial;audio.play(VirusAudio.HIT);}
+            if(seenKill!=model.killSerial){seenKill=model.killSerial;audio.play(VirusAudio.POP);if(haptics)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);}
+            if(seenSplit!=model.splitSerial){seenSplit=model.splitSerial;audio.play(VirusAudio.SPLIT);}
+            if(seenCrit!=model.critSerial){seenCrit=model.critSerial;audio.play(VirusAudio.CRIT);}
+            if(seenShield!=model.shieldSerial){seenShield=model.shieldSerial;audio.play(VirusAudio.SHIELD);}
+            if(seenSkill!=model.skillSerial){seenSkill=model.skillSerial;audio.play(VirusAudio.SKILL);}
+            if(seenWarning!=model.warningSerial){seenWarning=model.warningSerial;audio.play(VirusAudio.WARNING);}
+            if(seenBoost!=model.boostSerial){seenBoost=model.boostSerial;audio.play(VirusAudio.BOOST);}
+            if(seenWave!=model.endlessCleared){seenWave=model.endlessCleared;audio.play(VirusAudio.WAVE);}
+            for(int i=1;i<seenWeapons.length;i++)if(seenWeapons[i]!=model.weaponSerial[i]){seenWeapons[i]=model.weaponSerial[i];audio.weapon(i);}
+            if(seenBoss!=model.bossSerial){seenBoss=model.bossSerial;audio.play(VirusAudio.BOSS);if(haptics)performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);}
         }
         last=now;
         c.drawColor(0xFF080D1D);c.save();c.translate(ox,oy);c.scale(scale,scale);c.clipRect(0,0,360,600);
-        paint.setShader(new LinearGradient(0,0,0,600,new int[]{0xFF18213B,0xFF10152D,0xFF081324},null,Shader.TileMode.CLAMP));
-        c.drawRect(0,0,360,600,paint);paint.setShader(null);
+        art.draw(c,art.background,180,300,360,600);
         for(int i=0;i<48;i++){
             float x=(i*97%351)+4,y=(i*149%600+model.time*(8+i%3*8))%600;
             color(i%6==0?0xFF6883AA:0xFF2E4262);c.drawCircle(x,y,i%6==0?1.4f:.65f,paint);
@@ -66,7 +69,7 @@ final class VirusView extends View {
         for(VirusModel.Shot s:model.shots){
             int col=s.kind==VirusModel.MISSILE?0xFFFFBB65:s.kind==VirusModel.SPREAD?0xFFC8A1FF:0xFF79FAE1;
             color(0x333BFFDB);c.drawCircle(s.x,s.y,s.r*2.4f,paint);color(col);
-            c.drawRoundRect(s.x-s.r,s.y-6,s.x+s.r,s.y+6,s.r,s.r,paint);
+            if(s.kind==VirusModel.MISSILE){art.rotated(c,art.weapon(s.kind),s.x,s.y,13,19,(float)Math.toDegrees(Math.atan2(s.vx,-s.vy)));}else{c.drawRoundRect(s.x-s.r,s.y-6,s.x+s.r,s.y+6,s.r,s.r,paint);color(0xCCFFFFFF);c.drawRoundRect(s.x-1,s.y-5,s.x+1,s.y+2,1,1,paint);}
         }
         if(model.laserFlash>0){color(0x5541D9FF);c.drawRect(model.laserX-10,44,model.laserX+10,model.shipY,paint);color(0xFFB3F7FF);c.drawRect(model.laserX-2,44,model.laserX+2,model.shipY,paint);}
         c.save();if(model.shake>0)c.translate((float)Math.sin(model.time*100)*Math.min(4,model.shake*12),0);
@@ -99,12 +102,11 @@ final class VirusView extends View {
     private void drawVirus(Canvas c,VirusModel.Virus v){
         float r=v.r;int col=v.color;
         color((col&0x00FFFFFF)|0x22000000);c.drawCircle(v.x,v.y,r*1.24f,paint);
-        path.reset();
-        for(int i=0;i<32;i++){double a=i*Math.PI/16;float rr=i%2==0?r:r*.82f;float x=v.x+(float)Math.cos(a)*rr,y=v.y+(float)Math.sin(a)*rr;if(i==0)path.moveTo(x,y);else path.lineTo(x,y);}
-        path.close();color(v.flash>0?0xFFFFE9F3:col);c.drawPath(path,paint);
-        color(0xFF20253F);c.drawCircle(v.x,v.y,r*.72f,paint);
+        art.rotated(c,art.enemy(v),v.x,v.y,r*2.15f,r*2.15f,(float)Math.sin(model.time*1.5f+v.x*.03f)*12);
+        if(v.flash>0){color(0x55FFFFFF);c.drawCircle(v.x,v.y,r*.78f,paint);}
+        color(0xE5162236);c.drawCircle(v.x,v.y,r*.48f,paint);
         color(col);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);
-        c.drawArc(v.x-r*.68f,v.y-r*.68f,v.x+r*.68f,v.y+r*.68f,-90,360f*v.hp/v.maxHp,false,paint);
+        c.drawArc(v.x-r*.54f,v.y-r*.54f,v.x+r*.54f,v.y+r*.54f,-90,360f*v.hp/v.maxHp,false,paint);
         if(v.shield>0){color(0xFF94DFFF);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3);c.drawCircle(v.x,v.y,r+3,paint);}
         if(v.type==VirusModel.BOSS)text(c,VirusBoss.NAMES[v.bossKind],v.x,v.y-r-6,12,0xFFFFD56A,true);
         if(v.type==VirusModel.HEALER)text(c,"+",v.x,v.y-r*.36f,10,0xFF49D9AA,true);
@@ -113,9 +115,8 @@ final class VirusView extends View {
     private void drawShip(Canvas c){
         float x=model.shipX,y=model.shipY;
         color(0x4452E1CD);c.drawCircle(x,y,19,paint);if(model.invulnerable>0){color(0xFF7BFFE0);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);c.drawCircle(x,y,22,paint);}
-        path.reset();path.moveTo(x,y-17);path.lineTo(x-17,y+12);path.lineTo(x,y+5);path.lineTo(x+17,y+12);path.close();
-        color(0xFF78E7F2);c.drawPath(path,paint);color(0xFFF3FFFF);c.drawCircle(x,y-2,4.7f,paint);
-        color(0xFFFFB663);c.drawOval(x-4,y+7,x+4,y+17+(float)Math.sin(model.time*25)*4,paint);
+        color(0x55FFAE57);c.drawOval(x-6,y+12,x+6,y+23+(float)Math.sin(model.time*25)*4,paint);
+        art.draw(c,art.ship(shipSkin),x,y,43,43);
     }
     @Override public boolean onTouchEvent(MotionEvent e){
         if(suspended||model.state!=VirusModel.RUNNING)return true;
