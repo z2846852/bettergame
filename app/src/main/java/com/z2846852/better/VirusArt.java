@@ -11,16 +11,22 @@ final class VirusArt {
  static final int[] WEAPON={R.drawable.virus_weapon_main,R.drawable.virus_weapon_spread,R.drawable.virus_weapon_missile,R.drawable.virus_weapon_laser,R.drawable.virus_weapon_chain,R.drawable.virus_weapon_gravity,R.drawable.virus_weapon_frost,R.drawable.virus_weapon_fission,R.drawable.virus_weapon_turret,R.drawable.virus_weapon_blade};
  static final int[] ENEMY={R.drawable.virus_enemy_basic,R.drawable.virus_enemy_fast,R.drawable.virus_enemy_heavy,R.drawable.virus_enemy_split,R.drawable.virus_enemy_healer,R.drawable.virus_enemy_shield,R.drawable.virus_enemy_explosive,R.drawable.virus_enemy_basic,R.drawable.virus_enemy_summoner};
  static final int[] BOSS={R.drawable.virus_boss_rush,R.drawable.virus_boss_iron,R.drawable.virus_boss_hive,R.drawable.virus_boss_fission,R.drawable.virus_boss_plague,R.drawable.virus_boss_gravity,R.drawable.virus_boss_regen,R.drawable.virus_boss_mirror};
- private final Bitmap[] enemies,bosses,ships,weapons;
+ static final int[] FX={R.drawable.virus_fx_blast,R.drawable.virus_fx_ring,R.drawable.virus_fx_star,R.drawable.virus_fx_muzzle,R.drawable.virus_fx_arc,R.drawable.virus_fx_gravity,R.drawable.virus_fx_frost,R.drawable.virus_fx_fire,R.drawable.virus_fx_shield,R.drawable.virus_fx_entry,R.drawable.virus_fx_wing,R.drawable.virus_fx_combo};
+ static final int[] PROJECTILES={R.drawable.virus_shot_main,R.drawable.virus_shot_spread,R.drawable.virus_shot_missile,R.drawable.virus_shot_laser,R.drawable.virus_shot_chain,R.drawable.virus_shot_gravity,R.drawable.virus_shot_frost,R.drawable.virus_shot_fission,R.drawable.virus_shot_turret,R.drawable.virus_shot_blade};
+ private final Bitmap[] enemies,bosses,ships,weapons,fx,projectiles,backgrounds;
  final Bitmap background;
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
  private final RectF dst=new RectF();
- VirusArt(Context c){enemies=load(c,ENEMY,128);bosses=load(c,BOSS,192);ships=load(c,SHIP,128);weapons=load(c,WEAPON,96);background=bitmap(c,R.drawable.virus_backdrop,512);}
+ VirusArt(Context c){enemies=load(c,ENEMY,128);bosses=load(c,BOSS,192);ships=load(c,SHIP,128);weapons=load(c,WEAPON,96);fx=load(c,FX,128);projectiles=load(c,PROJECTILES,96);backgrounds=load(c,new int[]{R.drawable.virus_backdrop,R.drawable.virus_bg_nebula,R.drawable.virus_bg_reactor},512);background=backgrounds[0];}
  static Bitmap[] load(Context c,int[] ids,int size){Bitmap[] b=new Bitmap[ids.length];for(int i=0;i<ids.length;i++)b[i]=bitmap(c,ids[i],size);return b;}
  static Bitmap bitmap(Context c,int id,int size){Drawable drawable=c.getDrawable(id);Bitmap b=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);drawable.setBounds(0,0,size,size);drawable.draw(new Canvas(b));return b;}
  Bitmap enemy(VirusModel.Virus v){return v.type==VirusModel.BOSS?bosses[v.bossKind]:enemies[v.type];}
  Bitmap ship(int i){return ships[Math.max(0,Math.min(ships.length-1,i))];}
  Bitmap weapon(int i){return weapons[Math.max(0,Math.min(weapons.length-1,i))];}
+ Bitmap fx(int i){return fx[i];}
+ Bitmap projectile(int i){return projectiles[Math.max(0,Math.min(projectiles.length-1,i))];}
+ Bitmap background(int stage){return backgrounds[((Math.max(1,stage)-1)/5)%backgrounds.length];}
+ void drawAlpha(Canvas c,Bitmap b,float x,float y,float w,float h,float angle,int alpha){paint.setAlpha(Math.max(0,Math.min(255,alpha)));if(angle==0)draw(c,b,x,y,w,h);else rotated(c,b,x,y,w,h,angle);paint.setAlpha(255);}
  void draw(Canvas c,Bitmap b,float x,float y,float w,float h){dst.set(x-w/2,y-h/2,x+w/2,y+h/2);c.drawBitmap(b,null,dst,paint);}
  void rotated(Canvas c,Bitmap b,float x,float y,float w,float h,float angle){c.save();c.rotate(angle,x,y);draw(c,b,x,y,w,h);c.restore();}
 }

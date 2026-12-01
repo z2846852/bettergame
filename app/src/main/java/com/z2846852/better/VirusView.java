@@ -17,7 +17,7 @@ final class VirusView extends View {
     interface Listener {void finished(boolean win,int coins,int score);}
     final VirusModel model=new VirusModel();
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path path=new Path();
+    private final Path path=new Path(); private final android.graphics.Typeface hudFont=android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD);
     private final Listener listener;
     private long last;
     private float accumulator,scale=1,ox,oy,lastX,lastY;
@@ -37,7 +37,7 @@ final class VirusView extends View {
     }
     private void color(int c){paint.setColor(c);paint.setStyle(Paint.Style.FILL);paint.setShader(null);}
     private void text(Canvas c,String s,float x,float y,float size,int col,boolean center){
-        color(col);paint.setTextSize(size);paint.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD));
+        color(col);paint.setTextSize(size);paint.setTypeface(hudFont);
         paint.setTextAlign(center?Paint.Align.CENTER:Paint.Align.LEFT);c.drawText(s,x,y,paint);
     }
     @Override protected void onDraw(Canvas c){
@@ -61,33 +61,40 @@ final class VirusView extends View {
         }
         last=now;
         c.drawColor(0xFF080D1D);c.save();c.translate(ox,oy);c.scale(scale,scale);c.clipRect(0,0,360,600);
-        art.draw(c,art.background,180,300,360,600);
-        for(int i=0;i<48;i++){
+        art.draw(c,art.background(model.level),180,300,360,600);
+        for(int i=0;i<90;i++){
             float x=(i*97%351)+4,y=(i*149%600+model.time*(8+i%3*8))%600;
-            color(i%6==0?0xFF6883AA:0xFF2E4262);c.drawCircle(x,y,i%6==0?1.4f:.65f,paint);
+            color(i%7==0?0xFF83A5D0:0xFF304966);c.drawCircle(x,y,i%7==0?1.6f:.75f,paint);if(i%9==0){paint.setStrokeWidth(.7f);c.drawLine(x,y,x,y-8-i%5*2,paint);}
         }
+        for(VirusModel.Fx f:model.fx)if(f.kind==VirusModel.FX_GRAVITY||f.kind==VirusModel.FX_FROST||f.kind==VirusModel.FX_ENTRY||f.kind==VirusModel.FX_RING)drawFx(c,f);
         for(VirusModel.Shot s:model.shots){
-            int col=s.kind==VirusModel.MISSILE?0xFFFFBB65:s.kind==VirusModel.SPREAD?0xFFC8A1FF:0xFF79FAE1;
-            color(0x333BFFDB);c.drawCircle(s.x,s.y,s.r*2.4f,paint);color(col);
-            if(s.kind==VirusModel.MISSILE){art.rotated(c,art.weapon(s.kind),s.x,s.y,13,19,(float)Math.toDegrees(Math.atan2(s.vx,-s.vy)));}else{c.drawRoundRect(s.x-s.r,s.y-6,s.x+s.r,s.y+6,s.r,s.r,paint);color(0xCCFFFFFF);c.drawRoundRect(s.x-1,s.y-5,s.x+1,s.y+2,1,1,paint);}
+            int col=s.kind==VirusModel.MISSILE?0xFFFFBB65:s.kind==VirusModel.SPREAD?0xFFC8A1FF:s.kind==VirusModel.FISSION?0xFFFF9D63:0xFF79FAE1;
+            float speed=Math.max(1,(float)Math.hypot(s.vx,s.vy)),dx=s.vx/speed,dy=s.vy/speed,tail=s.kind==VirusModel.MISSILE?33:19;
+            color((col&0xffffff)|0x44000000);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(s.kind==VirusModel.MISSILE?7:5);c.drawLine(s.x,s.y,s.x-dx*tail,s.y-dy*tail,paint);
+            color((col&0xffffff)|0xA0000000);paint.setStrokeWidth(2);c.drawLine(s.x,s.y,s.x-dx*tail*.66f,s.y-dy*tail*.66f,paint);
+            float w=s.kind==VirusModel.MISSILE?12:8,h=s.kind==VirusModel.MISSILE?24:19;
+            float angle=(float)Math.toDegrees(Math.atan2(s.vx,-s.vy));art.drawAlpha(c,art.projectile(s.kind),s.x,s.y,w,h,angle,255);
         }
-        if(model.laserFlash>0){color(0x5541D9FF);c.drawRect(model.laserX-10,44,model.laserX+10,model.shipY,paint);color(0xFFB3F7FF);c.drawRect(model.laserX-2,44,model.laserX+2,model.shipY,paint);}
+        if(model.laserFlash>0){float p=model.laserFlash/.23f;float w=16+10*p;color(0x2841D9FF);c.drawRect(model.laserX-w-13,44,model.laserX+w+13,model.shipY,paint);color(0x8841D9FF);c.drawRect(model.laserX-w,44,model.laserX+w,model.shipY,paint);color(0xD0A2F6FF);c.drawRect(model.laserX-7,44,model.laserX+7,model.shipY,paint);color(0xFFFFFFFF);c.drawRect(model.laserX-2,44,model.laserX+2,model.shipY,paint);}
         c.save();if(model.shake>0)c.translate((float)Math.sin(model.time*100)*Math.min(4,model.shake*12),0);
         for(VirusModel.Hazard h:model.hazards){color((h.color&0xffffff)|(h.delay>0?0x35000000:0x99000000));c.drawCircle(h.x,h.y,h.r,paint);color(h.color);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);c.drawCircle(h.x,h.y,h.r,paint);}
         for(VirusModel.Virus v:model.viruses){drawVirus(c,v);if(v.type==VirusModel.BOSS&&v.warning>0){color(0xBFFF6969);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);c.drawCircle(v.x,v.y,v.r+9+(1-v.warning)*10,paint);if(v.bossKind==0)c.drawLine(v.x,v.y,v.aimX,v.aimY,paint);text(c,"预警 · "+VirusBoss.NAMES[v.bossKind],v.x,v.y-v.r-18,11,0xFFFF9990,true);}}
-        for(VirusModel.FloatText n:model.numbers){text(c,n.text,n.x,n.y,11,n.color,true);}
         c.restore();
-        for(VirusModel.Burst b:model.bursts){color(b.color);paint.setAlpha((int)(255*b.life/b.full));c.drawCircle(b.x,b.y,b.r,paint);paint.setAlpha(255);}
+        for(VirusModel.Fx f:model.fx)if(f.kind!=VirusModel.FX_GRAVITY&&f.kind!=VirusModel.FX_FROST&&f.kind!=VirusModel.FX_ENTRY&&f.kind!=VirusModel.FX_RING)drawFx(c,f);
+        for(VirusModel.Burst b:model.bursts){float life=b.life/b.full;color(b.color);paint.setAlpha((int)(230*life));paint.setStrokeWidth(Math.max(1,b.r*.7f*life));c.drawLine(b.x,b.y,b.x-b.vx*.040f,b.y-b.vy*.040f,paint);c.drawCircle(b.x,b.y,b.r*life,paint);paint.setAlpha(255);}
+        if(model.screenFlash>0){color(((int)(40*model.screenFlash/.24f)<<24)|0x00FFF1C2);c.drawRect(0,44,360,600,paint);}
+        for(VirusModel.FloatText n:model.numbers){text(c,n.text,n.x,n.y,12,(n.color&0xffffff)|((int)(255*Math.min(1,n.life*3))<<24),true);}
         if(model.state!=VirusModel.LOST)drawShip(c);
         color(0xEA10192E);c.drawRect(0,0,360,42,paint);
         text(c,"关卡 "+model.level,12,18,13,Color.WHITE,false);
         text(c,"金币 "+model.coins+"  护盾 "+model.shields,12,34,10,0xFFFFCC72,false);
+        text(c,"场上 "+model.viruses.size()+"  回流 "+model.recycleCount,243,34,10,0xFF9AD9F1,false);
         text(c,"积分 "+model.score,245,19,13,Color.WHITE,false);
         color(0xFF33415D);c.drawRoundRect(118,25,237,32,4,4,paint);
         color(0xFF52E1CD);float progress=model.total==0?0:(float)model.spawned/model.total;c.drawRoundRect(118,25,118+119*progress,32,4,4,paint);
         if(model.boost>0||model.rateBoost>0)text(c,(model.boost>0?"火力×2 ":"")+(model.rateBoost>0?"射速×2":""),180,85,15,0xFF7BFFE0,true);
         if(model.link!=0)text(c,VirusGear.EVOLUTIONS[model.link],180,101,11,0xFFB8A6FF,true);
-        if(model.combo>=3)text(c,model.combo+" 连击",180,66,19,0xFFFFDC7B,true);
+        if(model.combo>=3){float size=Math.min(32,19+model.combo*.35f);text(c,model.combo+" 连击",180,69,size,0xFFFFDC7B,true);}
         if(suspended&&model.state==VirusModel.RUNNING){color(0xAA080D1D);c.drawRect(0,0,360,600,paint);text(c,"已暂停",180,300,26,Color.WHITE,true);}
         if(model.state==VirusModel.READY){text(c,"病毒大作战",180,275,28,Color.WHITE,true);text(c,"拖动飞船 · 自动射击",180,310,15,0xFFB8D5E9,true);}
         if(model.state==VirusModel.WON||model.state==VirusModel.LOST){
@@ -99,9 +106,23 @@ final class VirusView extends View {
         c.restore();
         if(!suspended&&model.state==VirusModel.RUNNING)postInvalidateOnAnimation();
     }
+    private void drawFx(Canvas c,VirusModel.Fx f){
+        float p=1-f.life/f.full;
+        if(f.kind==VirusModel.FX_ARC){
+            float dx=f.x2-f.x,dy=f.y2-f.y,len=(float)Math.hypot(dx,dy);if(len<1)return;
+            path.reset();path.moveTo(f.x,f.y);for(int i=1;i<7;i++){float t=i/7f,off=(float)Math.sin(i*2.7f+f.angle)*7*(1-p);path.lineTo(f.x+dx*t-dy/len*off,f.y+dy*t+dx/len*off);}path.lineTo(f.x2,f.y2);
+            color(0x55FFE081);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(8*(1-p)+2);c.drawPath(path,paint);color(0xEAFFFFBC);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);c.drawPath(path,paint);paint.setStyle(Paint.Style.FILL);return;
+        }
+        float size=f.size*(f.kind==VirusModel.FX_MUZZLE?.7f+p*.4f:.30f+p*.85f);
+        if(f.kind==VirusModel.FX_RING||f.kind==VirusModel.FX_ENTRY)size=f.size*(.35f+p*.7f);
+        if(f.kind==VirusModel.FX_RING||f.kind==VirusModel.FX_BLAST){color((f.color&0xffffff)|((int)(85*(1-p))<<24));c.drawCircle(f.x,f.y,size*.37f,paint);}
+        float angle=f.kind==VirusModel.FX_MUZZLE||f.kind==VirusModel.FX_WING?0:f.angle+p*(f.kind==VirusModel.FX_GRAVITY?170:38);
+        art.drawAlpha(c,art.fx(f.kind),f.x,f.y,size,size,angle,(int)(255*Math.max(0,1-p*p)));
+    }
     private void drawVirus(Canvas c,VirusModel.Virus v){
         float r=v.r;int col=v.color;
         color((col&0x00FFFFFF)|0x22000000);c.drawCircle(v.x,v.y,r*1.24f,paint);
+        if(v.slow>0)art.drawAlpha(c,art.fx(VirusModel.FX_FROST),v.x,v.y,r*2.6f,r*2.6f,model.time*35,120);
         art.rotated(c,art.enemy(v),v.x,v.y,r*2.15f,r*2.15f,(float)Math.sin(model.time*1.5f+v.x*.03f)*12);
         if(v.flash>0){color(0x55FFFFFF);c.drawCircle(v.x,v.y,r*.78f,paint);}
         color(0xE5162236);c.drawCircle(v.x,v.y,r*.48f,paint);
@@ -116,6 +137,7 @@ final class VirusView extends View {
         float x=model.shipX,y=model.shipY;
         color(0x4452E1CD);c.drawCircle(x,y,19,paint);if(model.invulnerable>0){color(0xFF7BFFE0);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);c.drawCircle(x,y,22,paint);}
         color(0x55FFAE57);c.drawOval(x-6,y+12,x+6,y+23+(float)Math.sin(model.time*25)*4,paint);
+        art.drawAlpha(c,art.fx(VirusModel.FX_FIRE),x,y+21,model.boost>0?32:19,model.boost>0?49:32,180,(int)(160+60*Math.sin(model.time*31)));
         art.draw(c,art.ship(shipSkin),x,y,43,43);
     }
     @Override public boolean onTouchEvent(MotionEvent e){

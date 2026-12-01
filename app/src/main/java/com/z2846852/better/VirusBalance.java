@@ -2,7 +2,7 @@ package com.z2846852.better;
 
 /** Original balance v2; values are design targets, not extracted commercial data. */
 final class VirusBalance {
-    static final int VERSION=3,MAX_STAGE=150,MAX_UPGRADE=100;
+    static final int VERSION=4,MAX_STAGE=150,MAX_UPGRADE=100;
     static final int NORMAL=0,HARD=1,NIGHTMARE=2,ENDLESS=3,CHALLENGE=4;
     static final String[] MODES={"普通","困难","噩梦","无尽","裂变挑战"};
     static final String[] WEAPONS={"空槽","散射炮","追踪导弹","贯穿激光","电弧","黑洞","冰冻炮","裂变炮","炮台","环绕飞刀"};
@@ -13,7 +13,11 @@ final class VirusBalance {
     static final int[] GOLD={80,110,140,170,250,220,260,300,340,500,440,500,560,620,850,750,820,900,980,1300,1150,1250,1360,1480,2000,1750,1900,2100,2300,3500};
     static int limit(int n,int lo,int hi){return Math.max(lo,Math.min(hi,n));}
     static int hp(int stage){int l=limit(stage,1,MAX_STAGE);return l<=30?HP[l-1]:(int)Math.round(472*Math.pow(1.075,l-30));}
-    static int count(int stage){return stage<=30?COUNT[Math.max(1,stage)-1]:Math.min(70,22+(int)(Math.min(stage,150)*.55));}
+    static int count(int stage){int old=stage<=30?COUNT[Math.max(1,stage)-1]:Math.min(70,22+(int)(Math.min(stage,150)*.55));return Math.min(180,old*3);}
+    static int batch(int stage,int mode){return Math.min(7,3+Math.min(3,Math.max(0,stage-1)/12)+(mode==HARD||mode==NIGHTMARE||mode==CHALLENGE?1:0));}
+    static int opening(int stage){return Math.min(12,6+Math.max(0,stage-1)/8);}
+    static float spawnInterval(int stage){return Math.max(.55f,1.15f-Math.min(stage,80)*.007f);}
+    static int lanes(int power){return power>=80?11:power>=50?9:power>=25?7:power>=10?5:3;}
     static double endlessScale(int stage){return stage<=MAX_STAGE?1:1+2*Math.log1p((stage-MAX_STAGE)/50.0);}
     static int seconds(int stage){return stage<=30?SECONDS[Math.max(1,stage)-1]:stage%5==0?130:100;}
     static int gold(int stage){return stage<=30?GOLD[Math.max(1,stage)-1]:(int)Math.round(3500*Math.pow(1.065,limit(stage,30,MAX_STAGE)-30)*(stage%5==0?1.4:1));}

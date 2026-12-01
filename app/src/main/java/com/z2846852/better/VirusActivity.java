@@ -44,7 +44,7 @@ public final class VirusActivity extends Activity {
         ScrollView scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));menu=col();scroll.addView(menu);
         label(menu,"病毒大作战  /  "+(sandbox?"沙盒":"战役"),26,0xFF78E7F2);
         label(menu,"金币 "+data.coins+"   晶体 "+data.crystals+"   核心 "+data.cores,16,0xFFFFD56A);
-        label(menu,"第 "+selectedStage+" 关 · 已解锁 "+data.stage+" 关\n模式 "+VirusBalance.MODES[mode]+" · 基础病毒 HP "+VirusBalance.hp(selectedStage)+" · 预计 "+VirusBalance.seconds(selectedStage)+" 秒",17,Color.WHITE);
+        label(menu,"第 "+selectedStage+" 关 · 已解锁 "+data.stage+" 关\n模式 "+VirusBalance.MODES[mode]+" · 基础病毒 HP "+VirusBalance.hp(selectedStage)+" · 病毒 "+VirusBalance.count(selectedStage)+" 只（不含分裂）",17,Color.WHITE);
         LinearLayout stages=row(menu);btn(stages,"上一关",()->{selectedStage=Math.max(1,selectedStage-1);showMenu();});btn(stages,"选关",this::chooseStage);btn(stages,"下一关",()->{selectedStage=Math.min(data.stage,selectedStage+1);showMenu();});
         btn(row(menu),"模式： "+VirusBalance.MODES[mode],this::chooseMode);
         LinearLayout skin=row(menu);android.widget.ImageView shipIcon=new android.widget.ImageView(this);int skinId=VirusBalance.limit(data.prefs.getInt("shipSkin",0),0,2);shipIcon.setImageResource(VirusArt.SHIP[skinId]);skin.addView(shipIcon,new LinearLayout.LayoutParams(Ui.dp(this,48),-1));btn(skin,"机体涂装 · "+VirusArt.SHIPS[skinId],this::chooseSkin);
