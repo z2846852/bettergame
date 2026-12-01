@@ -54,7 +54,7 @@ internal class UpdateManager(private val activity: MainActivity) {
         if(previous!=current)prefs.edit().putString("previous_version",previous).putString("observed_version",current).apply()
     }
     private fun render(){
-        panel?.setTitle("更新 · "+BuildConfig.VERSION_NAME+(if(target.isEmpty())"" else " → "+target))
+        panel?.setTitle("检查并更新 · "+BuildConfig.VERSION_NAME+(if(target.isEmpty())"" else " → "+target))
         label?.text=state.label
         val t=state
         bar?.isIndeterminate=t.total<=0
@@ -78,7 +78,7 @@ internal class UpdateManager(private val activity: MainActivity) {
         label=TextView(activity).also{box.addView(it)}
         bar=ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal).apply{max=1000}.also{box.addView(it)}
         details=TextView(activity).also{box.addView(it)}
-        panel=AlertDialog.Builder(activity).setView(box).setNegativeButton("隐藏（继续更新）",null).create()
+        panel=AlertDialog.Builder(activity).setView(box).create()
         panel?.show();render()
     }
     private fun closeProgress(){panel?.dismiss();panel=null;label=null;bar=null;details=null}
@@ -104,16 +104,16 @@ internal class UpdateManager(private val activity: MainActivity) {
         val c=Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE,key()) }
         prefs.edit().putString("pat",Base64.encodeToString(c.iv+c.doFinal(value.toByteArray()),Base64.NO_WRAP)).apply()
     }
-    fun menu() {
+    /** MyKit one-tap update contract, preserving legacy package and encrypted PAT storage. */
+    fun menu() = checkAndUpdate()
+    fun checkAndUpdate() {
         if(running){showProgress();return}
-        val configured=prefs.contains("pat")
         val cached=File(dir,"verified.apk").takeIf{it.isFile && prefs.contains("ready_hash") && prefs.getInt("ready_version",0)>BuildConfig.VERSION_CODE}
-        AlertDialog.Builder(activity).setTitle("应用更新")
-            .setMessage("当前版本："+BuildConfig.VERSION_NAME+"\n上次实际运行版本："+(prefs.getString("previous_version",null)?:"未记录")+"\nGitHub PAT："+(if(configured)"已配置" else "未配置")+"\n优先差分升级"+(installPrefs.getString("last_result",null)?.let{"\n上次安装："+it}?:""))
-            .setPositiveButton(if(cached!=null)"继续安装" else "检查并更新"){_,_->if(cached!=null)resumeInstall(cached) else if(configured)update() else configure()}
-            .setNeutralButton("PAT 设置"){_,_->configure()}
-            .setNegativeButton("关闭",null).show()
+        if(cached!=null){resumeInstall(cached);return}
+        if(!prefs.contains("pat")){configure();return}
+        update()
     }
+    fun credentials() = configure()
     private fun configure() {
         val input=EditText(activity).apply { hint="fine-grained PAT · Contents: Read-only"; inputType=129 }
         AlertDialog.Builder(activity).setTitle("GitHub 私有仓库访问").setMessage("仅授权 better 仓库的 Contents 读取权限。PAT 加密保存在本机，不传给其他玩家。")
@@ -303,7 +303,7 @@ internal class UpdateManager(private val activity: MainActivity) {
                         val patchSize=p.getLong("bytes")
                         if(patchSize<=0 || patchSize>=targetSize){reason="差分不比完整包小";break}
                         try{
-                            fetchAsset(p.getString("asset"),patch,patchSize,p.getString("patch_sha256"),"下载差分补丁（完整包 "+size(targetSize)+"）")
+                            fetchAsset(p.getString("asset"),patch,patchSize,p.getString("patch_sha256"),"下载差分包 "+size(patchSize)+"（完整包 "+size(targetSize)+"）")
                             stage="还原差分";report(Transfer("本地还原已签名 APK…"))
                             ApkDeltaPatch.apply(old,patch,apk)
                             used=true
@@ -315,7 +315,7 @@ internal class UpdateManager(private val activity: MainActivity) {
                         break
                     }
                     if(!used){
-                        fetchAsset("better-game-lab.apk",full,targetSize,targetHash,"下载完整 APK（"+reason+"）")
+                        fetchAsset("better-game-lab.apk",full,targetSize,targetHash,"下载完整 APK "+size(targetSize)+"（"+reason+"）")
                         require(full.renameTo(apk)){"无法保存下载文件"}
                     }
                 }
