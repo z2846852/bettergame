@@ -51,6 +51,8 @@ public final class VirusActivity extends Activity {
         label(menu,"副武器搭配 · 2 个槽位",18,0xFF78E7F2);
         for(int slot=0;slot<2;slot++){final int s=slot;int w=slot==0?data.side:data.side2;LinearLayout r=row(menu);btn(r,VirusBalance.WEAPONS[w]+" ▾",()->chooseWeapon(s));btn(r,w==0?"空槽":"Lv."+data.weapon[w]+" 强化 "+VirusBalance.cost(data.weapon[w]),()->{if(w!=0)upgrade(2,w);});}
         label(menu,"装备核心："+(data.rarity<0?"未装备":VirusBalance.RARITY[data.rarity])+"  ·  伤害 +"+data.bonus()+"%",15,0xFFB8D5E9);
+        VirusGear.Stats gs=data.stats();label(menu,"装备：火力 +"+gs.damage+"% · 暴击 "+gs.crit+"% · 射速 +"+gs.rate+"%\n套装："+(gs.sets().isEmpty()?"未激活":gs.sets())+" · 联动："+VirusGear.EVOLUTIONS[VirusGear.evolution(data.side,data.side2,data.weapon[data.side],data.weapon[data.side2])],14,0xFFB8D5E9);
+        btn(row(menu),"装备仓库 / 套装 / 武器联动",this::gear);
         LinearLayout tools=row(menu);btn(tools,"补给商城",this::shop);btn(tools,"图鉴 / 成就",this::collection);btn(tools,"里程碑",this::milestone);
         label(menu,"累计击杀 "+data.kills+" · 通关 "+data.clears+" · 无尽纪录 "+data.record,13,0xFFABC0CE);
         start=btn(row(root),"▶ 开始第 "+selectedStage+" 关",this::begin);
@@ -72,6 +74,27 @@ public final class VirusActivity extends Activity {
         data.coins-=cost;data.crystals-=crystal;if(type==0)data.power++;else if(type==1)data.rate++;else data.weapon[weapon]++;
         save();showMenu();toast("强化成功"+(crystal>0?" · 突破！":""));
     }
+    private void gear(){
+        String[] items=new String[3];for(int i=0;i<3;i++){int set=data.equipped[i];items[i]=VirusGear.SLOTS[i]+"："+(set<0?"未装备":VirusGear.SETS[set]+" · "+VirusBalance.RARITY[data.owned[VirusGear.index(i,set)]]);}
+        new AlertDialog.Builder(this).setTitle("装备仓库").setItems(items,(d,i)->gearSlot(i)).setNeutralButton("定向制造",(d,w)->craftSlot()).setPositiveButton("套装与联动",(d,w)->new AlertDialog.Builder(this).setTitle("构筑说明").setMessage("炮管：火力与暴击；引擎：射速与副炮冷却；装甲：护盾与无敌时长。\n烈焰2件+15%暴击，3件+25%火力；极光2件+15%射速，3件+20%冷却缩减；堡垒2件+1护盾，3件+2技能。\n双副炮均达到20级：散射+裂变=熔岩弹幕；电弧+冰冻=极光风暴；激光+黑洞=聚变奇点；炮台+飞刀=自动防御。").setPositiveButton("关闭",null).show()).show();
+    }
+    private void gearSlot(int slot){
+        String[] items=new String[4];for(int set=0;set<3;set++){int q=data.owned[VirusGear.index(slot,set)];items[set]=VirusGear.SETS[set]+" · "+(q<0?"未拥有":VirusBalance.RARITY[q]);}items[3]="卸下";
+        new AlertDialog.Builder(this).setTitle(VirusGear.SLOTS[slot]).setItems(items,(d,i)->{if(i<3&&data.owned[VirusGear.index(slot,i)]<0){toast("尚未拥有");return;}data.equipped[slot]=i==3?-1:i;save();showMenu();}).show();
+    }
+    private void craftSlot(){
+        new AlertDialog.Builder(this).setTitle("定向制造：选择部位").setItems(VirusGear.SLOTS,(d,slot)->new AlertDialog.Builder(this).setTitle("选择套装（6核心→史诗）").setItems(VirusGear.SETS,(a,set)->{
+            if(data.cores<6){toast("需要6核心");return;}int idx=VirusGear.index(slot,set);if(data.owned[idx]>=2){toast("已有同级或更高品质");return;}
+            data.cores-=6;data.acquire(slot,set,2);save();showMenu();rewardDialog("装备制造完成",VirusGear.SETS[set]+" · "+VirusGear.SLOTS[slot]+" · 史诗",0,()->{});
+        }).show()).show();
+    }
+    private void rewardDialog(String title,String message,int gold,Runnable next){
+        android.widget.LinearLayout content=col();content.setPadding(Ui.dp(this,16),Ui.dp(this,12),Ui.dp(this,16),Ui.dp(this,12));
+        label(content,message,16,Color.WHITE);
+        VirusRewardView animation=new VirusRewardView(this,gold,data.coins);content.addView(animation,new LinearLayout.LayoutParams(-1,Ui.dp(this,160)));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title).setView(content).setPositiveButton("确定",(d,w)->next.run()).create();
+        dialog.setOnDismissListener(d->animation.stop());dialog.show();animation.play();
+    }
     private void shop(){
         String[] items={"兑换补给：1000 金币 → 5 晶体","兑换核心：5 晶体 → 1 核心","定向装备：10 核心 → 传奇核心","补给箱：1000 金币（"+(data.randomRewards?"公开随机":"确定奖励")+"）","高级补给：10 核心（"+(data.randomRewards?"公开随机":"确定奖励")+"）",sandbox?"沙盒补给：免费 100万金币、100晶体、100核心":"普通存档：无真实付费"};
         String probabilities="普通55% · 稀有28% · 史诗12% · 传奇4% · 神话1%\n连续29次未获传奇及以上，第30次必出传奇。当前 "+data.misses+"/30。重复装备保留最高品质并返还晶体。";
@@ -89,9 +112,9 @@ public final class VirusActivity extends Activity {
             int rarity=i==2?3:data.randomRewards?VirusBalance.rarity(random.nextInt(100),data.misses):i==4?3:1;
             if(i!=2&&data.randomRewards)data.misses=rarity>=3?0:data.misses+1;
             if(rarity<=data.rarity)data.crystals=VirusProfile.add(data.crystals,rarity+1);
-            data.rarity=Math.max(data.rarity,rarity);result="获得 "+VirusBalance.RARITY[rarity]+" 核心 · 伤害 +"+VirusBalance.rarityBonus(rarity)+"%";
+            data.rarity=Math.max(data.rarity,rarity);int slot=data.randomRewards&&i!=2?random.nextInt(3):data.clears%3;int set=data.randomRewards&&i!=2?random.nextInt(3):(data.clears/3)%3;data.acquire(slot,set,rarity);result="获得 "+VirusBalance.RARITY[rarity]+" 核心 · 伤害 +"+VirusBalance.rarityBonus(rarity)+"%\n装备："+VirusGear.SETS[set]+" · "+VirusGear.SLOTS[slot];
         }
-        save();showMenu();new AlertDialog.Builder(this).setTitle("补给到账").setMessage(result).setPositiveButton("确定",null).show();
+        save();showMenu();rewardDialog("补给到账",result,0,()->{});
     }
     private void collection(){
         StringBuilder b=new StringBuilder("武器图鉴\n");for(int i=1;i<VirusBalance.WEAPONS.length;i++)b.append(data.stage>=VirusBalance.unlock(i)?"✓ ":"🔒 ").append(VirusBalance.WEAPONS[i]).append(" · 第 ").append(VirusBalance.unlock(i)).append(" 关\n");
@@ -110,7 +133,7 @@ public final class VirusActivity extends Activity {
         game=new VirusView(this,this::finished);game.setHaptics(data.prefs.getBoolean("haptics",true));game.setSound(data.prefs.getBoolean("sound",true));root.addView(game,new LinearLayout.LayoutParams(-1,0,1));
         skillRow=row(root);btn(skillRow,"火力×2",()->skill(0));btn(skillRow,"射速×2",()->skill(1));btn(skillRow,"击退护盾",()->skill(2));
         game.start(selectedStage,data.power,data.rate,data.side,data.weapon[data.side]);
-        game.model.configure(mode,data.side2,data.weapon[data.side2],data.bonus(),data.assist&&data.failures>=3);
+        game.model.configure(mode,data.side2,data.weapon[data.side2],data.bonus(),data.assist&&data.failures>=3);game.model.equip(data.stats());
     }
     private void skill(int i){if(!playing||paused||game==null)return;game.model.skill(i);toast("剩余技能次数 "+game.model.skillCharges);}
     private void togglePause(){if(!playing)return;paused=!paused;game.suspend(paused);pause.setText(paused?"继续":"暂停");}
@@ -118,13 +141,15 @@ public final class VirusActivity extends Activity {
         if(!playing||isFinishing()||isDestroyed())return;
         VirusModel m=game.model;playing=false;
         data.coins=VirusProfile.add(data.coins,Math.max(reward,win?0:20));data.best=Math.max(data.best,score);data.kills=VirusProfile.add(data.kills,m.kills);
-        if(mode==VirusBalance.ENDLESS)data.record=Math.max(data.record,m.level);
+        if(mode==VirusBalance.ENDLESS){data.record=Math.max(data.record,m.level);data.crystals=VirusProfile.add(data.crystals,m.endlessCleared);}
+        if(win&&mode!=VirusBalance.ENDLESS&&selectedStage%5==0){int slot=(selectedStage/5-1)%3,set=((selectedStage/5-1)/3)%3;data.acquire(slot,set,Math.min(4,selectedStage/25));}
         if(win){data.clears=VirusProfile.add(data.clears,1);data.failures=0;data.crystals=VirusProfile.add(data.crystals,selectedStage%5==0?3:1);if(selectedStage%5==0)data.cores=VirusProfile.add(data.cores,1);
             if(mode!=VirusBalance.ENDLESS&&selectedStage==data.stage)data.stage=Math.min(VirusBalance.MAX_STAGE,data.stage+1);
         }else data.failures=VirusProfile.add(data.failures,1);
         save();int cleared=selectedStage;if(win&&mode!=VirusBalance.ENDLESS)selectedStage=Math.min(data.stage,selectedStage+1);
-        showMenu();new AlertDialog.Builder(this).setTitle(win?"战斗胜利":"挑战结束").setMessage("第 "+cleared+" 关 · "+m.kills+" 击杀 · "+m.peakCombo+" 最高连击\n金币 +"+Math.max(reward,win?0:20)+" · 积分 "+score+(win?"\n晶体与里程碑奖励已更新":"\n保留击杀奖励，可直接重试"))
-            .setPositiveButton(win?"继续战斗":"再次挑战",(d,w)->begin()).setNegativeButton("返回工坊",null).show();
+        showMenu();String result="第 "+cleared+" 关 · "+m.kills+" 击杀 · "+m.peakCombo+" 最高连击\n积分 "+score+(mode==VirusBalance.ENDLESS?" · 已完成 "+m.endlessCleared+" 波":"")+(win&&cleared%5==0?"\nBoss 装备已入库":"");
+        LinearLayout content=col();label(content,result,15,Color.WHITE);VirusRewardView anim=new VirusRewardView(this,Math.max(reward,win?0:20),data.coins);content.addView(anim,new LinearLayout.LayoutParams(-1,Ui.dp(this,160)));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(win?"战斗胜利":"挑战结束").setView(content).setPositiveButton(win?"继续战斗":"再次挑战",(d,w)->begin()).setNegativeButton("返回工坊",null).create();dialog.setOnDismissListener(d->anim.stop());dialog.show();anim.play();
     }
     private void settings(){
         String[] labels={"击破振动","游戏音效","随机补给箱（关闭后固定奖励）","连续失败辅助护盾"};

@@ -21,9 +21,9 @@ final class VirusView extends View {
     private final Listener listener;
     private long last;
     private float accumulator,scale=1,ox,oy,lastX,lastY;
-    private int pointer=-1,seenKill,seenBoss; private boolean sound=true; private android.media.ToneGenerator tones;
+    private int pointer=-1,seenKill,seenBoss; private boolean sound=true; private android.media.ToneGenerator tones; private VirusAudio audio;
     private boolean suspended=true,notified=false,haptics=true;
-    VirusView(Context c,Listener listener){super(c);this.listener=listener;setFocusable(true);}
+    VirusView(Context c,Listener listener){super(c);this.listener=listener;setFocusable(true);audio=new VirusAudio(c);}
     void start(int level,int power,int rate,int side,int sideLevel){
         model.start(level,power,rate,side,sideLevel);notified=false;seenKill=seenBoss=0;
         accumulator=0;last=0;pointer=-1;suspended=false;invalidate();
@@ -31,7 +31,7 @@ final class VirusView extends View {
     void suspend(boolean value){suspended=value;pointer=-1;last=0;accumulator=0;invalidate();}
     void setHaptics(boolean value){haptics=value;}
     void setSound(boolean value){sound=value;}
-    void release(){if(tones!=null){tones.release();tones=null;}}
+    void release(){if(audio!=null){audio.release();audio=null;}if(tones!=null){tones.release();tones=null;}}
     private void tone(int type,int ms){if(!sound)return;try{if(tones==null)tones=new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC,35);tones.startTone(type,ms);}catch(RuntimeException ignored){}}
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
         scale=Math.max(.01f,Math.min(w/VirusModel.W,h/VirusModel.H));ox=(w-VirusModel.W*scale)*.5f;oy=(h-VirusModel.H*scale)*.5f;
@@ -50,9 +50,9 @@ final class VirusView extends View {
             if(seenKill!=model.killSerial){
                 seenKill=model.killSerial;
                 if(haptics)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                tone(android.media.ToneGenerator.TONE_PROP_BEEP,35);
+                if(sound&&audio!=null)audio.play(0);
             }
-            if(seenBoss!=model.bossSerial){seenBoss=model.bossSerial;tone(android.media.ToneGenerator.TONE_PROP_ACK,170);if(haptics)performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            if(seenBoss!=model.bossSerial){seenBoss=model.bossSerial;if(sound&&audio!=null)audio.play(1);if(haptics)performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             }
         }
         last=now;
@@ -70,7 +70,10 @@ final class VirusView extends View {
         }
         if(model.laserFlash>0){color(0x5541D9FF);c.drawRect(model.laserX-10,44,model.laserX+10,model.shipY,paint);color(0xFFB3F7FF);c.drawRect(model.laserX-2,44,model.laserX+2,model.shipY,paint);}
         c.save();if(model.shake>0)c.translate((float)Math.sin(model.time*100)*Math.min(4,model.shake*12),0);
-        for(VirusModel.Virus v:model.viruses)drawVirus(c,v);c.restore();
+        for(VirusModel.Hazard h:model.hazards){color((h.color&0xffffff)|(h.delay>0?0x35000000:0x99000000));c.drawCircle(h.x,h.y,h.r,paint);color(h.color);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);c.drawCircle(h.x,h.y,h.r,paint);}
+        for(VirusModel.Virus v:model.viruses){drawVirus(c,v);if(v.type==VirusModel.BOSS&&v.warning>0){color(0xBFFF6969);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);c.drawCircle(v.x,v.y,v.r+9+(1-v.warning)*10,paint);if(v.bossKind==0)c.drawLine(v.x,v.y,v.aimX,v.aimY,paint);text(c,"预警 · "+VirusBoss.NAMES[v.bossKind],v.x,v.y-v.r-18,11,0xFFFF9990,true);}}
+        for(VirusModel.FloatText n:model.numbers){text(c,n.text,n.x,n.y,11,n.color,true);}
+        c.restore();
         for(VirusModel.Burst b:model.bursts){color(b.color);paint.setAlpha((int)(255*b.life/b.full));c.drawCircle(b.x,b.y,b.r,paint);paint.setAlpha(255);}
         if(model.state!=VirusModel.LOST)drawShip(c);
         color(0xEA10192E);c.drawRect(0,0,360,42,paint);
@@ -80,6 +83,7 @@ final class VirusView extends View {
         color(0xFF33415D);c.drawRoundRect(118,25,237,32,4,4,paint);
         color(0xFF52E1CD);float progress=model.total==0?0:(float)model.spawned/model.total;c.drawRoundRect(118,25,118+119*progress,32,4,4,paint);
         if(model.boost>0||model.rateBoost>0)text(c,(model.boost>0?"火力×2 ":"")+(model.rateBoost>0?"射速×2":""),180,85,15,0xFF7BFFE0,true);
+        if(model.link!=0)text(c,VirusGear.EVOLUTIONS[model.link],180,101,11,0xFFB8A6FF,true);
         if(model.combo>=3)text(c,model.combo+" 连击",180,66,19,0xFFFFDC7B,true);
         if(suspended&&model.state==VirusModel.RUNNING){color(0xAA080D1D);c.drawRect(0,0,360,600,paint);text(c,"已暂停",180,300,26,Color.WHITE,true);}
         if(model.state==VirusModel.READY){text(c,"病毒大作战",180,275,28,Color.WHITE,true);text(c,"拖动飞船 · 自动射击",180,310,15,0xFFB8D5E9,true);}
@@ -87,7 +91,7 @@ final class VirusView extends View {
             color(0xBB080D1D);c.drawRect(0,0,360,600,paint);
             text(c,model.state==VirusModel.WON?"关卡完成！":"飞船被击中",180,270,28,Color.WHITE,true);
             text(c,"击破 "+model.kills+" · 积分 "+model.score,180,303,16,0xFFBCD4E9,true);
-            if(!notified){notified=true;boolean win=model.state==VirusModel.WON;int reward=VirusBalance.reward(model.level,win,model.coins,model.mode),score=model.score;post(()->listener.finished(win,reward,score));}
+            if(!notified){notified=true;boolean win=model.state==VirusModel.WON;int reward=model.settleReward(win),score=model.score;post(()->listener.finished(win,reward,score));}
         }
         c.restore();
         if(!suspended&&model.state==VirusModel.RUNNING)postInvalidateOnAnimation();
@@ -102,7 +106,7 @@ final class VirusView extends View {
         color(col);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);
         c.drawArc(v.x-r*.68f,v.y-r*.68f,v.x+r*.68f,v.y+r*.68f,-90,360f*v.hp/v.maxHp,false,paint);
         if(v.shield>0){color(0xFF94DFFF);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3);c.drawCircle(v.x,v.y,r+3,paint);}
-        if(v.type==VirusModel.BOSS)text(c,"BOSS",v.x,v.y-r-6,12,0xFFFFD56A,true);
+        if(v.type==VirusModel.BOSS)text(c,VirusBoss.NAMES[v.bossKind],v.x,v.y-r-6,12,0xFFFFD56A,true);
         if(v.type==VirusModel.HEALER)text(c,"+",v.x,v.y-r*.36f,10,0xFF49D9AA,true);
         text(c,Integer.toString(v.hp),v.x,v.y+r*.16f,Math.min(r*.75f,v.hp>=10000?r*.49f:r*.68f),Color.WHITE,true);
     }

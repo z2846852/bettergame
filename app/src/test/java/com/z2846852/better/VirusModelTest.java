@@ -8,4 +8,13 @@ public class VirusModelTest {
  @Test public void buildAndSkills(){VirusModel m=new VirusModel();m.start(30,25,20,3,25);m.configure(0,4,25,30,false);assertEquals(4,m.side2);m.skill(0);assertEquals(2,m.skillCharges);assertTrue(m.boost>0);m.fire();assertEquals(3,m.shots.size());m.skill(1);m.skill(2);m.skill(0);assertEquals(0,m.skillCharges);}
  @Test public void progressionAndPity(){assertEquals(18,VirusBalance.hp(1));assertEquals(472,VirusBalance.hp(30));assertTrue(VirusBalance.hp(150)>VirusBalance.hp(30));assertTrue(VirusBalance.cost(9)>VirusBalance.cost(8));assertEquals(3,VirusBalance.rarity(99,29));assertEquals(4,VirusBalance.rarity(0,0));assertEquals(0,VirusBalance.rarity(99,0));assertTrue(VirusBalance.damage(25)>VirusBalance.damage(1));}
  @Test public void endlessAdvance(){VirusModel m=new VirusModel();m.start(1,1,1,0,1);m.configure(3,0,1,0,false);m.spawned=m.total;m.step(.01f);assertEquals(2,m.level);assertEquals(VirusModel.RUNNING,m.state);}
+
+ @Test public void eightBossPatternsAndGear(){
+  for(int k=0;k<8;k++){VirusModel m=new VirusModel();m.start((k+1)*5,1,1,0,1);m.spawned=m.total-1;m.spawn();VirusModel.Virus b=m.viruses.get(0);assertEquals(k,b.bossKind);b.skillClock=0;m.bossTick(b,.01f);assertTrue(b.warning>0);m.bossTick(b,1);assertEquals(1,b.casts);}
+  int[] q={4,-1,-1,4,-1,-1,4,-1,-1};VirusGear.Stats s=VirusGear.stats(q,new int[]{0,0,0});assertEquals(3,s.flame);assertTrue(s.damage>=25);assertTrue(s.crit>=15);
+  assertEquals(1,VirusGear.evolution(1,7,20,20));assertEquals(2,VirusGear.evolution(6,4,20,20));assertEquals(0,VirusGear.evolution(1,7,19,20));
+ }
+ @Test public void endlessBeyondCampaignAndReward(){
+  VirusModel m=new VirusModel();m.start(150,100,100,3,100);m.configure(3,5,100,0,false);m.spawned=m.total;m.step(.01f);assertEquals(151,m.level);assertEquals(VirusModel.RUNNING,m.state);assertTrue(m.settleReward(false)>0);assertEquals(1,m.endlessCleared);assertTrue(VirusBalance.endlessScale(200)>1);
+ }
 }
