@@ -108,16 +108,15 @@ internal class UpdateManager(private val activity: MainActivity) {
     fun menu() = checkAndUpdate()
     fun checkAndUpdate() {
         if(running){showProgress();return}
-        val cached=File(dir,"verified.apk").takeIf{it.isFile && prefs.contains("ready_hash") && prefs.getInt("ready_version",0)>BuildConfig.VERSION_CODE}
-        if(cached!=null){resumeInstall(cached);return}
-        if(!prefs.contains("pat")){configure();return}
+        if(!prefs.contains("pat")){configure(true);return}
+        // Always check the latest published target. A cached APK is reused only after matching its hash.
         update()
     }
-    fun credentials() = configure()
-    private fun configure() {
+    fun credentials() = configure(false)
+    private fun configure(startUpdate:Boolean) {
         val input=EditText(activity).apply { hint="fine-grained PAT · Contents: Read-only"; inputType=129 }
         AlertDialog.Builder(activity).setTitle("GitHub 私有仓库访问").setMessage("仅授权 better 仓库的 Contents 读取权限。PAT 加密保存在本机，不传给其他玩家。")
-            .setView(input).setPositiveButton("保存"){_,_->try{saveToken(input.text.toString().trim());toast("已保存");if(prefs.contains("pat"))update()}catch(e:Exception){toast("保存失败")}}
+            .setView(input).setPositiveButton("保存"){_,_->try{saveToken(input.text.toString().trim());toast("已保存");if(startUpdate && (prefs.contains("pat")))update()}catch(e:Exception){toast("保存失败")}}
             .setNeutralButton("清除"){_,_->saveToken("");toast("PAT 已清除")}
             .setNegativeButton("取消",null).show()
     }
@@ -340,10 +339,42 @@ internal class UpdateManager(private val activity: MainActivity) {
             }
         }
     }
+    // Observe only the return from this explicit update's system permission screen.
+    // Do not loop or automatically prompt again after the user denies permission.
+    private var permissionObserver:android.app.Application.ActivityLifecycleCallbacks?=null
+    private fun requestInstallPermission(apk:File){
+        if(permissionObserver!=null)return
+        val app=activity.application
+        val observer=object:android.app.Application.ActivityLifecycleCallbacks{
+            override fun onActivityCreated(a:android.app.Activity,b:android.os.Bundle?){}
+            override fun onActivityStarted(a:android.app.Activity){}
+            override fun onActivityPaused(a:android.app.Activity){}
+            override fun onActivityStopped(a:android.app.Activity){}
+            override fun onActivitySaveInstanceState(a:android.app.Activity,b:android.os.Bundle){}
+            override fun onActivityDestroyed(a:android.app.Activity){if(a===activity)detach()}
+            override fun onActivityResumed(a:android.app.Activity){
+                if(a!==activity)return
+                detach()
+                if(Build.VERSION.SDK_INT>=26 && activity.packageManager.canRequestPackageInstalls()){
+                    resumeInstall(apk)
+                }else toast("未授予安装权限，本次更新未安装")
+            }
+            private fun detach(){app.unregisterActivityLifecycleCallbacks(this);permissionObserver=null}
+        }
+        permissionObserver=observer
+        app.registerActivityLifecycleCallbacks(observer)
+        try{
+            activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+activity.packageName)))
+            toast("授权后返回，将自动继续安装")
+        }catch(e:Exception){
+            app.unregisterActivityLifecycleCallbacks(observer);permissionObserver=null
+            toast("无法打开系统安装权限设置："+(e.message?:""))
+        }
+    }
     private fun install(apk:File){
         if(Build.VERSION.SDK_INT>=26 && !activity.packageManager.canRequestPackageInstalls()){
-            activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+activity.packageName)))
-            toast("授权后返回更新页，点击继续安装");return
+            requestInstallPermission(apk)
+            return
         }
         var sessionId=-1
         try {

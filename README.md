@@ -35,3 +35,6 @@ Java 17 / Gradle 8.9 / Android SDK 35。Actions 检查单元测试、APK 签名�
 
 ## 统一更新体验
 本项目旧版更新器保留原签名、包名、凭据存储和差分协议；已接入 [MyKit 一键更新约定](https://github.com/z2846852/mykit/blob/b275855f62c232a0017f39272248f9a338afa4e0/docs/update-ux.md)。menu() 直接启动更新，不再打开二级确认菜单，进度显示差分/完整包及实际大小、速度，校验通过后自动交给 Android 安装器。缺失 PAT 时才配置；Android 系统安装确认保留。此处仍为宿主兼容实现，不是完整远程 SDK 依赖。修改公共更新流程先同步 MyKit 规范。
+
+### MyKit 更新器维护入口
+本项目更新器是 MyKit 模板生成的兼容快照（见 mykit-update.lock.json），不是独立维护的代码。修改先在 MyKit 的 compat/legacy-native/UpdateManager.kt.template 中完成，再运行 scripts/render_legacy_updater.py game 并同步宿主；当前固定提交 6b4d60d5。每次点击查询最新版本，系统安装来源授权后自动继续，保留原签名与数据。私有仓库授权与签名配置沿用原工作流。
