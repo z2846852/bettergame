@@ -323,13 +323,13 @@ public final class Physics2DView extends View {
         if(!paused&&!over){accumulator+=dt;int steps=0;
             while(accumulator>=1f/120&&steps++<9){tick(1f/120);accumulator-=1f/120;}
         }
-        canvas.drawColor(0xFF081723);
+        canvas.drawColor(Ui.BG);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xFF162D40);
+        paint.setColor(Ui.PANEL);
         canvas.drawRoundRect(left,top,right,bottom,d(14),d(14),paint);
         for(int k=0;k<12;k++){
             float y=top+(bottom-top)*k/12;
-            paint.setColor(0x1734BDD4);paint.setStrokeWidth(d(1));
+            paint.setColor(0x1234BDD4);paint.setStrokeWidth(d(1));
             canvas.drawLine(left,y,right,y,paint);
         }
         paint.setColor(dangerActive()?0xFFFF575A:0xCCF4A468);

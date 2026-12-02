@@ -38,3 +38,7 @@ Java 17 / Gradle 8.9 / Android SDK 35。Actions 检查单元测试、APK 签名�
 
 ### MyKit 更新器维护入口
 本项目更新器是 MyKit 模板生成的兼容快照（见 mykit-update.lock.json），不是独立维护的代码。修改先在 MyKit 的 compat/legacy-native/UpdateManager.kt.template 中完成，再运行 scripts/render_legacy_updater.py game 并同步宿主；当前固定提交 6b4d60d5。每次点击查询最新版本，系统安装来源授权后自动继续，保留原签名与数据。私有仓库授权与签名配置沿用原工作流。
+
+## UI 重构目标
+
+见 [Game UI 重构验收目标](docs/ui-rebuild.md)。首轮统一大厅、病毒工坊/HUD/结算、四款原生游戏操作层和离线游戏库导航；48 款 HTML 内部界面尚待逐个审查，不改变玩法、签名或存档。

@@ -3,81 +3,51 @@ package com.z2846852.better;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** One entrypoint for four independent gameplay/graphics capability demos. */
+/** Compact, accessible game library. One tap to launch each game. */
 public final class MainActivity extends Activity {
+    private int dp(float v){return Ui.dp(this,v);}
+    private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private TextView text(String s,int size,int color,boolean bold){TextView t=Ui.text(this,s,size,color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);
-        getWindow().setStatusBarColor(0xFF091522);
-        getWindow().setNavigationBarColor(0xFF091522);
-        ScrollView scroll=new ScrollView(this);
-        scroll.setFillViewport(true);scroll.setBackgroundColor(0xFF091522);
-        setContentView(scroll);
-        LinearLayout root=new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(Ui.dp(this,19),Ui.dp(this,28),Ui.dp(this,19),Ui.dp(this,30));
-        scroll.addView(root);
-        TextView tag=Ui.text(this,"离线小游戏合集",11,0xFF53E1CE);
-        tag.setTypeface(null,1);root.addView(tag);
-        TextView title=Ui.text(this,"Game",34,Color.WHITE);
-        title.setTypeface(null,1);
-        LinearLayout.LayoutParams tl=new LinearLayout.LayoutParams(-1,-2);
-        tl.topMargin=Ui.dp(this,10);root.addView(title,tl);
-        TextView lead=Ui.text(this,"单人游戏 · 无广告 · 不需要联网游玩",14,0xFFABC0CE);
-        lead.setLineSpacing(Ui.dp(this,4),1f);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.topMargin=Ui.dp(this,14);lp.bottomMargin=Ui.dp(this,18);root.addView(lead,lp);
-        Button update=Ui.button(this,"检查更新",0xFF254D61);
-        root.addView(update,new LinearLayout.LayoutParams(-1,Ui.dp(this,44)));
-        UpdateManager updater=new UpdateManager(this);
-        update.setOnClickListener(v->updater.menu());
-        header(root,"最新游戏");
-        card(root,"数字弹幕 · 闯关升级","病毒大作战","双副武器构筑、150关、Boss、无尽挑战、装备核心与离线模拟商城。","virus",0xFFFF9C70);
-        header(root,"休闲小游戏");
-        card(root,"益智 · 街机 · 闯关","48 款离线小游戏","倒水排序、停车华容道、宝石三消、合成水果、螺旋跳跃、切水果等。","webgames",0xFF53E1CE);
-        header(root,"原有游戏 · 二维");
-        card(root,"物理游戏 01","1024 · 倾斜合成球","点击或长按连续投球；可多选无数字障碍与固定六球架；倾斜手机改变横向重力。","physics",0xFF42CDB3);
-        card(root,"弹幕射击 02","雷电 · 弹幕射击","快节奏密集敌机与弹幕、受击爆炸、每五波首领、攻击升级与血量显示。","arcade",0xFF4FA6F5);
-        header(root,"三维 · 图形加速");
-        card(root,"迷宫探索 03","后室 · 广角逃脱","第三人称广角镜头自动避墙；双摇杆控制角色，含地图、位置标识与方向微调。","maze",0xFFDD9FF3);
-        card(root,"宇宙沙盒 04","无垠宇宙 · 深入探索","连续缩放与层间渐进过渡；拖动、选中与收藏星体，支持返回收藏天体。","orbit",0xFFF6BF78);
-        TextView foot=Ui.text(this,"说明：OpenGL ES 需要设备图形驱动支持。此 App 是可交互的技术样例，不代表完成商业游戏引擎、物理仿真或工业控制。",12,0xFF7996A8);
-        foot.setLineSpacing(Ui.dp(this,3),1f);
-        LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);
-        fp.topMargin=Ui.dp(this,20);root.addView(foot,fp);
+        super.onCreate(state);getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);
+        LinearLayout shell=column();shell.setBackgroundColor(Ui.BG);setContentView(shell);
+        LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(16),dp(10),dp(12),dp(8));
+        LinearLayout title=column();title.addView(text("Game",28,Ui.INK,true));title.addView(text("离线 · 单人游戏",12,Ui.MUTED,false));top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        Button update=Ui.button(this,"检查更新",Ui.PANEL);top.addView(update,new LinearLayout.LayoutParams(dp(96),dp(48)));
+        UpdateManager updater=new UpdateManager(this);update.setOnClickListener(v->updater.menu());shell.addView(top);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout root=column();root.setPadding(dp(16),dp(4),dp(16),dp(20));scroll.addView(root);
+        LinearLayout hero=column();hero.setPadding(dp(16),dp(14),dp(16),dp(14));hero.setBackground(Ui.stroke(0xFF142B3B,0xFF376575,14,this));root.addView(hero);
+        LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout words=column();words.addView(text("主打游戏  /  街机射击",12,Ui.ACCENT,true));words.addView(text("病毒大作战",24,Ui.INK,true));words.addView(text("150 关 · 双副武器 · 无尽挑战",13,Ui.MUTED,false));
+        head.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        ImageView ship=new ImageView(this);ship.setImageResource(VirusArt.SHIP[0]);ship.setContentDescription("战机");head.addView(ship,new LinearLayout.LayoutParams(dp(80),dp(80)));hero.addView(head);
+        Button play=Ui.button(this,"开始战斗  ›",Ui.ACCENT);Ui.primary(play);LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-1,dp(50));action.topMargin=dp(12);hero.addView(play,action);play.setOnClickListener(v->open("virus"));
+        header(root,"游戏库");
+        card(root,"48 款离线小游戏","益智、消除、排序、休闲街机","webgames","48",0xFF78E6EA);
+        card(root,"1024 · 倾斜合成球","连续投球 · 障碍挑战","physics","2D",0xFF84DEA7);
+        card(root,"雷电 · 弹幕射击","火力升级 · 首领 · 连击","arcade","2D",0xFF89B9FF);
+        header(root,"三维探索");
+        card(root,"后室 · 广角逃脱","双摇杆 · 迷宫 · 地图","maze","3D",0xFFC9AEF8);
+        card(root,"无垠宇宙","缩放 · 漫游 · 星体收藏","orbit","3D",0xFFFFD477);
     }
-    private void header(LinearLayout parent,String text){
-        TextView t=Ui.text(this,text,12,0xFF88A5B9);t.setTypeface(null,1);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
-        p.topMargin=Ui.dp(this,17);p.bottomMargin=Ui.dp(this,8);parent.addView(t,p);
+    private void header(LinearLayout parent,String value){TextView t=text(value,14,Ui.MUTED,true);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(18);p.bottomMargin=dp(8);parent.addView(t,p);}
+    private void card(LinearLayout root,String name,String description,String mode,String mark,int accent){
+        LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(12),dp(10),dp(12),dp(10));
+        item.setBackground(Ui.ripple(this,Ui.PANEL,Ui.LINE,10));item.setMinimumHeight(dp(72));item.setFocusable(true);item.setClickable(true);
+        TextView glyph=text(mark,15,accent,true);glyph.setGravity(Gravity.CENTER);glyph.setBackground(Ui.bg(Ui.BG,8,this));item.addView(glyph,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        LinearLayout info=column();info.setPadding(dp(12),0,dp(6),0);info.addView(text(name,17,Ui.INK,true));info.addView(text(description,12,Ui.MUTED,false));item.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        TextView arrow=text("›",24,Ui.MUTED,false);item.addView(arrow);item.setContentDescription(name+"，"+description);item.setOnClickListener(v->open(mode));
+        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.bottomMargin=dp(6);root.addView(item,ip);
     }
-    private void card(LinearLayout root,String eyebrow,String name,String description,String mode,int accent){
-        LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);
-        item.setPadding(Ui.dp(this,16),Ui.dp(this,14),Ui.dp(this,16),Ui.dp(this,14));
-        item.setBackground(Ui.stroke(0xFF13283A,0xFF385369,16,this));
-        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);
-        ip.bottomMargin=Ui.dp(this,10);root.addView(item,ip);
-        TextView small=Ui.text(this,eyebrow,11,accent);small.setTypeface(null,1);item.addView(small);
-        TextView title=Ui.text(this,name,21,Color.WHITE);title.setTypeface(null,1);
-        LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.topMargin=Ui.dp(this,5);item.addView(title,tp);
-        TextView desc=Ui.text(this,description,13,0xFFC0D2DC);
-        desc.setLineSpacing(Ui.dp(this,3),1f);
-        LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-1,-2);
-        dp.topMargin=Ui.dp(this,6);dp.bottomMargin=Ui.dp(this,12);item.addView(desc,dp);
-        Button go=Ui.button(this,"▶ 开始体验",0xFF254D61);
-        item.addView(go,new LinearLayout.LayoutParams(-1,Ui.dp(this,42)));
-        go.setOnClickListener(v->open(mode));
-        item.setOnClickListener(v->open(mode));
-    }
-    private void open(String mode){
-        Intent i=new Intent(this,mode.equals("virus")?VirusActivity.class:mode.equals("webgames")?WebGamesActivity.class:DemoActivity.class);
-        i.putExtra("mode",mode);startActivity(i);
-    }
+    private void open(String mode){Intent i=new Intent(this,mode.equals("virus")?VirusActivity.class:mode.equals("webgames")?WebGamesActivity.class:DemoActivity.class);i.putExtra("mode",mode);startActivity(i);}
 }

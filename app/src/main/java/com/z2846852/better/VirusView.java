@@ -23,6 +23,10 @@ final class VirusView extends View {
     private float accumulator,scale=1,ox,oy,lastX,lastY;
     private int pointer=-1,seenKill,seenBoss,seenHit,seenFire,seenSplit,seenShield,seenSkill,seenWarning,seenBoost,seenCrit,seenWave,shipSkin; private final int[] seenWeapons=new int[10]; private final VirusAudio audio; private final VirusArt art;
     private boolean suspended=true,notified=false,haptics=true;
+    private int shownCharges=-1;private java.util.function.IntConsumer skillListener;
+    void setSkillListener(java.util.function.IntConsumer listener){skillListener=listener;}
+    private void right(Canvas c,String s,float x,float y,float size,int col){color(col);paint.setTextSize(size);paint.setTypeface(hudFont);paint.setTextAlign(Paint.Align.RIGHT);c.drawText(s,x,y,paint);}
+    private String compact(int value){return value>=1000000?String.format(java.util.Locale.US,"%.1fm",value/1000000f):value>=10000?String.format(java.util.Locale.US,"%.1fk",value/1000f):Integer.toString(value);}
     VirusView(Context c,Listener listener,VirusAudio audio){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c);}
     void setShipSkin(int skin){shipSkin=skin;}
     void start(int level,int power,int rate,int side,int sideLevel){
@@ -60,7 +64,8 @@ final class VirusView extends View {
             if(seenBoss!=model.bossSerial){seenBoss=model.bossSerial;audio.play(VirusAudio.BOSS);if(haptics)performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);}
         }
         last=now;
-        c.drawColor(0xFF080D1D);c.save();c.translate(ox,oy);c.scale(scale,scale);c.clipRect(0,0,360,600);
+        if(shownCharges!=model.skillCharges){shownCharges=model.skillCharges;final int charges=shownCharges;post(()->{if(isAttachedToWindow()&&skillListener!=null)skillListener.accept(charges);});}
+        c.drawColor(Ui.BG);c.save();c.translate(ox,oy);c.scale(scale,scale);c.clipRect(0,0,360,600);
         art.draw(c,art.background(model.level),180,300,360,600);
         for(int i=0;i<90;i++){
             float x=(i*97%351)+4,y=(i*149%600+model.time*(8+i%3*8))%600;
@@ -85,17 +90,22 @@ final class VirusView extends View {
         if(model.screenFlash>0){color(((int)(40*model.screenFlash/.24f)<<24)|0x00FFF1C2);c.drawRect(0,44,360,600,paint);}
         for(VirusModel.FloatText n:model.numbers){text(c,n.text,n.x,n.y,12,(n.color&0xffffff)|((int)(255*Math.min(1,n.life*3))<<24),true);}
         if(model.state!=VirusModel.LOST)drawShip(c);
-        color(0xEA10192E);c.drawRect(0,0,360,42,paint);
-        text(c,"关卡 "+model.level,12,18,13,Color.WHITE,false);
-        text(c,"金币 "+model.coins+"  护盾 "+model.shields,12,34,10,0xFFFFCC72,false);
-        text(c,"场上 "+model.viruses.size()+"  回流 "+model.recycleCount,243,34,10,0xFF9AD9F1,false);
-        text(c,"积分 "+model.score,245,19,13,Color.WHITE,false);
-        color(0xFF33415D);c.drawRoundRect(118,25,237,32,4,4,paint);
-        color(0xFF52E1CD);float progress=model.total==0?0:(float)model.spawned/model.total;c.drawRoundRect(118,25,118+119*progress,32,4,4,paint);
+        // Stable HUD over the original 42-unit reserved strip; no hitbox or playfield changes.
+        color(0xF20C1524);c.drawRect(0,0,360,42,paint);
+        text(c,"STAGE "+model.level,10,16,13,Ui.INK,false);
+        text(c,"金币 "+compact(model.coins),10,31,11,Ui.GOLD,false);
+        text(c,"护盾 "+model.shields+"   技能 "+model.skillCharges,180,15,11,Ui.ACCENT,true);
+        color(0xFF31445C);c.drawRoundRect(112,23,248,29,3,3,paint);
+        float progress=model.total==0?0:Math.max(0,Math.min(1,(float)model.spawned/model.total));
+        if(progress>0){color(Ui.ACCENT);c.drawRoundRect(112,23,112+136*progress,29,3,3,paint);}
+        text(c,"入场 "+model.spawned+"/"+model.total,180,39,9,Ui.MUTED,true);
+        right(c,"积分 "+compact(model.score),350,16,12,Ui.INK);
+        right(c,"场上 "+model.viruses.size()+" · 回流 "+model.recycleCount,350,31,10,Ui.MUTED);
+        color(0xFF344A62);c.drawRect(0,41,360,42,paint);
         if(model.boost>0||model.rateBoost>0)text(c,(model.boost>0?"火力×2 ":"")+(model.rateBoost>0?"射速×2":""),180,85,15,0xFF7BFFE0,true);
         if(model.link!=0)text(c,VirusGear.EVOLUTIONS[model.link],180,101,11,0xFFB8A6FF,true);
         if(model.combo>=3){float size=Math.min(32,19+model.combo*.35f);text(c,model.combo+" 连击",180,69,size,0xFFFFDC7B,true);}
-        if(suspended&&model.state==VirusModel.RUNNING){color(0xAA080D1D);c.drawRect(0,0,360,600,paint);text(c,"已暂停",180,300,26,Color.WHITE,true);}
+        if(suspended&&model.state==VirusModel.RUNNING){color(0xB8090F1B);c.drawRect(0,0,360,600,paint);color(Ui.PANEL);c.drawRoundRect(66,244,294,344,12,12,paint);text(c,"已暂停",180,283,26,Ui.INK,true);text(c,"点击顶部继续战斗",180,311,13,Ui.MUTED,true);}
         if(model.state==VirusModel.READY){text(c,"病毒大作战",180,275,28,Color.WHITE,true);text(c,"拖动飞船 · 自动射击",180,310,15,0xFFB8D5E9,true);}
         if(model.state==VirusModel.WON||model.state==VirusModel.LOST){
             color(0xBB080D1D);c.drawRect(0,0,360,600,paint);

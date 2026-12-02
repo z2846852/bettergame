@@ -48,8 +48,8 @@ public final class DemoActivity extends Activity implements SensorEventListener 
     private int statusCounter=0;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        getWindow().setStatusBarColor(0xFF0A1A2B);
-        getWindow().setNavigationBarColor(0xFF0A1A2B);
+        getWindow().setStatusBarColor(Ui.BG);
+        getWindow().setNavigationBarColor(Ui.BG);
         mode=getIntent().getStringExtra("mode");if(mode==null)mode="physics";
         sensors=(SensorManager)getSystemService(Context.SENSOR_SERVICE);
         if(sensors!=null){
@@ -62,7 +62,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         hapticsEnabled=getPreferences(0).getBoolean("haptics",true);
         FrameLayout root=new FrameLayout(this);
         rootContainer=root;
-        root.setBackgroundColor(0xFF0A1A2B);setContentView(root);
+        root.setBackgroundColor(Ui.BG);setContentView(root);
         if(mode.equals("maze")||mode.equals("orbit")){
             gl=new Game3DView(this,mode.equals("maze"));
             root.addView(gl,new FrameLayout.LayoutParams(-1,-1));
@@ -76,15 +76,15 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         LinearLayout top=new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(this,8),Ui.dp(this,5),Ui.dp(this,8),Ui.dp(this,5));
-        top.setBackground(Ui.bg(0xE20D1E2E,13,this));
+        top.setBackground(Ui.stroke(0xF2162235,Ui.LINE,10,this));
         FrameLayout.LayoutParams header=new FrameLayout.LayoutParams(-1,Ui.dp(this,60),Gravity.TOP);
         header.setMargins(Ui.dp(this,9),Ui.dp(this,9),Ui.dp(this,9),0);
         root.addView(top,header);
         Button back=Ui.button(this,"‹",0xFF28465F);
         top.addView(back,new LinearLayout.LayoutParams(Ui.dp(this,43),Ui.dp(this,43)));
         back.setOnClickListener(v->finish());
-        String title=mode.equals("maze")?"3D · 后室逃脱":mode.equals("orbit")?"3D · 无垠宇宙":
-                mode.equals("arcade")?"2D · 星战弹幕":"2D · 1024 合成球";
+        String title=mode.equals("maze")?"后室逃脱":mode.equals("orbit")?"无垠宇宙":
+                mode.equals("arcade")?"雷电弹幕":"1024 合成球";
         TextView heading=Ui.text(this,title,16,Color.WHITE);
         heading.setTypeface(null,1);heading.setGravity(Gravity.CENTER);
         top.addView(heading,new LinearLayout.LayoutParams(0,-1,1));
@@ -102,7 +102,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         bottom.setGravity(Gravity.CENTER);
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setPadding(Ui.dp(this,8),Ui.dp(this,7),Ui.dp(this,8),Ui.dp(this,7));
-        bottom.setBackground(Ui.bg(0xDB0D1E2E,14,this));
+        bottom.setBackground(Ui.stroke(0xF2162235,Ui.LINE,10,this));
         // Two 114dp joysticks plus 33dp hint + 55dp buttons + padding need 216dp.
         int height=mode.equals("maze")?228:mode.equals("physics")?185:128;
         FrameLayout.LayoutParams ctl=new FrameLayout.LayoutParams(-1,Ui.dp(this,height),Gravity.BOTTOM);
@@ -144,7 +144,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
             });
     }
     private void instructions(LinearLayout parent,String message){
-        detail=Ui.text(this,message,12,0xFFBFDBE3);
+        detail=Ui.text(this,message,12,Ui.MUTED);
         detail.setGravity(Gravity.CENTER);
         parent.addView(detail,new LinearLayout.LayoutParams(-1,Ui.dp(this,33)));
     }

@@ -273,13 +273,14 @@ public final class Arcade2DView extends View {
         if(!paused&&!gameOver){accumulator+=dt;int steps=0;
             while(accumulator>=1f/100&&steps++<7){step(1f/100);accumulator-=1f/100;}
         }
-        c.drawColor(0xFF061525);
+        c.drawColor(Ui.BG);
         for(int i=0;i<150;i++){
             float x=(i*7391L%Math.max(1,getWidth()));
             float y=(i*3797L + (long)(worldTime*20)*(i%3+1))%Math.max(1,getHeight());
             paint.setColor(i%5==0?0x7788F0E6:0x447ABCE2);
             c.drawCircle(x,y,d(i%4==0?1.7f:.8f),paint);
         }
+        paint.setColor(0xE5162235);c.drawRoundRect(d(8),d(76),getWidth()-d(8),d(140),d(8),d(8),paint);
         paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         paint.setTextAlign(Paint.Align.LEFT);paint.setColor(Color.WHITE);paint.setTextSize(d(14));
         c.drawText("得分 "+score+"    波次 "+wave,d(14),d(94),paint);
