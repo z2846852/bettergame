@@ -5,7 +5,7 @@
     <uses-feature android:glEsVersion="0x00020000" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
-    <application android:label="Game" android:usesCleartextTraffic="false" android:allowBackup="false"
+    <application android:icon="@drawable/mykit_launcher" android:roundIcon="@drawable/mykit_launcher" android:label="Game" android:usesCleartextTraffic="false" android:allowBackup="false"
         android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".VirusActivity" android:theme="@style/GamePlayTheme" android:screenOrientation="portrait" android:exported="false" />
         <activity android:name=".WebGamesActivity" android:screenOrientation="portrait" android:exported="false" />
