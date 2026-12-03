@@ -128,6 +128,7 @@ final class VirusView extends View {
         if(f.kind==VirusModel.FX_RING||f.kind==VirusModel.FX_ENTRY)size=f.size*(.35f+p*.7f);
         if(f.kind==VirusModel.FX_RING||f.kind==VirusModel.FX_BLAST){color((f.color&0xffffff)|((int)(85*(1-p))<<24));c.drawCircle(f.x,f.y,size*.37f,paint);}
         float angle=f.kind==VirusModel.FX_MUZZLE||f.kind==VirusModel.FX_WING?0:f.angle+p*(f.kind==VirusModel.FX_GRAVITY?170:38);
+        if(f.kind==VirusModel.FX_BLAST&&art.drawBlast(c,f.x,f.y,f.size,p,(int)f.angle))return;
         art.drawAlpha(c,art.fx(f.kind),f.x,f.y,size,size,angle,(int)(255*Math.max(0,1-p*p)));
     }
     private void drawVirus(Canvas c,VirusModel.Virus v){

@@ -61,7 +61,7 @@ public final class VirusActivity extends Activity {
         label(desc,sandbox?"沙盒  /  独立存档":"战役  /  "+VirusBalance.MODES[mode],12,Ui.ACCENT);
         label(desc,"第 "+selectedStage+" 关"+(selectedStage%5==0?" · BOSS":""),26,Ui.INK);
         label(desc,"HP "+VirusBalance.hp(selectedStage)+"  ·  初始 "+VirusBalance.count(selectedStage)+" 只",13,Ui.MUTED);
-        int skinId=VirusBalance.limit(data.prefs.getInt("shipSkin",0),0,2);ImageView shipIcon=new ImageView(this);shipIcon.setImageResource((data.prefs.getBoolean("rasterPack",true)?VirusArt.PACK_SHIP:VirusArt.SHIP)[skinId]);shipIcon.setContentDescription("当前机体 "+VirusArt.SHIPS[skinId]);overview.addView(shipIcon,new LinearLayout.LayoutParams(dp(82),dp(82)));
+        int skinId=VirusBalance.limit(data.prefs.getInt("shipSkin",0),0,2);ImageView shipIcon=new ImageView(this);shipIcon.setImageBitmap(VirusArt.shipPreview(this,skinId,data.prefs.getBoolean("rasterPack",true)));shipIcon.setContentDescription("当前机体 "+VirusArt.SHIPS[skinId]);overview.addView(shipIcon,new LinearLayout.LayoutParams(dp(82),dp(82)));
         LinearLayout stages=row(mission);btn(stages,"‹ 上一关",()->{selectedStage=Math.max(1,selectedStage-1);showMenu();}).setEnabled(selectedStage>1);
         btn(stages,"选关 · "+data.stage,this::chooseStage);btn(stages,"下一关 ›",()->{selectedStage=Math.min(data.stage,selectedStage+1);showMenu();}).setEnabled(selectedStage<data.stage);
         LinearLayout modes=row(mission);btn(modes,"模式 · "+VirusBalance.MODES[mode],this::chooseMode);btn(modes,sandbox?"返回战役":"切换沙盒",()->{sandbox=!sandbox;load();applyAudio();showMenu();});

@@ -1,6 +1,8 @@
 package com.z2846852.better;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Rect;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -19,11 +21,21 @@ final class VirusArt {
  static final int[] PACK_PROJECTILES=new int[]{R.drawable.virus_pack_shot_blue,R.drawable.virus_pack_shot_red,R.drawable.virus_shot_missile,R.drawable.virus_pack_shot_green,R.drawable.virus_shot_chain,R.drawable.virus_shot_gravity,R.drawable.virus_shot_frost,R.drawable.virus_shot_fission,R.drawable.virus_pack_shot_blue,R.drawable.virus_shot_blade};
  static final int[] PACK_BG=new int[]{R.drawable.virus_pack_bg_black,R.drawable.virus_pack_bg_blue,R.drawable.virus_pack_bg_purple};
  private final Bitmap[] enemies,bosses,ships,weapons,fx,projectiles,backgrounds;
+ private final Bitmap[] explosionAtlases=new Bitmap[4];
+ private final Rect sourceRect=new Rect();
  final Bitmap background;
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
  private final RectF dst=new RectF();
  VirusArt(Context c){this(c,true);}
- VirusArt(Context c,boolean pack){enemies=load(c,ENEMY,128);bosses=load(c,BOSS,192);ships=load(c,pack?PACK_SHIP:SHIP,128);weapons=load(c,pack?PACK_WEAPON:WEAPON,96);fx=load(c,pack?PACK_FX:FX,128);projectiles=load(c,pack?PACK_PROJECTILES:PROJECTILES,96);backgrounds=load(c,pack?PACK_BG:new int[]{R.drawable.virus_backdrop,R.drawable.virus_bg_nebula,R.drawable.virus_bg_reactor},512);background=backgrounds[0];}
+ VirusArt(Context c,boolean pack){enemies=load(c,ENEMY,128);bosses=load(c,BOSS,192);ships=load(c,pack?PACK_SHIP:SHIP,128);weapons=load(c,pack?PACK_WEAPON:WEAPON,96);fx=load(c,pack?PACK_FX:FX,128);projectiles=load(c,pack?PACK_PROJECTILES:PROJECTILES,96);backgrounds=load(c,pack?PACK_BG:new int[]{R.drawable.virus_backdrop,R.drawable.virus_bg_nebula,R.drawable.virus_bg_reactor},512);background=backgrounds[0];if(pack){for(int i=0;i<ships.length;i++){Bitmap b=asset(c,"ship_"+i+".png");if(b!=null)ships[i]=b;}for(int i=0;i<4;i++){Bitmap b=asset(c,"explosion_"+(i+1)+".png");if(b!=null&&b.getWidth()==768&&b.getHeight()==768)explosionAtlases[i]=b;}}}
+ static Bitmap asset(Context c,String name){try(java.io.InputStream in=c.getAssets().open("virus/v5/"+name)){return BitmapFactory.decodeStream(in);}catch(java.io.IOException e){return null;}}
+ static Bitmap shipPreview(Context c,int i,boolean pack){int index=Math.max(0,Math.min(SHIP.length-1,i));Bitmap b=pack?asset(c,"ship_"+index+".png"):null;return b!=null?b:bitmap(c,(pack?PACK_SHIP:SHIP)[index],128);}
+ boolean drawBlast(Canvas c,float x,float y,float size,float progress,int variant){
+  Bitmap atlas=explosionAtlases[Math.floorMod(variant,explosionAtlases.length)];if(atlas==null)return false;
+  int frame=Math.max(0,Math.min(63,(int)(progress*64)));int sx=(frame%8)*96,sy=(frame/8)*96;
+  sourceRect.set(sx,sy,sx+96,sy+96);dst.set(x-size/2,y-size/2,x+size/2,y+size/2);
+  paint.setAlpha(255);c.drawBitmap(atlas,sourceRect,dst,paint);return true;
+ }
  static Bitmap[] load(Context c,int[] ids,int size){Bitmap[] b=new Bitmap[ids.length];for(int i=0;i<ids.length;i++)b[i]=bitmap(c,ids[i],size);return b;}
  static Bitmap bitmap(Context c,int id,int size){Drawable drawable=c.getDrawable(id);Bitmap b=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);drawable.setBounds(0,0,size,size);drawable.draw(new Canvas(b));return b;}
  Bitmap enemy(VirusModel.Virus v){return v.type==VirusModel.BOSS?bosses[v.bossKind]:enemies[v.type];}
