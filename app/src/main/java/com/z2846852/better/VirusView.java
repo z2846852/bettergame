@@ -27,7 +27,8 @@ final class VirusView extends View {
     void setSkillListener(java.util.function.IntConsumer listener){skillListener=listener;}
     private void right(Canvas c,String s,float x,float y,float size,int col){color(col);paint.setTextSize(size);paint.setTypeface(hudFont);paint.setTextAlign(Paint.Align.RIGHT);c.drawText(s,x,y,paint);}
     private String compact(int value){return value>=1000000?String.format(java.util.Locale.US,"%.1fm",value/1000000f):value>=10000?String.format(java.util.Locale.US,"%.1fk",value/1000f):Integer.toString(value);}
-    VirusView(Context c,Listener listener,VirusAudio audio){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c);}
+    VirusView(Context c,Listener listener,VirusAudio audio){this(c,listener,audio,true);}
+    VirusView(Context c,Listener listener,VirusAudio audio,boolean pack){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c,pack);}
     void setShipSkin(int skin){shipSkin=skin;}
     void start(int level,int power,int rate,int side,int sideLevel){
         model.start(level,power,rate,side,sideLevel);notified=false;seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenWarning=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);

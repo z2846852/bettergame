@@ -8,16 +8,22 @@ import android.graphics.drawable.Drawable;
 final class VirusArt {
  static final String[] SHIPS={"苍蓝","赤焰","星云"};
  static final int[] SHIP={R.drawable.virus_ship_azure,R.drawable.virus_ship_ember,R.drawable.virus_ship_nova};
+ static final int[] PACK_SHIP=new int[]{R.drawable.virus_pack_ship_blue,R.drawable.virus_pack_ship_red,R.drawable.virus_pack_ship_green};
  static final int[] WEAPON={R.drawable.virus_weapon_main,R.drawable.virus_weapon_spread,R.drawable.virus_weapon_missile,R.drawable.virus_weapon_laser,R.drawable.virus_weapon_chain,R.drawable.virus_weapon_gravity,R.drawable.virus_weapon_frost,R.drawable.virus_weapon_fission,R.drawable.virus_weapon_turret,R.drawable.virus_weapon_blade};
  static final int[] ENEMY={R.drawable.virus_enemy_basic,R.drawable.virus_enemy_fast,R.drawable.virus_enemy_heavy,R.drawable.virus_enemy_split,R.drawable.virus_enemy_healer,R.drawable.virus_enemy_shield,R.drawable.virus_enemy_explosive,R.drawable.virus_enemy_basic,R.drawable.virus_enemy_summoner};
  static final int[] BOSS={R.drawable.virus_boss_rush,R.drawable.virus_boss_iron,R.drawable.virus_boss_hive,R.drawable.virus_boss_fission,R.drawable.virus_boss_plague,R.drawable.virus_boss_gravity,R.drawable.virus_boss_regen,R.drawable.virus_boss_mirror};
  static final int[] FX={R.drawable.virus_fx_blast,R.drawable.virus_fx_ring,R.drawable.virus_fx_star,R.drawable.virus_fx_muzzle,R.drawable.virus_fx_arc,R.drawable.virus_fx_gravity,R.drawable.virus_fx_frost,R.drawable.virus_fx_fire,R.drawable.virus_fx_shield,R.drawable.virus_fx_entry,R.drawable.virus_fx_wing,R.drawable.virus_fx_combo};
  static final int[] PROJECTILES={R.drawable.virus_shot_main,R.drawable.virus_shot_spread,R.drawable.virus_shot_missile,R.drawable.virus_shot_laser,R.drawable.virus_shot_chain,R.drawable.virus_shot_gravity,R.drawable.virus_shot_frost,R.drawable.virus_shot_fission,R.drawable.virus_shot_turret,R.drawable.virus_shot_blade};
+ static final int[] PACK_WEAPON=new int[]{R.drawable.virus_pack_power_blue,R.drawable.virus_weapon_spread,R.drawable.virus_weapon_missile,R.drawable.virus_weapon_laser,R.drawable.virus_pack_power_gold,R.drawable.virus_weapon_gravity,R.drawable.virus_pack_frost,R.drawable.virus_weapon_fission,R.drawable.virus_weapon_turret,R.drawable.virus_weapon_blade};
+ static final int[] PACK_FX=new int[]{R.drawable.virus_pack_blast,R.drawable.virus_pack_ring,R.drawable.virus_pack_star,R.drawable.virus_pack_muzzle,R.drawable.virus_pack_spark,R.drawable.virus_fx_gravity,R.drawable.virus_pack_frost,R.drawable.virus_pack_fire,R.drawable.virus_pack_shield,R.drawable.virus_fx_entry,R.drawable.virus_fx_wing,R.drawable.virus_pack_star};
+ static final int[] PACK_PROJECTILES=new int[]{R.drawable.virus_pack_shot_blue,R.drawable.virus_pack_shot_red,R.drawable.virus_shot_missile,R.drawable.virus_pack_shot_green,R.drawable.virus_shot_chain,R.drawable.virus_shot_gravity,R.drawable.virus_shot_frost,R.drawable.virus_shot_fission,R.drawable.virus_pack_shot_blue,R.drawable.virus_shot_blade};
+ static final int[] PACK_BG=new int[]{R.drawable.virus_pack_bg_black,R.drawable.virus_pack_bg_blue,R.drawable.virus_pack_bg_purple};
  private final Bitmap[] enemies,bosses,ships,weapons,fx,projectiles,backgrounds;
  final Bitmap background;
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
  private final RectF dst=new RectF();
- VirusArt(Context c){enemies=load(c,ENEMY,128);bosses=load(c,BOSS,192);ships=load(c,SHIP,128);weapons=load(c,WEAPON,96);fx=load(c,FX,128);projectiles=load(c,PROJECTILES,96);backgrounds=load(c,new int[]{R.drawable.virus_backdrop,R.drawable.virus_bg_nebula,R.drawable.virus_bg_reactor},512);background=backgrounds[0];}
+ VirusArt(Context c){this(c,true);}
+ VirusArt(Context c,boolean pack){enemies=load(c,ENEMY,128);bosses=load(c,BOSS,192);ships=load(c,pack?PACK_SHIP:SHIP,128);weapons=load(c,pack?PACK_WEAPON:WEAPON,96);fx=load(c,pack?PACK_FX:FX,128);projectiles=load(c,pack?PACK_PROJECTILES:PROJECTILES,96);backgrounds=load(c,pack?PACK_BG:new int[]{R.drawable.virus_backdrop,R.drawable.virus_bg_nebula,R.drawable.virus_bg_reactor},512);background=backgrounds[0];}
  static Bitmap[] load(Context c,int[] ids,int size){Bitmap[] b=new Bitmap[ids.length];for(int i=0;i<ids.length;i++)b[i]=bitmap(c,ids[i],size);return b;}
  static Bitmap bitmap(Context c,int id,int size){Drawable drawable=c.getDrawable(id);Bitmap b=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);drawable.setBounds(0,0,size,size);drawable.draw(new Canvas(b));return b;}
  Bitmap enemy(VirusModel.Virus v){return v.type==VirusModel.BOSS?bosses[v.bossKind]:enemies[v.type];}

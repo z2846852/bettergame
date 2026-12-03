@@ -61,14 +61,14 @@ public final class VirusActivity extends Activity {
         label(desc,sandbox?"沙盒  /  独立存档":"战役  /  "+VirusBalance.MODES[mode],12,Ui.ACCENT);
         label(desc,"第 "+selectedStage+" 关"+(selectedStage%5==0?" · BOSS":""),26,Ui.INK);
         label(desc,"HP "+VirusBalance.hp(selectedStage)+"  ·  初始 "+VirusBalance.count(selectedStage)+" 只",13,Ui.MUTED);
-        int skinId=VirusBalance.limit(data.prefs.getInt("shipSkin",0),0,2);ImageView shipIcon=new ImageView(this);shipIcon.setImageResource(VirusArt.SHIP[skinId]);shipIcon.setContentDescription("当前机体 "+VirusArt.SHIPS[skinId]);overview.addView(shipIcon,new LinearLayout.LayoutParams(dp(82),dp(82)));
+        int skinId=VirusBalance.limit(data.prefs.getInt("shipSkin",0),0,2);ImageView shipIcon=new ImageView(this);shipIcon.setImageResource((data.prefs.getBoolean("rasterPack",true)?VirusArt.PACK_SHIP:VirusArt.SHIP)[skinId]);shipIcon.setContentDescription("当前机体 "+VirusArt.SHIPS[skinId]);overview.addView(shipIcon,new LinearLayout.LayoutParams(dp(82),dp(82)));
         LinearLayout stages=row(mission);btn(stages,"‹ 上一关",()->{selectedStage=Math.max(1,selectedStage-1);showMenu();}).setEnabled(selectedStage>1);
         btn(stages,"选关 · "+data.stage,this::chooseStage);btn(stages,"下一关 ›",()->{selectedStage=Math.min(data.stage,selectedStage+1);showMenu();}).setEnabled(selectedStage<data.stage);
         LinearLayout modes=row(mission);btn(modes,"模式 · "+VirusBalance.MODES[mode],this::chooseMode);btn(modes,sandbox?"返回战役":"切换沙盒",()->{sandbox=!sandbox;load();applyAudio();showMenu();});
         LinearLayout upgrades=panel(menu);section(upgrades,"01  主炮工坊");
         LinearLayout guns=row(upgrades);btn(guns,"火力 Lv."+data.power+"\n"+VirusBalance.cost(data.power)+" 金币",()->upgrade(0,0));btn(guns,"射速 Lv."+data.rate+"\n"+VirusBalance.cost(data.rate)+" 金币",()->upgrade(1,0));
         section(upgrades,"02  副武器 · 双槽");
-        for(int slot=0;slot<2;slot++){final int s=slot;int w=slot==0?data.side:data.side2;LinearLayout r=row(upgrades);ImageView icon=new ImageView(this);icon.setImageResource(VirusArt.WEAPON[w]);icon.setContentDescription("副武器 "+(slot+1));r.addView(icon,new LinearLayout.LayoutParams(dp(40),dp(40)));
+        for(int slot=0;slot<2;slot++){final int s=slot;int w=slot==0?data.side:data.side2;LinearLayout r=row(upgrades);ImageView icon=new ImageView(this);icon.setImageResource((data.prefs.getBoolean("rasterPack",true)?VirusArt.PACK_WEAPON:VirusArt.WEAPON)[w]);icon.setContentDescription("副武器 "+(slot+1));r.addView(icon,new LinearLayout.LayoutParams(dp(40),dp(40)));
             btn(r,VirusBalance.WEAPONS[w]+" ▾",()->chooseWeapon(s));btn(r,w==0?"未装备":"Lv."+data.weapon[w]+"\n强化 "+VirusBalance.cost(data.weapon[w]),()->{if(w!=0)upgrade(2,w);}).setEnabled(w!=0);}
         LinearLayout gearPanel=panel(menu);section(gearPanel,"03  装备与构筑");
         label(gearPanel,"核心 "+(data.rarity<0?"未装备":VirusBalance.RARITY[data.rarity])+"  ·  伤害 +"+data.bonus()+"%",16,Ui.INK);
@@ -156,7 +156,7 @@ public final class VirusActivity extends Activity {
     private void begin(){
         playing=true;paused=false;root=col();setContentView(root);
         LinearLayout top=row(root);btn(top,"‹ 工坊",this::onBackPressed);combatTitle=text(VirusBalance.MODES[mode],15,Ui.INK,true);combatTitle.setGravity(Gravity.CENTER);top.addView(combatTitle,new LinearLayout.LayoutParams(0,-1,2));pause=btn(top,"暂停",this::togglePause);
-        game=new VirusView(this,this::finished,audio);game.setHaptics(data.prefs.getBoolean("haptics",true));game.setShipSkin(data.prefs.getInt("shipSkin",0));root.addView(game,new LinearLayout.LayoutParams(-1,0,1));
+        game=new VirusView(this,this::finished,audio,data.prefs.getBoolean("rasterPack",true));game.setHaptics(data.prefs.getBoolean("haptics",true));game.setShipSkin(data.prefs.getInt("shipSkin",0));root.addView(game,new LinearLayout.LayoutParams(-1,0,1));
         skillRow=row(root);skills=new Button[]{btn(skillRow,"火力 ×2",()->skill(0)),btn(skillRow,"射速 ×2",()->skill(1)),btn(skillRow,"护盾击退",()->skill(2))};game.setSkillListener(n->refreshSkills());
         game.start(selectedStage,data.power,data.rate,data.side,data.weapon[data.side]);
         game.model.configure(mode,data.side2,data.weapon[data.side2],data.bonus(),data.assist&&data.failures>=3);game.model.equip(data.stats());refreshSkills();
@@ -178,11 +178,11 @@ public final class VirusActivity extends Activity {
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(win?"战斗胜利":"挑战结束").setView(content).setPositiveButton(win?"继续战斗":"再次挑战",(d,w)->begin()).setNegativeButton("返回工坊",null).create();dialog.setOnDismissListener(d->anim.stop());dialog.show();anim.play();
     }
     private void settings(){
-        String[] labels={"击破振动","游戏音效","随机补给箱（关闭后固定奖励）","连续失败辅助护盾"};
-        boolean[] checked={data.prefs.getBoolean("haptics",true),data.prefs.getBoolean("sound",true),data.randomRewards,data.assist};
+        String[] labels={"击破振动","游戏音效","随机补给箱（关闭后固定奖励）","连续失败辅助护盾","新版 PNG 素材（关闭恢复旧版）"};
+        boolean[] checked={data.prefs.getBoolean("haptics",true),data.prefs.getBoolean("sound",true),data.randomRewards,data.assist,data.prefs.getBoolean("rasterPack",true)};
         new AlertDialog.Builder(this).setTitle("游戏设置").setMultiChoiceItems(labels,checked,(d,i,on)->{
-            if(i==0)data.prefs.edit().putBoolean("haptics",on).apply();if(i==1){data.prefs.edit().putBoolean("sound",on).apply();applyAudio();}if(i==2)data.randomRewards=on;if(i==3)data.assist=on;save();
-        }).setNeutralButton("音量与试听",(d,w)->audioSettings()).setPositiveButton("关闭",null).show();
+            if(i==0)data.prefs.edit().putBoolean("haptics",on).apply();if(i==1){data.prefs.edit().putBoolean("sound",on).apply();applyAudio();}if(i==2)data.randomRewards=on;if(i==3)data.assist=on;if(i==4)data.prefs.edit().putBoolean("rasterPack",on).apply();save();
+        }).setNeutralButton("音量与试听",(d,w)->audioSettings()).setPositiveButton("关闭",(d,w)->{if(!playing)showMenu();}).show();
     }
     private void audioSettings(){LinearLayout content=col();label(content,"音效音量",16,Color.WHITE);android.widget.SeekBar seek=new android.widget.SeekBar(this);seek.setMax(100);seek.setProgress(data.prefs.getInt("soundVolume",75));content.addView(seek);seek.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(android.widget.SeekBar s,int n,boolean user){if(user){data.prefs.edit().putInt("soundVolume",n).apply();applyAudio();}}public void onStartTrackingTouch(android.widget.SeekBar s){}public void onStopTrackingTouch(android.widget.SeekBar s){audio.play(VirusAudio.POP);}});new AlertDialog.Builder(this).setTitle("音效设置").setView(content).setNeutralButton("逐个试听",(d,w)->new AlertDialog.Builder(this).setTitle("音效资源包").setItems(VirusAudio.LABELS,(x,i)->audio.play(i)).show()).setPositiveButton("完成",null).show();}
     @Override protected void onPause(){if(playing&&!paused)togglePause();if(audio!=null)audio.pause();super.onPause();}
