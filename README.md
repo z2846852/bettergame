@@ -46,3 +46,5 @@ Java 17 / Gradle 8.9 / Android SDK 35。Actions 检查单元测试、APK 签名�
 ## 公共游戏素材维护
 
 共享游戏素材统一迁移到 [MyKit 游戏素材库](https://github.com/z2846852/mykit/tree/main/game-assets)，使用 space-v1 逐文件校验清单和 bettergame 导出 profile。当前已提交的 27 张运行资源仍是离线构建 fallback，不必在每次构建时联网；本仓库的素材参考目录及旧导入器暂保留，待 MyKit 完整导入验证后再清理重复维护路径。更新时检出含素材的 MyKit 固定 commit，运行 `python game-assets/assets.py export --profile bettergame --dest /path/to/bettergame`，审查差异并记录来源 SHA；不复制整个 MyKit、签名文件或原始素材库到 APK。现有渲染、签名、更新器和存档不变。
+
+公共组件依赖：[MyKit 快照同步规范](https://github.com/z2846852/mykit/blob/main/docs/snapshot-sync.md)。在 My Dev 的 Kit 页面查看当前组件状态。
