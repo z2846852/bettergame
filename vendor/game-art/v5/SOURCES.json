@@ -1,0 +1,24 @@
+{
+  "license": "CC0-1.0",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "authors": {
+    "Wisedawn": "https://opengameart.org/content/200-cc0-spaceship-sprites",
+    "Binngi": "https://opengameart.org/content/handpainted-2d-space-shooter-spritesheet",
+    "Sinestesia": "https://opengameart.org/node/74220"
+  },
+  "archive_sha256": {
+    "200Starships.zip": "2b0cfe265ca064d00caecf57e975e48d248c2dad688f39bc51147ead2298179d",
+    "ARES sprites.zip": "30901455eb763c55189c445b1aa20e94d53a778f006010e2b222a8b85162c889",
+    "Free - 2D Explosion Animations.zip": "fc2ecde8b3c2714c549cb687a1741caa1f77e4ad62e43b0084f525a766662705"
+  },
+  "ship_selection": [
+    47,
+    74,
+    94
+  ],
+  "atlas_grid": [
+    8,
+    8
+  ],
+  "atlas_cell": 96
+}
