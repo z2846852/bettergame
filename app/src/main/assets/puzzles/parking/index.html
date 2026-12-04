@@ -47,9 +47,10 @@
           </div>
         </div>
         <h2 class="menu-title">Parkplatz</h2>
-        <p class="menu-sub" data-i18n="tagline">Befreie das rote Auto aus dem Stau.</p>
+        <p class="menu-sub" id="parking-tagline">Clear every vehicle or play the original red-car puzzles.</p>
         <div class="menu-actions">
-          <button id="btn-play" class="btn btn-primary" data-i18n="modeCampaign">Kampagne</button>
+          <button id="btn-allout" class="btn btn-primary">Clear the lot</button>
+          <button id="btn-play" class="btn btn-ghost" data-i18n="modeCampaign">Kampagne</button>
           <div class="menu-grid">
             <button id="btn-daily" class="btn btn-ghost" data-i18n="modeDaily">Tägliches Rätsel</button>
             <button id="btn-random" class="btn btn-ghost" data-i18n="modeRandom">Zufallsrätsel</button>
@@ -60,6 +61,23 @@
           <button id="btn-install" class="btn btn-ghost hidden" data-i18n="install">App installieren</button>
         </div>
         <p class="menu-progress"><span data-i18n="solvedLabel">Gelöst</span>: <span id="menu-solved">0</span>/100 · <span id="menu-stars">0</span> <span class="mini-star">★</span></p>
+      </div>
+    </section>
+
+    <section id="screen-allout" class="screen">
+      <div class="allout-page">
+        <button id="allout-back" class="btn btn-ghost btn-sm">‹ Back</button>
+        <h2 id="allout-stage">Clear the lot</h2>
+        <p id="allout-count" role="status" aria-live="polite"></p>
+        <div id="allout-board" aria-label="Parking lot"></div>
+        <div class="allout-actions">
+          <button id="allout-prev-move" class="btn btn-ghost btn-sm" aria-label="Move selected vehicle backward">←</button>
+          <button id="allout-next-move" class="btn btn-ghost btn-sm" aria-label="Move selected vehicle forward">→</button>
+          <button id="allout-undo" class="btn btn-ghost btn-sm">Undo</button>
+          <button id="allout-reset" class="btn btn-ghost btn-sm">Reset</button>
+        </div>
+        <button id="allout-next" class="btn btn-primary btn-sm" hidden>Next</button>
+        <p class="muted-line" id="allout-tip"></p>
       </div>
     </section>
 
@@ -286,6 +304,7 @@
   <script src="js/audio.js"></script>
   <script src="js/solver.js"></script>
   <script src="js/puzzlegen.js"></script>
+  <script src="js/all-out.js"></script>
   <script src="js/game.js"></script>
   
 </body>

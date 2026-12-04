@@ -34,6 +34,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Verify open parking rules and all 100 levels
+        run: node scripts/test_parking_all_out.cjs
       - name: Unit tests and APK
         run: gradle --no-daemon -PappBuildNumber="$GITHUB_RUN_NUMBER" :app:testDebugUnitTest :app:assembleDebug
       - name: Verify signing certificate and app metadata
@@ -67,5 +69,5 @@ jobs:
             gh release upload "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --clobber
             gh release edit "$tag" --latest
           else
-            gh release create "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --target "$GITHUB_SHA" --title "Game $tag" --notes "48 offline HTML5 games + four existing native games. Direct APK deltas verified before publication." --latest
+            gh release create "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --target "$GITHUB_SHA" --title "Game $tag" --notes "停车场支持无护栏全清空模式，经典红车模式保留。48 offline HTML5 games + four existing native games. Direct APK deltas verified before publication." --latest
           fi

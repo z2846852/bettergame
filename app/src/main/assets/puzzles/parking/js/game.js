@@ -48,7 +48,7 @@
 
   const screens = {
     menu: $('screen-menu'), levels: $('screen-levels'), random: $('screen-random'),
-    settings: $('screen-settings'), editor: $('screen-editor'), game: $('screen-game'),
+    settings: $('screen-settings'), editor: $('screen-editor'), game: $('screen-game'), allout: $('screen-allout'),
   };
 
   // ---------------------------------------------------------------- state
@@ -987,6 +987,10 @@
 
     // nav
     $('btn-home').addEventListener('click', () => { Sfx.unlock(); Sfx.click(); setScreen('menu'); });
+    const allOut = ParkingAllOut.mount(PUZZLES, { back: () => setScreen('menu') });
+    $('btn-allout').disabled = !PUZZLES.length;
+    $('btn-allout').addEventListener('click', () => { Sfx.unlock(); Sfx.click(); setScreen('allout'); allOut.open(); });
+    window.addEventListener('languagechange', () => allOut.localize());
     $('btn-play').addEventListener('click', () => { Sfx.unlock(); tryStartMusic(); Sfx.click(); setScreen('levels'); });
     $('btn-daily').addEventListener('click', () => { Sfx.unlock(); tryStartMusic(); Sfx.click(); startDaily(); });
     $('btn-random').addEventListener('click', () => { Sfx.unlock(); Sfx.click(); setScreen('random'); });
@@ -1081,6 +1085,7 @@
       // language is only switchable from settings, where mode is 'none' — the
       // HUD of the still-loaded level must be refreshed regardless
       if (level) updateHudMode();
+      allOut.localize();
     });
 
     // PWA install prompt
