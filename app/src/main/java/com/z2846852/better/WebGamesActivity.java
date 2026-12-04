@@ -21,7 +21,7 @@ public final class WebGamesActivity extends Activity {
     private static final String HOME="https://"+HOST+"/assets/webgames/index.html?lang=zh";
     private static boolean local(Uri u){
         return "https".equals(u.getScheme()) && HOST.equals(u.getHost())
-            && u.getPort()==-1 && u.getPath()!=null && u.getPath().startsWith("/assets/webgames/");
+            && u.getPort()==-1 && u.getPath()!=null && (u.getPath().startsWith("/assets/webgames/") || u.getPath().startsWith("/assets/puzzles/"));
     }
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
@@ -54,7 +54,10 @@ public final class WebGamesActivity extends Activity {
                 return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
             }
         });
-        if(saved==null || web.restoreState(saved)==null)web.loadUrl(HOME);
+        String launch=getIntent().getStringExtra("mode");
+        String page="puzzle_parking".equals(launch)?"https://"+HOST+"/assets/puzzles/parking/index.html":
+            "puzzle_shove".equals(launch)?"https://"+HOST+"/assets/puzzles/shove/index.html":HOME;
+        if(saved==null || web.restoreState(saved)==null)web.loadUrl(page);
     }
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);web.saveState(out);}
     @Override protected void onPause(){web.onPause();super.onPause();}

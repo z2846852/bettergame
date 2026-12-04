@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <style>#btn-donate,#btn-install,#btn-share,#btn-share-app,#btn-share-app-2,#overlay-tip{display:none!important}</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1b2436" />
+  <meta name="description" content="Parkplatz – ein Schiebepuzzle im Rush-Hour-Stil mit 100 Rätseln, Editor, täglicher Challenge und mehr." />
+  <title>Parkplatz</title>
+
+
+
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app">
+
+    <!-- Top bar -->
+    <header id="topbar">
+      <button id="btn-home" class="icon-btn" data-i18n-title="menu" title="Menu" aria-label="Menu">
+        <svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V21a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>
+      </button>
+      <h1 id="brand"><span class="brand-p">P</span>arkplatz</h1>
+      <div class="top-right">
+        <button id="btn-sound" class="icon-btn" data-i18n-title="soundLabel" title="Sound" aria-label="Sound">
+          <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 5V4L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+        </button>
+        <button id="btn-donate" class="icon-btn donate-btn" data-i18n-title="donate" title="Trinkgeld" aria-label="Trinkgeld">
+          <svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+        </button>
+        <button id="btn-settings-top" class="icon-btn" data-i18n-title="settings" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Menu screen -->
+    <section id="screen-menu" class="screen active">
+      <div class="menu-hero">
+        <div class="menu-logo" aria-hidden="true">
+          <div class="logo-lot">
+            <span class="logo-car car-a"></span>
+            <span class="logo-car car-b"></span>
+            <span class="logo-car car-c"></span>
+            <span class="logo-exit"></span>
+          </div>
+        </div>
+        <h2 class="menu-title">Parkplatz</h2>
+        <p class="menu-sub" data-i18n="tagline">Befreie das rote Auto aus dem Stau.</p>
+        <div class="menu-actions">
+          <button id="btn-play" class="btn btn-primary" data-i18n="modeCampaign">Kampagne</button>
+          <div class="menu-grid">
+            <button id="btn-daily" class="btn btn-ghost" data-i18n="modeDaily">Tägliches Rätsel</button>
+            <button id="btn-random" class="btn btn-ghost" data-i18n="modeRandom">Zufallsrätsel</button>
+            <button id="btn-editor" class="btn btn-ghost" data-i18n="editor">Level-Editor</button>
+            <button id="btn-howto" class="btn btn-ghost" data-i18n="howto">Anleitung</button>
+          </div>
+          <button id="btn-share-app" class="btn btn-ghost" data-i18n="recommend">App weiterempfehlen</button>
+          <button id="btn-install" class="btn btn-ghost hidden" data-i18n="install">App installieren</button>
+        </div>
+        <p class="menu-progress"><span data-i18n="solvedLabel">Gelöst</span>: <span id="menu-solved">0</span>/100 · <span id="menu-stars">0</span> <span class="mini-star">★</span></p>
+      </div>
+    </section>
+
+    <!-- Level select screen -->
+    <section id="screen-levels" class="screen">
+      <div class="levels-head">
+        <h2 data-i18n="chooseLevel">Level wählen</h2>
+      </div>
+      <div id="levels-container"></div>
+    </section>
+
+    <!-- Random difficulty chooser -->
+    <section id="screen-random" class="screen">
+      <div class="levels-head"><h2 data-i18n="randomTitle">Zufallsrätsel</h2></div>
+      <div class="center-col">
+        <p class="muted-line" data-i18n="randomPick">Wähle eine Schwierigkeit</p>
+        <div class="diff-choices">
+          <button class="btn diff-btn" data-diff="leicht" data-i18n="leicht" style="--accent:#37c978">Leicht</button>
+          <button class="btn diff-btn" data-diff="mittel" data-i18n="mittel" style="--accent:#f2b134">Mittel</button>
+          <button class="btn diff-btn" data-diff="schwer" data-i18n="schwer" style="--accent:#f2724b">Schwer</button>
+          <button class="btn diff-btn" data-diff="sehr_schwer" data-i18n="sehr_schwer" style="--accent:#b45cf0">Sehr schwer</button>
+          <button class="btn diff-btn" data-diff="extrem" data-i18n="extrem" style="--accent:#e11d48">Extrem</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings screen -->
+    <section id="screen-settings" class="screen">
+      <div class="levels-head settings-head">
+        <button id="btn-settings-back" class="btn btn-ghost btn-sm">‹ <span data-i18n="back">Zurück</span></button>
+        <h2 data-i18n="settings">Einstellungen</h2>
+      </div>
+      <div class="settings-list">
+        <div class="set-row">
+          <span class="set-label" data-i18n="language">Sprache</span>
+          <select class="lang-select" id="set-lang" aria-label="Language"></select>
+        </div>
+        <div class="set-row">
+          <span class="set-label" data-i18n="soundLabel">Soundeffekte</span>
+          <div class="seg" id="set-sound"><button data-val="1" data-i18n="on">An</button><button data-val="0" data-i18n="off">Aus</button></div>
+        </div>
+        <div class="set-row">
+          <span class="set-label" data-i18n="sfxVolume">SFX-Lautstärke</span>
+          <input type="range" id="set-sfxvol" min="0" max="1" step="0.05" />
+        </div>
+        <div class="set-row">
+          <span class="set-label" data-i18n="musicLabel">Hintergrundmusik</span>
+          <div class="seg" id="set-music"><button data-val="1" data-i18n="on">An</button><button data-val="0" data-i18n="off">Aus</button></div>
+        </div>
+        <div class="set-row">
+          <span class="set-label" data-i18n="musicVolume">Musik-Lautstärke</span>
+          <input type="range" id="set-musicvol" min="0" max="1" step="0.05" />
+        </div>
+        <div class="set-row">
+          <span class="set-label" data-i18n="themeLabel">Design</span>
+          <div class="seg" id="set-theme">
+            <button data-val="tag" data-i18n="themeTag">Tag</button>
+            <button data-val="nacht" data-i18n="themeNacht">Nacht</button>
+            <button data-val="neon" data-i18n="themeNeon">Neon</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <span class="set-label"><span data-i18n="colorblindMode">Farbenblind-Modus</span><small class="set-hint" data-i18n="colorblindHint">Muster zusätzlich zur Farbe</small></span>
+          <div class="seg" id="set-colorblind"><button data-val="1" data-i18n="on">An</button><button data-val="0" data-i18n="off">Aus</button></div>
+        </div>
+        <div class="set-row">
+          <span class="set-label" data-i18n="motionLabel">Animationen</span>
+          <div class="seg" id="set-motion">
+            <button data-val="auto" data-i18n="motionAuto">Auto</button>
+            <button data-val="on" data-i18n="motionReduced">Reduziert</button>
+            <button data-val="off" data-i18n="motionFull">Voll</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <span class="set-label" data-i18n="gatingLabel">Level mit Sternen freischalten</span>
+          <div class="seg" id="set-gating"><button data-val="1" data-i18n="on">An</button><button data-val="0" data-i18n="off">Aus</button></div>
+        </div>
+        <div class="set-row">
+          <span class="set-label" data-i18n="recommend">App weiterempfehlen</span>
+          <button id="btn-share-app-2" class="btn btn-ghost btn-sm" data-i18n="share">Teilen</button>
+        </div>
+        <div class="set-row">
+          <span class="set-label" data-i18n="supportDev">Entwickler unterstützen</span>
+          <button id="btn-support" class="btn btn-ghost btn-sm donate-cta" data-i18n="tipSend">Trinkgeld senden</button>
+        </div>
+        <div class="set-row">
+          <button id="btn-reset" class="btn btn-ghost danger" data-i18n="resetProgress">Fortschritt zurücksetzen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Editor screen -->
+    <section id="screen-editor" class="screen">
+      <div class="levels-head"><h2 data-i18n="editorTitle">Level-Editor</h2></div>
+      <div class="editor-toolbar" id="editor-tools">
+        <button class="tool" data-tool="target" data-i18n="toolTarget">Ziel</button>
+        <button class="tool" data-tool="moto" data-i18n="toolMoto">Motorrad</button>
+        <button class="tool" data-tool="car" data-i18n="toolCar">Auto</button>
+        <button class="tool" data-tool="bus" data-i18n="toolBus">Bus</button>
+        <button class="tool" data-tool="truck" data-i18n="toolTruck">LKW</button>
+        <button class="tool" data-tool="erase" data-i18n="toolErase">Löschen</button>
+        <button class="tool" id="tool-orient" data-i18n="horizontal">Quer</button>
+      </div>
+      <div class="board-wrap board-wrap-edit">
+        <canvas id="edit-canvas"></canvas>
+      </div>
+      <p id="editor-status" class="editor-status"></p>
+      <div class="game-controls">
+        <button id="btn-ed-clear" class="btn btn-ghost btn-sm" data-i18n="clear">Leeren</button>
+        <button id="btn-ed-random" class="btn btn-ghost btn-sm" data-i18n="randomFill">Zufällig</button>
+        <button id="btn-ed-test" class="btn btn-ghost btn-sm" data-i18n="test">Testen</button>
+        <button id="btn-ed-save" class="btn btn-primary btn-sm" data-i18n="save">Speichern</button>
+      </div>
+      <div class="custom-section">
+        <h3 data-i18n="myLevels">Meine Level</h3>
+        <div id="custom-list" class="custom-list"></div>
+      </div>
+    </section>
+
+    <!-- Game screen -->
+    <section id="screen-game" class="screen">
+      <div class="game-hud">
+        <button id="btn-back" class="btn btn-ghost btn-sm" data-i18n="levelsShort">Level</button>
+        <button id="btn-share" class="icon-btn hud-share" data-i18n-title="share" title="Share" aria-label="Share">
+          <svg viewBox="0 0 24 24"><path d="M18 16a3 3 0 0 0-2.4 1.2l-6.1-3.1a3 3 0 0 0 0-2.2l6.1-3.1A3 3 0 1 0 15 6l-6.1 3.1a3 3 0 1 0 0 5.8L15 18a3 3 0 1 0 3-2z"/></svg>
+        </button>
+        <div class="hud-info">
+          <div class="hud-item">
+            <span class="hud-label" id="hud-mode-label" data-i18n="levelWord">Level</span>
+            <span id="hud-level" class="hud-value">1</span>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label" data-i18n="movesWord">Züge</span>
+            <span id="hud-moves" class="hud-value">0</span>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label" data-i18n="parWord">Minimum</span>
+            <span id="hud-par" class="hud-value">0</span>
+          </div>
+          <div class="hud-item hud-stars">
+            <span id="hud-star-1" class="hud-star">★</span>
+            <span id="hud-star-2" class="hud-star">★</span>
+            <span id="hud-star-3" class="hud-star">★</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="board-wrap">
+        <canvas id="board" tabindex="0"></canvas>
+      </div>
+
+      <div class="game-controls">
+        <button id="btn-undo" class="btn btn-ghost" data-i18n="undo">Rückgängig</button>
+        <button id="btn-restart" class="btn btn-ghost" data-i18n="restart">Neustart</button>
+        <button id="btn-hint" class="btn btn-ghost" data-i18n="hint">Tipp</button>
+      </div>
+    </section>
+
+    <!-- Win overlay -->
+    <div id="overlay-win" class="overlay">
+      <div class="win-card">
+        <h2 id="win-title" data-i18n="solved">Gelöst!</h2>
+        <div class="win-stars">
+          <span class="win-star" data-idx="0">★</span>
+          <span class="win-star" data-idx="1">★</span>
+          <span class="win-star" data-idx="2">★</span>
+        </div>
+        <p class="win-line"><span data-i18n="movesWord">Züge</span>: <span id="win-moves">0</span>
+          · <span data-i18n="parWord">Minimum</span>: <span id="win-par">0</span></p>
+        <p id="win-msg" class="win-msg"></p>
+        <div class="win-actions">
+          <button id="btn-win-retry" class="btn btn-ghost" data-i18n="retry">Nochmal</button>
+          <button id="btn-win-levels" class="btn btn-ghost" data-i18n="menu">Menü</button>
+          <button id="btn-win-next" class="btn btn-primary" data-i18n="next">Weiter</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- How-to overlay -->
+    <div id="overlay-howto" class="overlay">
+      <div class="howto-card">
+        <h2 data-i18n="howtoTitle">So wird gespielt</h2>
+        <ul class="howto-list">
+          <li data-i18n="howto1">Ziehe die Fahrzeuge mit der Maus – längs oder quer.</li>
+          <li data-i18n="howto2">Fahrzeuge bewegen sich nur in ihre Richtung und können nicht überlappen.</li>
+          <li data-i18n="howto3">Mache den Weg frei, damit das rote Auto zum Ausgang fahren kann.</li>
+          <li data-i18n="howto4">Weniger Züge = mehr Sterne. Schaffst du das Minimum, gibt es drei Sterne.</li>
+          <li data-i18n="keyboardHint">Tastatur: Tab wählt ein Fahrzeug, Pfeiltasten schieben es.</li>
+        </ul>
+        <button id="btn-howto-close" class="btn btn-primary" data-i18n="gotit">Los geht's</button>
+      </div>
+    </div>
+
+    <!-- Tip / donation overlay -->
+    <div id="overlay-tip" class="overlay">
+      <div class="tip-card">
+        <div class="tip-emoji" aria-hidden="true">☕</div>
+        <h2 data-i18n="tipTitle">Gefällt dir Parkplatz?</h2>
+        <p class="tip-text" data-i18n="tipText">Wenn dir das Spiel gefällt, freue ich mich über ein kleines Trinkgeld.</p>
+        <div class="tip-actions">
+          <button id="btn-tip-later" class="btn btn-ghost" data-i18n="tipLater">Vielleicht später</button>
+          <button id="btn-tip-send" class="btn btn-primary" data-i18n="tipSend">Trinkgeld senden</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Spinner overlay -->
+    <div id="overlay-spinner" class="overlay">
+      <div class="spinner-card">
+        <div class="spinner"></div>
+        <p data-i18n="generating">Erzeuge Rätsel …</p>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="toast"></div>
+
+    <canvas id="fx-canvas" class="fx-canvas"></canvas>
+  </div>
+
+  <script src="js/puzzles-data.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/solver.js"></script>
+  <script src="js/puzzlegen.js"></script>
+  <script src="js/game.js"></script>
+  
+</body>
+</html>

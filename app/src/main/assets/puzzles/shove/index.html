@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#221a13" />
+    <meta
+      name="description"
+      content="A browser Sokoban puzzle game with procedurally generated, guaranteed-solvable levels and an animated BFS/A* solver."
+    />
+    <title>推箱子挑战</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23221a13'/%3E%3Crect x='4' y='4' width='8' height='8' rx='1.5' fill='%23c98a4b'/%3E%3Crect x='4' y='7' width='8' height='2' fill='%238a5a2e'/%3E%3C/svg%3E"
+    />
+
+
+    
+    <script type="module" src="./src/main.js"></script>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header id="brand">
+      <h1 id="wordmark">
+        <svg class="mark" width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="9" y="6" width="12" height="12" rx="2.5" fill="currentColor" />
+          <rect x="9" y="11" width="12" height="2" fill="#221a13" opacity="0.55" />
+          <path
+            d="M1 12h5M4 9l3 3-3 3"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span>推箱子挑战</span>
+      </h1>
+      <p id="tagline">滑动搬箱子，关卡可解。</p>
+      
+    </header>
+
+    <main>
+      <section id="board-panel" aria-label="Puzzle board">
+        <div id="hud">
+          <div class="hud-stat">
+            <span id="move-counter" class="hud-value" aria-live="polite">步数：0</span>
+          </div>
+          <div class="hud-stat">
+            <span id="target-counter" class="hud-value" aria-live="polite">就位：0/0</span>
+          </div>
+          <div class="hud-stat hud-difficulty">
+            <label class="hud-label" for="difficulty">难度</label>
+            <select id="difficulty">
+              <option value="easy">简单</option>
+              <option value="medium" selected>普通</option>
+              <option value="hard">困难</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="board-frame">
+          <canvas
+            id="game-canvas"
+            width="400"
+            height="320"
+            role="img"
+            aria-label="Sokoban board: use arrow keys, WASD, swipe, or tap an adjacent tile to move"
+          ></canvas>
+          <div id="win-overlay" hidden>
+            <div id="win-card" role="dialog" aria-label="Puzzle solved">
+              <p id="win-title">过关！</p>
+              <p id="win-moves">All crates home in 0 moves.</p>
+              <div id="win-actions">
+                <button id="win-next" type="button" class="primary">下一关</button>
+                <button id="win-replay" type="button">重玩</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="controls">
+          <button id="new-level" type="button" class="primary">新关卡</button>
+          <button id="reset" type="button" title="Shortcut: R">重置</button>
+          <button id="undo" type="button" title="Shortcut: Z">撤销</button>
+          <button id="redo" type="button" title="Shortcut: Y">重做</button>
+          <button id="share" type="button" hidden style="display:none">分享</button>
+          <button id="mute" type="button" aria-pressed="false" aria-label="Mute sound">
+            声音开
+          </button>
+        </div>
+
+        <p id="status" role="status"></p>
+      </section>
+
+      <aside id="sidebar">
+        <section class="card" aria-labelledby="howto-title">
+          <h2 id="howto-title">玩法</h2>
+          <p>
+            把每个箱子推到发光的格子上。一次推一格，不能拉箱子。卡住时可以撤销。
+          </p>
+          <ul id="input-hints">
+            <li><strong>Keys</strong> - arrows or WASD walk and shove</li>
+            <li><strong>Touch</strong> - swipe the board, or tap a square next to the keeper</li>
+          </ul>
+        </section>
+
+        <section class="card" aria-labelledby="solver-title">
+          <h2 id="solver-title">卡住了？看看解法</h2>
+          <p>
+            每关生成时都验证有解。可以逐步看解法，也可以自动播放。
+          </p>
+          <div id="solver-controls">
+            <button id="solve" type="button">求解</button>
+            <button id="solve-step" type="button" disabled>下一步</button>
+            <button id="solve-play" type="button" disabled aria-pressed="false">播放</button>
+            <label id="solve-speed-label" for="solve-speed">速度</label>
+            <input id="solve-speed" type="range" min="60" max="600" step="20" value="250" />
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="keys-title">
+          <h2 id="keys-title">键盘快捷键</h2>
+          <dl id="shortcut-list">
+            <div><dt>R</dt><dd>Reset level</dd></div>
+            <div><dt>Z</dt><dd>撤销</dd></div>
+            <div><dt>Y</dt><dd>重做</dd></div>
+            <div><dt>Esc</dt><dd>Stop solver playback</dd></div>
+          </dl>
+        </section>
+      </aside>
+    </main>
+
+    <footer>Shove · Charlie Krug · MIT</footer>
+  </body>
+</html>
