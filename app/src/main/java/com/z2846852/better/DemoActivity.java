@@ -76,7 +76,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         LinearLayout top=new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(this,8),Ui.dp(this,5),Ui.dp(this,8),Ui.dp(this,5));
-        top.setBackground(Ui.stroke(0xF2162235,Ui.LINE,10,this));
+        Ui.chrome(top);
         FrameLayout.LayoutParams header=new FrameLayout.LayoutParams(-1,Ui.dp(this,60),Gravity.TOP);
         header.setMargins(Ui.dp(this,9),Ui.dp(this,9),Ui.dp(this,9),0);
         root.addView(top,header);
@@ -102,7 +102,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         bottom.setGravity(Gravity.CENTER);
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setPadding(Ui.dp(this,8),Ui.dp(this,7),Ui.dp(this,8),Ui.dp(this,7));
-        bottom.setBackground(Ui.stroke(0xF2162235,Ui.LINE,10,this));
+        Ui.chrome(bottom);
         // Two 114dp joysticks plus 33dp hint + 55dp buttons + padding need 216dp.
         int height=mode.equals("maze")?228:mode.equals("physics")?185:128;
         FrameLayout.LayoutParams ctl=new FrameLayout.LayoutParams(-1,Ui.dp(this,height),Gravity.BOTTOM);

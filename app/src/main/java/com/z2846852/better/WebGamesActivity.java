@@ -27,9 +27,9 @@ public final class WebGamesActivity extends Activity {
         super.onCreate(saved);
         getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);
         LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);shell.setBackgroundColor(Ui.BG);
-        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(Ui.dp(this,8),Ui.dp(this,4),Ui.dp(this,8),Ui.dp(this,4));
+        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(Ui.dp(this,8),Ui.dp(this,4),Ui.dp(this,8),Ui.dp(this,4));Ui.chrome(bar);
         Button back=Ui.button(this,"‹ 返回",Ui.PANEL);bar.addView(back,new LinearLayout.LayoutParams(Ui.dp(this,68),Ui.dp(this,48)));back.setOnClickListener(v->onBackPressed());
-        TextView title=Ui.text(this,"离线游戏库",16,Ui.INK);title.setGravity(Gravity.CENTER);bar.addView(title,new LinearLayout.LayoutParams(0,Ui.dp(this,48),1));
+        TextView title=Ui.text(this,"离线游戏库",16,Ui.INK);title.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);title.setGravity(Gravity.CENTER);bar.addView(title,new LinearLayout.LayoutParams(0,Ui.dp(this,48),1));
         Button home=Ui.button(this,"游戏列表",Ui.PANEL);bar.addView(home,new LinearLayout.LayoutParams(Ui.dp(this,84),Ui.dp(this,48)));home.setOnClickListener(v->web.loadUrl(HOME));
         shell.addView(bar);web=new WebView(this);web.setBackgroundColor(Ui.BG);shell.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(shell);
         WebSettings s=web.getSettings();

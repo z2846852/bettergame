@@ -7,18 +7,24 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.LinearGradient;
 import android.graphics.Shader;
+import android.graphics.RadialGradient;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.HapticFeedbackConstants;
 
-/** Original procedural graphics, with a logical 360x600 playfield. */
+/** Kit artwork and native overlays; the model still owns the original 360x600 playfield. */
 final class VirusView extends View {
     interface Listener {void finished(boolean win,int coins,int score);}
     final VirusModel model=new VirusModel();
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path(); private final android.graphics.Typeface hudFont=android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD);
     private final Listener listener;
+    private final boolean motion=android.os.Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();
+    private final Shader sky=new LinearGradient(0,42,0,600,0xFF161C37,0xFF090E1E,Shader.TileMode.CLAMP);
+    private final Shader nebula=new RadialGradient(244,225,243,new int[]{0x475F4F99,0x084A6390,0x004A6390},new float[]{0,.7f,1},Shader.TileMode.CLAMP);
+    private final Shader progressInk=new LinearGradient(108,0,252,0,0xFF9B9EF9,Ui.ACCENT,Shader.TileMode.CLAMP);
+    private float shipTilt;
     private long last;
     private float accumulator,scale=1,ox,oy,lastX,lastY;
     private int pointer=-1,seenKill,seenBoss,seenHit,seenFire,seenSplit,seenShield,seenSkill,seenWarning,seenBoost,seenCrit,seenWave,shipSkin; private final int[] seenWeapons=new int[10]; private final VirusAudio audio; private final VirusArt art;
@@ -32,7 +38,7 @@ final class VirusView extends View {
     void setShipSkin(int skin){shipSkin=skin;}
     void start(int level,int power,int rate,int side,int sideLevel){
         model.start(level,power,rate,side,sideLevel);notified=false;seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenWarning=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
-        accumulator=0;last=0;pointer=-1;suspended=false;invalidate();
+        accumulator=0;last=0;pointer=-1;shipTilt=0;suspended=false;invalidate();
     }
     void suspend(boolean value){suspended=value;pointer=-1;last=0;accumulator=0;invalidate();}
     void setHaptics(boolean value){haptics=value;}
@@ -67,11 +73,7 @@ final class VirusView extends View {
         last=now;
         if(shownCharges!=model.skillCharges){shownCharges=model.skillCharges;final int charges=shownCharges;post(()->{if(isAttachedToWindow()&&skillListener!=null)skillListener.accept(charges);});}
         c.drawColor(Ui.BG);c.save();c.translate(ox,oy);c.scale(scale,scale);c.clipRect(0,0,360,600);
-        art.draw(c,art.background(model.level),180,300,360,600);
-        for(int i=0;i<90;i++){
-            float x=(i*97%351)+4,y=(i*149%600+model.time*(8+i%3*8))%600;
-            color(i%7==0?0xFF83A5D0:0xFF304966);c.drawCircle(x,y,i%7==0?1.6f:.75f,paint);if(i%9==0){paint.setStrokeWidth(.7f);c.drawLine(x,y,x,y-8-i%5*2,paint);}
-        }
+        drawStage(c);
         for(VirusModel.Fx f:model.fx)if(f.kind==VirusModel.FX_GRAVITY||f.kind==VirusModel.FX_FROST||f.kind==VirusModel.FX_ENTRY||f.kind==VirusModel.FX_RING)drawFx(c,f);
         for(VirusModel.Shot s:model.shots){
             int col=s.kind==VirusModel.MISSILE?0xFFFFBB65:s.kind==VirusModel.SPREAD?0xFFC8A1FF:s.kind==VirusModel.FISSION?0xFFFF9D63:0xFF79FAE1;
@@ -82,27 +84,18 @@ final class VirusView extends View {
             float angle=(float)Math.toDegrees(Math.atan2(s.vx,-s.vy));art.drawAlpha(c,art.projectile(s.kind),s.x,s.y,w,h,angle,255);
         }
         if(model.laserFlash>0){float p=model.laserFlash/.23f;float w=16+10*p;color(0x2841D9FF);c.drawRect(model.laserX-w-13,44,model.laserX+w+13,model.shipY,paint);color(0x8841D9FF);c.drawRect(model.laserX-w,44,model.laserX+w,model.shipY,paint);color(0xD0A2F6FF);c.drawRect(model.laserX-7,44,model.laserX+7,model.shipY,paint);color(0xFFFFFFFF);c.drawRect(model.laserX-2,44,model.laserX+2,model.shipY,paint);}
-        c.save();if(model.shake>0)c.translate((float)Math.sin(model.time*100)*Math.min(4,model.shake*12),0);
+        c.save();if(motion&&model.shake>0)c.translate((float)Math.sin(model.time*100)*Math.min(4,model.shake*12),0);
         for(VirusModel.Hazard h:model.hazards){color((h.color&0xffffff)|(h.delay>0?0x35000000:0x99000000));c.drawCircle(h.x,h.y,h.r,paint);color(h.color);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);c.drawCircle(h.x,h.y,h.r,paint);}
         for(VirusModel.Virus v:model.viruses){drawVirus(c,v);if(v.type==VirusModel.BOSS&&v.warning>0){color(0xBFFF6969);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);c.drawCircle(v.x,v.y,v.r+9+(1-v.warning)*10,paint);if(v.bossKind==0)c.drawLine(v.x,v.y,v.aimX,v.aimY,paint);text(c,"预警 · "+VirusBoss.NAMES[v.bossKind],v.x,v.y-v.r-18,11,0xFFFF9990,true);}}
         c.restore();
         for(VirusModel.Fx f:model.fx)if(f.kind!=VirusModel.FX_GRAVITY&&f.kind!=VirusModel.FX_FROST&&f.kind!=VirusModel.FX_ENTRY&&f.kind!=VirusModel.FX_RING)drawFx(c,f);
         for(VirusModel.Burst b:model.bursts){float life=b.life/b.full;color(b.color);paint.setAlpha((int)(230*life));paint.setStrokeWidth(Math.max(1,b.r*.7f*life));c.drawLine(b.x,b.y,b.x-b.vx*.040f,b.y-b.vy*.040f,paint);c.drawCircle(b.x,b.y,b.r*life,paint);paint.setAlpha(255);}
-        if(model.screenFlash>0){color(((int)(40*model.screenFlash/.24f)<<24)|0x00FFF1C2);c.drawRect(0,44,360,600,paint);}
+        if(motion&&model.screenFlash>0){color(((int)(23*model.screenFlash/.24f)<<24)|0x00FFF1C2);c.drawRect(0,44,360,600,paint);}
+        // Draw the real HP above decorative effects so it remains legible in dense waves.
+        for(VirusModel.Virus enemy:model.viruses)drawHealth(c,enemy);
         for(VirusModel.FloatText n:model.numbers){text(c,n.text,n.x,n.y,12,(n.color&0xffffff)|((int)(255*Math.min(1,n.life*3))<<24),true);}
         if(model.state!=VirusModel.LOST)drawShip(c);
-        // Stable HUD over the original 42-unit reserved strip; no hitbox or playfield changes.
-        color(0xF20C1524);c.drawRect(0,0,360,42,paint);
-        text(c,"STAGE "+model.level,10,16,13,Ui.INK,false);
-        text(c,"金币 "+compact(model.coins),10,31,11,Ui.GOLD,false);
-        text(c,"护盾 "+model.shields+"   技能 "+model.skillCharges,180,15,11,Ui.ACCENT,true);
-        color(0xFF31445C);c.drawRoundRect(112,23,248,29,3,3,paint);
-        float progress=model.total==0?0:Math.max(0,Math.min(1,(float)model.spawned/model.total));
-        if(progress>0){color(Ui.ACCENT);c.drawRoundRect(112,23,112+136*progress,29,3,3,paint);}
-        text(c,"入场 "+model.spawned+"/"+model.total,180,39,9,Ui.MUTED,true);
-        right(c,"积分 "+compact(model.score),350,16,12,Ui.INK);
-        right(c,"场上 "+model.viruses.size()+" · 回流 "+model.recycleCount,350,31,10,Ui.MUTED);
-        color(0xFF344A62);c.drawRect(0,41,360,42,paint);
+        drawHud(c);
         if(model.boost>0||model.rateBoost>0)text(c,(model.boost>0?"火力×2 ":"")+(model.rateBoost>0?"射速×2":""),180,85,15,0xFF7BFFE0,true);
         if(model.link!=0)text(c,VirusGear.EVOLUTIONS[model.link],180,101,11,0xFFB8A6FF,true);
         if(model.combo>=3){float size=Math.min(32,19+model.combo*.35f);text(c,model.combo+" 连击",180,69,size,0xFFFFDC7B,true);}
@@ -116,6 +109,35 @@ final class VirusView extends View {
         }
         c.restore();
         if(!suspended&&model.state==VirusModel.RUNNING)postInvalidateOnAnimation();
+    }
+    private void drawStage(Canvas c){
+        color(Color.WHITE);paint.setShader(sky);c.drawRect(0,0,360,600,paint);paint.setShader(null);
+        art.drawAlpha(c,art.background(model.level),180,300,360,600,0,122);
+        color(Color.WHITE);paint.setShader(nebula);c.drawRect(0,42,360,600,paint);paint.setShader(null);
+        for(int i=0;i<54;i++){
+            float x=5+(i*97%350),y=44+(i*149%556+(motion?model.time*(i%6==0?20:8):0))%556;
+            color(i%6==0?0x99B0CCFF:0x595A7AA7);
+            c.drawCircle(x,y,i%6==0?1.45f:.75f,paint);
+        }
+        color(0x2E94A4E2);paint.setStrokeWidth(1);
+        c.drawLine(12,53,28,53,paint);c.drawLine(12,53,12,68,paint);
+        c.drawLine(348,53,332,53,paint);c.drawLine(348,53,348,68,paint);
+        c.drawLine(12,589,28,589,paint);c.drawLine(12,589,12,574,paint);
+        c.drawLine(348,589,332,589,paint);c.drawLine(348,589,348,574,paint);
+    }
+    private void drawHud(Canvas c){
+        color(0xFA101729);c.drawRect(0,0,360,42,paint);
+        text(c,"第 "+model.level+" 关",11,16,14,Ui.INK,false);
+        text(c,"金币 "+compact(model.coins),11,32,11,Ui.GOLD,false);
+        text(c,"护盾 "+model.shields+"   ·   技能 "+model.skillCharges,180,13,11,Ui.INK,true);
+        color(0xFF34405D);c.drawRoundRect(109,19,251,25,3,3,paint);
+        float progress=model.total<=0?0:Math.max(0,Math.min(1,(float)model.spawned/model.total));
+        if(progress>0){color(Color.WHITE);paint.setShader(progressInk);
+            c.drawRoundRect(109,19,109+142*progress,25,3,3,paint);paint.setShader(null);}
+        text(c,"入场 "+model.spawned+"/"+model.total,180,37,9,Ui.MUTED,true);
+        right(c,"积分 "+compact(model.score),349,16,12,Ui.INK);
+        right(c,"场上 "+model.viruses.size()+" · 回流 "+model.recycleCount,349,32,10,Ui.MUTED);
+        color(0xFF435074);c.drawRect(0,41,360,42,paint);
     }
     private void drawFx(Canvas c,VirusModel.Fx f){
         float p=1-f.life/f.full;
@@ -135,22 +157,35 @@ final class VirusView extends View {
         float r=v.r;int col=v.color;
         color((col&0x00FFFFFF)|0x22000000);c.drawCircle(v.x,v.y,r*1.24f,paint);
         if(v.slow>0)art.drawAlpha(c,art.fx(VirusModel.FX_FROST),v.x,v.y,r*2.6f,r*2.6f,model.time*35,120);
-        art.rotated(c,art.enemy(v),v.x,v.y,r*2.15f,r*2.15f,(float)Math.sin(model.time*1.5f+v.x*.03f)*12);
+        art.rotated(c,art.enemy(v),v.x,v.y,r*2.15f,r*2.15f,motion?(float)Math.sin(model.time*1.5f+v.x*.03f)*8:0);
         if(v.flash>0){color(0x55FFFFFF);c.drawCircle(v.x,v.y,r*.78f,paint);}
-        color(0xE5162236);c.drawCircle(v.x,v.y,r*.48f,paint);
+        color(0xEB15182E);c.drawCircle(v.x,v.y,r*.54f,paint);
         color(col);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);
-        c.drawArc(v.x-r*.54f,v.y-r*.54f,v.x+r*.54f,v.y+r*.54f,-90,360f*v.hp/v.maxHp,false,paint);
+        c.drawArc(v.x-r*.54f,v.y-r*.54f,v.x+r*.54f,v.y+r*.54f,-90,360f*Math.max(0,Math.min(1,(float)v.hp/Math.max(1,v.maxHp))),false,paint);
         if(v.shield>0){color(0xFF94DFFF);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3);c.drawCircle(v.x,v.y,r+3,paint);}
         if(v.type==VirusModel.BOSS)text(c,VirusBoss.NAMES[v.bossKind],v.x,v.y-r-6,12,0xFFFFD56A,true);
         if(v.type==VirusModel.HEALER)text(c,"+",v.x,v.y-r*.36f,10,0xFF49D9AA,true);
-        text(c,Integer.toString(v.hp),v.x,v.y+r*.16f,Math.min(r*.75f,v.hp>=10000?r*.49f:r*.68f),Color.WHITE,true);
+    }
+    private void drawHealth(Canvas c,VirusModel.Virus v){
+        String health=Integer.toString(v.hp);
+        float r=v.r, size=v.hp>=10000?r*.49f:r*.70f;
+        color(0xFF15172C);paint.setTypeface(hudFont);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);
+        paint.setStyle(Paint.Style.STROKE);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStrokeWidth(Math.max(1.1f,r*.08f));
+        c.drawText(health,v.x,v.y+size*.32f,paint);
+        text(c,health,v.x,v.y+size*.32f,size,0xFFFFFFFF,true);
     }
     private void drawShip(Canvas c){
         float x=model.shipX,y=model.shipY;
-        color(0x4452E1CD);c.drawCircle(x,y,19,paint);if(model.invulnerable>0){color(0xFF7BFFE0);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);c.drawCircle(x,y,22,paint);}
-        color(0x55FFAE57);c.drawOval(x-6,y+12,x+6,y+23+(float)Math.sin(model.time*25)*4,paint);
-        art.drawAlpha(c,art.fx(VirusModel.FX_FIRE),x,y+21,model.boost>0?32:19,model.boost>0?49:32,180,(int)(160+60*Math.sin(model.time*31)));
-        art.draw(c,art.ship(shipSkin),x,y,43,43);
+        color(0x294ADBC9);c.drawOval(x-21,y-18,x+21,y+23,paint);if(model.invulnerable>0){color(0xFF7BFFE0);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);c.drawCircle(x,y,22,paint);}
+        if(!suspended&&motion){
+            float aim=Math.max(-11f,Math.min(11f,(model.targetX-x)*.48f));
+            shipTilt+=(aim-shipTilt)*.23f;
+        }
+        c.save();c.rotate(shipTilt,x,y);
+        float pulse=motion?(float)Math.sin(model.time*25):0;
+        color(0x5072DFFF);c.drawOval(x-6,y+12,x+6,y+25+pulse*3,paint);
+        art.drawAlpha(c,art.fx(VirusModel.FX_FIRE),x,y+22,model.boost>0?32:19,model.boost>0?48:31,180,(int)(185+43*pulse));
+        art.draw(c,art.ship(shipSkin),x,y,43,43);c.restore();
     }
     @Override public boolean onTouchEvent(MotionEvent e){
         if(suspended||model.state!=VirusModel.RUNNING)return true;
