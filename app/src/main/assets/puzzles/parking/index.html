@@ -66,18 +66,24 @@
 
     <section id="screen-allout" class="screen">
       <div class="allout-page">
-        <button id="allout-back" class="btn btn-ghost btn-sm">‹ Back</button>
-        <h2 id="allout-stage">Clear the lot</h2>
-        <p id="allout-count" role="status" aria-live="polite"></p>
-        <div id="allout-board" aria-label="Parking lot"></div>
-        <div class="allout-actions">
-          <button id="allout-prev-move" class="btn btn-ghost btn-sm" aria-label="Move selected vehicle backward">←</button>
-          <button id="allout-next-move" class="btn btn-ghost btn-sm" aria-label="Move selected vehicle forward">→</button>
-          <button id="allout-undo" class="btn btn-ghost btn-sm">Undo</button>
-          <button id="allout-reset" class="btn btn-ghost btn-sm">Reset</button>
+        <div class="allout-head">
+          <button id="allout-back" class="btn btn-ghost btn-sm allout-back">‹ Back</button>
+          <p id="allout-count"></p>
         </div>
-        <button id="allout-next" class="btn btn-primary btn-sm" hidden>Next</button>
-        <p class="muted-line" id="allout-tip"></p>
+        <div class="allout-title">
+          <h2 id="allout-heading">Clear the lot</h2>
+          <span id="allout-stage"></span>
+        </div>
+        <div class="allout-board-frame">
+          <div id="allout-board" aria-label="Parking lot"></div>
+          <p id="allout-feedback" role="status" aria-live="polite"></p>
+          <div class="allout-actions">
+            <button id="allout-undo" class="btn btn-ghost btn-sm">Undo</button>
+            <button id="allout-reset" class="btn btn-ghost btn-sm">Reset</button>
+            <button id="allout-next" class="btn btn-primary btn-sm" hidden>Next</button>
+          </div>
+          <p id="allout-tip"></p>
+        </div>
       </div>
     </section>
 

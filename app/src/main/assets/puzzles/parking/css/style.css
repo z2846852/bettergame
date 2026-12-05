@@ -449,22 +449,39 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   .menu-grid { gap: 12px; }
 }
 
-/* Open-perimeter variant. Painted grid only: no guardrail or designated gate. */
-.allout-page{width:min(100%,560px);margin:0 auto;padding:12px 18px 24px;text-align:center;overflow:auto}
-.allout-page h2{margin:10px 0 2px;font-size:clamp(1.12rem,5vw,1.65rem)}
-#allout-count{margin:3px 0 15px;color:#9ce2b7;font-weight:700}
-#allout-board{position:relative;isolation:isolate;width:min(100%,55vh,430px);margin:0 auto 14px;aspect-ratio:1;
-  background-color:#1d2b39;
-  background-image:linear-gradient(to right,#94a3b849 1px,transparent 1px),linear-gradient(to bottom,#94a3b849 1px,transparent 1px);
-  background-size:calc(100% / 6) calc(100% / 6);border-radius:2px;touch-action:none}
-.allout-car{position:absolute;left:calc(var(--x) * 100% / 6 + 3px);top:calc(var(--y) * 100% / 6 + 3px);
-  width:calc(var(--w) * 100% / 6 - 6px);height:calc(var(--h) * 100% / 6 - 6px);
-  display:grid;place-items:center;color:#061820;background:var(--car);box-shadow:inset 0 -4px #03101940;
-  border:0;border-radius:9px;font:900 1.1rem system-ui;touch-action:none;user-select:none;cursor:grab}
-.allout-car::before{content:"";position:absolute;background:#0c243798;border-radius:3px;pointer-events:none}
-.allout-car.horizontal::before{left:18%;right:67%;top:18%;bottom:18%}
-.allout-car.vertical::before{left:18%;right:18%;top:18%;bottom:67%}
-.allout-car[aria-pressed="true"]{outline:2px solid #fff;outline-offset:1px;z-index:1}
-.allout-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+/* Tap-to-exit lot. Floor paint explains the grid; no wall or designated gate. */
+.allout-page{width:min(100%,560px);margin:0 auto;padding:12px clamp(12px,4vw,24px) 22px;overflow:auto}
+.allout-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.allout-back.btn,.allout-actions .btn{min-height:44px}
+.allout-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.allout-title h2{font-size:clamp(1.15rem,5vw,1.55rem);line-height:1.24}
+#allout-stage{color:#a8b9cf;font-size:.83rem;white-space:nowrap}
+#allout-count{margin:0;color:#a6e4d9;font-size:.83rem;font-weight:740;white-space:nowrap;font-variant-numeric:tabular-nums}
+.allout-board-frame{margin:14px auto 0;width:min(100%,61vh,460px)}
+#allout-board{position:relative;isolation:isolate;overflow:hidden;width:100%;aspect-ratio:1;
+  border-radius:12px;background-color:#1a2732;
+  background-image:
+   linear-gradient(to right,#8ba1b033 1px,transparent 1px),
+   linear-gradient(to bottom,#8ba1b033 1px,transparent 1px),
+   radial-gradient(ellipse at 42% 0%,#354957a8 0,transparent 68%);
+  background-size:calc(100% / 6) calc(100% / 6),calc(100% / 6) calc(100% / 6),100% 100%;
+  touch-action:manipulation;box-shadow:0 12px 28px #080f1770}
+#allout-board.cleared{background-color:#203a38}
+.allout-car{position:absolute;left:calc(var(--x) * 100% / 6 + 2px);top:calc(var(--y) * 100% / 6 + 2px);
+  width:calc(var(--w) * 100% / 6 - 4px);height:calc(var(--h) * 100% / 6 - 4px);
+  border:0;border-radius:10px;padding:0;background:none;color:var(--car);
+  touch-action:manipulation;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.allout-car svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 2px #080d16b0);pointer-events:none}
+.allout-car:focus-visible{outline:2px solid #daf9ff;outline-offset:-2px;z-index:2}
+.allout-car.driving{z-index:3;pointer-events:none}
+.allout-car.bump{z-index:3}
+.allout-spark{opacity:0}
+.allout-car.bump .allout-spark{animation:parking-spark 320ms linear}
+@keyframes parking-spark{0%,47%,100%{opacity:0}58%{opacity:1}74%{opacity:.76}}
+#allout-feedback{min-height:2.5em;display:grid;align-items:center;margin:6px 0 5px;color:#abd9d1;font-size:.88rem}
+#allout-feedback.impact{color:#ffd59c}
+.allout-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#allout-next{margin-inline-start:auto}
 #allout-next[hidden]{display:none}
-#allout-tip{margin:9px auto 0;max-width:36ch}
+#allout-tip{margin:10px 0 0;color:#a8b9cf;font-size:.78rem}
+@media(prefers-reduced-motion:reduce){.allout-car.bump .allout-spark{animation:none}}
