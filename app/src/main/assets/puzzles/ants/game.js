@@ -3,7 +3,8 @@
  const api=window.AntNest,$=id=>document.getElementById(id),N='http://www.w3.org/2000/svg';
  const svg=$('board'),overlay=$('ant-overlay'), KEY='better-ant-nest-v1',W=360,H=288,hole=[180,264];
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
- const MAX_TRAIL=7,MAX_PER_PAD=4,SPACING_MS=560;
+ const MAX_TRAIL=7,MAX_PER_PAD=4,SPACING_MS=560,FAST_MODE=20;
+ const fastFinish=new Set();
  const pendingTiles=new Set(),slotInFlight=Array(api.SLOTS).fill(0);
  const nextDeparture=Array(api.SLOTS).fill(0);
  let nextPad=0;
@@ -144,9 +145,19 @@
    if(i===forward.length-1)pick=length;
   }
   const ms=Math.max(850,length*4.7)/speed;
-  let lifted=false;
+  let lifted=false,finished=false;
+  function complete(){
+   if(finished)return;
+   finished=true;fastFinish.delete(complete);work.g.remove();
+   if(stamp!==generation)return;
+   peel?.remove();
+   if(!lifted){lifted=true;lift();}
+   finish();
+  }
+  fastFinish.add(complete);
   function frame(now){
-   if(stamp!==generation){work.g.remove();return;}
+   if(finished)return;
+   if(stamp!==generation){complete();return;}
    if(now<departAt){stage(now);requestAnimationFrame(frame);return;}
    if(work.g.dataset.phase==='queued')work.g.dataset.phase='outbound';
    const p=Math.min(1,(now-departAt)/ms), travel=p*length;
@@ -160,7 +171,7 @@
     placeActor(work.g,px,py,Math.atan2(dy,dx)*180/Math.PI-180);
    }
    if(p<1)requestAnimationFrame(frame);
-   else {work.g.remove();peel?.remove();finish();}
+   else complete();
   }
   requestAnimationFrame(frame);
  }
@@ -198,8 +209,10 @@
   const stamp=generation;
   timer=setTimeout(()=>{
    timer=0;if(stamp!==generation)return;
-   if(motion.matches&&!flights){
-    const instant=api.settle(state,16);
+   if((motion.matches||speed>=FAST_MODE)&&!flights){
+    // Fast-forward draws settled puzzle states instead of hundreds of
+    // sprites, but uses the same reachability, slots and lock accounting.
+    const instant=api.settle(state,speed>=FAST_MODE?Math.max(2,Math.floor(speed/10)):16);
     for(const job of instant)tiles[job.i]?.remove();
     repaintGate();save();ui();
     if(instant.length)pump();return;
@@ -234,11 +247,11 @@
     ui();if(!flights)save();pump();
    });
    pump();
-  },motion.matches?4:75/speed);
+  },speed>=FAST_MODE?55:motion.matches?4:75/speed);
  }
  function stop(){
   clearTimeout(timer);timer=0;generation++;flights=gateInFlight=0;
-  pendingTiles.clear();slotInFlight.fill(0);reserved.clear();nextDeparture.fill(0);nextPad=0;
+  pendingTiles.clear();slotInFlight.fill(0);reserved.clear();fastFinish.clear();nextDeparture.fill(0);nextPad=0;
  }
  function tap(i){
   const previous=api.clone(state);
@@ -279,12 +292,30 @@
  $('close-options').onclick=()=>$('options').close();
  $('jump-form').onsubmit=e=>{e.preventDefault();jump(Number($('jump-number').value));};
  $('spider-jump').onclick=()=>jump(1000);
- $('speed').onclick=()=>{speed=speed%3+1;save();ui();};
+ function syncSpeedPicker(){
+  $('speed-range').value=String(speed);
+  $('speed-value').value=String(speed);
+  for(const b of $('speed-presets').querySelectorAll('button'))b.setAttribute('aria-pressed',String(Number(b.dataset.speed)===speed));
+ }
+ function changeSpeed(value){
+  const n=Number(value);
+  if(!Number.isInteger(n)||n<1||n>100)return;
+  speed=n;syncSpeedPicker();
+  clearTimeout(timer);timer=0;
+  if(speed>=FAST_MODE)for(const finish of [...fastFinish])finish();
+  if(!flights)nextDeparture.fill(0);
+  save();ui();pump();
+ }
+ $('speed').onclick=()=>{syncSpeedPicker();$('speed-options').showModal();};
+ $('close-speed').onclick=()=>$('speed-options').close();
+ $('speed-range').oninput=e=>changeSpeed(e.target.value);
+ $('speed-value').onchange=e=>{changeSpeed(e.target.value);syncSpeedPicker();};
+ for(const b of $('speed-presets').querySelectorAll('button'))b.onclick=()=>{changeSpeed(b.dataset.speed);$('speed-options').close();};
  $('undo').onclick=()=>{if(!history.length)return;stop();state=history.pop();redrawBoard();save();ui();pump();};
  $('reset').onclick=()=>start(level.index);
  $('next').onclick=()=>{if(!flights&&state.left===0&&level.index<api.COUNT)start(level.index+1);};
  loadButtons();
  let data;try{data=JSON.parse(localStorage.getItem(KEY));}catch(_){}
- if(data?.paceVersion===2&&[1,2,3].includes(data.speed))speed=data.speed;
+ if(data?.paceVersion===2&&Number.isInteger(data.speed)&&data.speed>=1&&data.speed<=100)speed=data.speed;
  start(data?.index||1,data?.state);
 })();

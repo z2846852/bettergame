@@ -34,4 +34,12 @@
    <p>跳关会从所选关卡开始，原关卡进度会保留。</p>
   </form>
  </dialog>
+ <dialog id="speed-options" aria-labelledby="speed-heading">
+  <div class="options-head"><h2 id="speed-heading">搬运速度</h2><button id="close-speed" type="button" aria-label="关闭速度设置">×</button></div>
+  <div class="speed-control"><input id="speed-range" type="range" min="1" max="100" step="1" aria-label="搬运速度，1 到 100 倍"><label><input id="speed-value" type="number" min="1" max="100" step="1" inputmode="numeric" aria-label="精确倍速">×</label></div>
+  <div id="speed-presets" aria-label="快捷速度">
+   <button type="button" data-speed="1">1×</button><button type="button" data-speed="10">10×</button><button type="button" data-speed="25">25×</button><button type="button" data-speed="50">50×</button><button type="button" data-speed="100">100×</button>
+  </div>
+  <p>20× 起略过搬运动画，加快结算；可达性、堵路和解锁规则不变。</p>
+ </dialog>
 </main></body></html>
