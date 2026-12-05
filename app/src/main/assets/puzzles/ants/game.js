@@ -3,6 +3,9 @@
  const api=window.AntNest,$=id=>document.getElementById(id),N='http://www.w3.org/2000/svg';
  const svg=$('board'), KEY='better-ant-nest-v1',W=360,H=288,hole=[180,264];
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+ const MAX_TRAIL=4,SPACING_MS=420;
+ const pendingTiles=new Set(),slotInFlight=Array(api.SLOTS).fill(0);
+ let lane=null;
  let level,state,history=[],timer=0,generation=0,flights=0,gateInFlight=0,gateShown=null,reserved=new Map(),speed=1,geom,tiles=[],actors,slotNodes=[],cols=[],liveText='';
  const S=(tag,values={})=>{const e=document.createElementNS(N,tag);for(const [k,v] of Object.entries(values))e.setAttribute(k,String(v));return e;};
  function save(){
@@ -86,17 +89,21 @@
   cargo.style.visibility='hidden';actors.append(g);
   return {g,cargo};
  }
+ function bounds(){
+  return [geom.x-3,geom.x+state.w*geom.cell+3,geom.y-3,geom.y+state.h*geom.cell+3];
+ }
+ function entry([x,y]){
+  const [minX,maxX,minY,maxY]=bounds(),dist=[x-minX,maxX-x,y-minY,maxY-y];
+  return dist.indexOf(Math.min(...dist));
+ }
  function outside(point){
-  const [x,y]=point, minX=geom.x-3,maxX=geom.x+state.w*geom.cell+3;
-  const minY=geom.y-3,maxY=geom.y+state.h*geom.cell+3;
-  const dist=[x-minX,maxX-x,y-minY,maxY-y];
-  const side=dist.indexOf(Math.min(...dist));
+  const [x,y]=point,[minX,maxX,minY,maxY]=bounds(),side=entry(point);
   if(side===0)return [[minX,y],[minX,236],hole];
   if(side===1)return [[maxX,y],[maxX,236],hole];
   if(side===2){const k=x<W/2?minX:maxX;return [[x,minY],[k,minY],[k,236],hole];}
   return [[x,maxY],[x,236],hole];
  }
- function flight(job,stamp,finish){
+ function flight(job,stamp,lift,finish){
   const route=job.route.map(xy), way=route.concat(outside(route[route.length-1])), forward=way.slice().reverse();
   const points=forward.concat(way.slice(1));
   const work=actor(job.color), peel=tiles[job.i], segments=[];
@@ -107,16 +114,19 @@
    if(n>0){segments.push({a,b,n,start:length});length+=n;}
    if(i===forward.length-1)pick=length;
   }
-  const ms=(520+Math.min(700,length*.65))/speed, start=performance.now();
+  const ms=Math.max(850,Math.min(2650,length*4.45))/speed,start=performance.now();
   let lifted=false;
   function frame(now){
    if(stamp!==generation){work.g.remove();return;}
    const p=Math.min(1,(now-start)/ms), travel=Math.max(0,p)*length;
-   if(!lifted&&travel>=pick){lifted=true;peel?.remove();work.cargo.style.visibility='visible';}
+   if(!lifted&&travel>=pick){lifted=true;peel?.remove();work.cargo.style.visibility='visible';lift();}
    const seg=segments.find(x=>x.start+x.n>=travel)??segments[segments.length-1];
    if(seg){
     const a=(travel-seg.start)/seg.n,dx=seg.b[0]-seg.a[0],dy=seg.b[1]-seg.a[1];
-    work.g.setAttribute('transform','translate('+(seg.a[0]+a*dx)+' '+(seg.a[1]+a*dy)+') rotate('+(Math.atan2(dy,dx)*180/Math.PI-180)+')');
+    // Outbound and returning ants follow two narrow tracks on the same path.
+    const edge=Math.min(1,travel/10,(length-travel)/10,Math.abs(pick-travel)/8)*1.6;
+    const px=seg.a[0]+a*dx-dy/seg.n*edge,py=seg.a[1]+a*dy+dx/seg.n*edge;
+    work.g.setAttribute('transform','translate('+px+' '+py+') rotate('+(Math.atan2(dy,dx)*180/Math.PI-180)+')');
    }
    if(p<1)requestAnimationFrame(frame);
    else {work.g.remove();peel?.remove();finish();}
@@ -125,7 +135,7 @@
  }
  function ui(){
   const phase=api.status(state),shown=flights?'working':phase;
-  const exposed=new Set(api.reachable(state).order.map(i=>state.board[i]));
+  const exposed=new Set(api.reachable(state,{blocked:pendingTiles,holdGate:gateInFlight>0}).order.map(i=>state.board[i]));
   $('picture').textContent=level.name;$('level').textContent='第 '+level.index+' / '+api.COUNT+' 关';
   $('count').textContent='还剩 '+(state.left+flights)+' 块';
   const percent=Math.round(100*(state.total-state.left-flights)/state.total);
@@ -153,28 +163,45 @@
   });
  }
  function pump(){
-  if(timer||flights)return;
+  if(timer||flights>=MAX_TRAIL)return;
   const stamp=generation;
   timer=setTimeout(()=>{
    timer=0;if(stamp!==generation)return;
-   const jobs=api.settle(state, motion.matches?16:1);
-   if(!jobs.length){ui();return;}
-   if(motion.matches){for(const j of jobs)tiles[j.i]?.remove();repaintGate();save();ui();pump();return;}
-   flights=jobs.length;gateInFlight=jobs.filter(j=>j.gateTile).length;repaintGate();
-   for(const j of jobs)if(!state.slots[j.slot]){
-    const old=reserved.get(j.slot);
-    reserved.set(j.slot,{color:j.color,pending:(old?.pending??0)+1});
+   if(motion.matches&&!flights){
+    const instant=api.settle(state,16);
+    for(const job of instant)tiles[job.i]?.remove();
+    repaintGate();save();ui();
+    if(instant.length)pump();return;
    }
-   ui();
-   for(const j of jobs)flight(j,stamp,()=>{
-    if(stamp!==generation)return;
-    flights--;if(j.gateTile){gateInFlight--;repaintGate();}
-    const team=reserved.get(j.slot);if(team&&--team.pending===0)reserved.delete(j.slot);
-    ui();if(!flights){save();pump();}
+   if(!flights)lane=null;
+   // Keep one team and one entry edge in motion. New orders wait in their
+   // slots; they cannot make a second stream or pass through unlifted blocks.
+   const [job]=api.settle(state,1,{
+    slot:lane?.slot,blocked:pendingTiles,holdGate:gateInFlight>0,
+    useRoute:lane?route=>entry(xy(route[route.length-1]))===lane.edge:null
    });
-  },motion.matches?4:75/speed);
+   if(!job){ui();return;}
+   if(!lane)lane={slot:job.slot,edge:entry(xy(job.route[job.route.length-1]))};
+   flights++;slotInFlight[job.slot]++;if(job.gateTile)gateInFlight++;
+   pendingTiles.add(job.i);
+   if(!state.slots[job.slot])reserved.set(job.slot,job);
+   repaintGate();ui();
+   flight(job,stamp,()=>{
+    pendingTiles.delete(job.i);pump();
+   },()=>{
+    if(stamp!==generation)return;
+    pendingTiles.delete(job.i);flights--;slotInFlight[job.slot]--;
+    if(!slotInFlight[job.slot])reserved.delete(job.slot);
+    if(job.gateTile){gateInFlight--;repaintGate();}
+    ui();if(!flights)save();pump();
+   });
+   pump();
+  },motion.matches?4:SPACING_MS/speed);
  }
- function stop(){clearTimeout(timer);timer=0;generation++;flights=gateInFlight=0;reserved.clear();}
+ function stop(){
+  clearTimeout(timer);timer=0;generation++;flights=gateInFlight=0;
+  pendingTiles.clear();slotInFlight.fill(0);reserved.clear();lane=null;
+ }
  function tap(i){
   const previous=api.clone(state);
   if(!api.dispatch(state,i,reserved))return;

@@ -11,6 +11,16 @@ assert.ok(dispatch(r,1));assert.equal(settle(r).length,0);
 assert.equal(r.slots[0].left,1,'A team which cannot reach its tile stays in the slot');
 assert.ok(dispatch(r,0));while(settle(r).length){}
 assert.equal(status(r),'won','When an outside team opens a path, the waiting team resumes');
+const inFlight=newState(fixture);inFlight.board[10]=-1;
+assert.ok(game.reachable(inFlight).order.includes(12),'Cleared corridor reaches the center');
+assert.ok(!game.reachable(inFlight,{blocked:[10]}).order.includes(12),'A tile reserved but not lifted still blocks the trail');
+inFlight.gate=[12];
+assert.ok(!game.reachable(inFlight,{holdGate:true}).order.includes(12),'Final green block must return before ants pass the gate');
+const line=newState(fixture);
+assert.ok(dispatch(line,1));assert.ok(dispatch(line,0));
+assert.deepEqual(settle(line,1,{slot:0}),[],'Another team cannot cut ahead while a line is active');
+assert.deepEqual(settle(line,1,{slot:1,useRoute:()=>false}),[],'An arriving worker cannot silently start a separate lane');
+assert.equal(settle(line,1,{slot:1})[0].slot,1);
 const full=newState({...fixture,queues:[[{color:0,count:16}],Array.from({length:5},()=>({color:1,count:1})),[]]});
 for(let i=0;i<5;i++)assert.ok(dispatch(full,1));
 assert.equal(status(full),'stuck');assert.equal(dispatch(full,0),false,'The sixth team cannot enter full slots');

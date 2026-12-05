@@ -59,17 +59,19 @@
    if(!Number.isInteger(col)||!s.queues[col]?.length||slot<0||s.left===0)return false;
    const box=s.queues[col].shift();s.slots[slot]={...box,left:box.count};return true;
   }
-  function reachable(s){
-   return frontier(s.board,s.w,s.h,s.lockLeft?new Set(s.gate):null);
+  function reachable(s,options={}){
+   const guard=s.lockLeft||options.holdGate?new Set(s.gate):new Set();
+   for(const i of options.blocked??[])guard.add(i);
+   return frontier(s.board,s.w,s.h,guard.size?guard:null);
   }
-  function settle(s,cap=4){
-   const jobs=[],f=reachable(s);
+  function settle(s,cap=4,options={}){
+   const jobs=[],f=reachable(s,options);
    for(let j=0;j<cap;j++){
     let slot=-1,i=-1;
     for(let delta=0;delta<SLOTS;delta++){
      const k=(j+delta)%SLOTS, team=s.slots[k];
-     if(!team)continue;
-     i=f.order.find(at=>s.board[at]===team.color)??-1;
+     if(!team||(options.slot!=null&&options.slot!==k))continue;
+     i=f.order.find(at=>s.board[at]===team.color&&(!options.useRoute||options.useRoute(f.route(at))))??-1;
      if(i>=0){slot=k;break;}
     }
     if(slot<0)break;
