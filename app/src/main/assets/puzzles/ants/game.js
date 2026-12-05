@@ -1,11 +1,12 @@
 (() => {
  'use strict';
  const api=window.AntNest,$=id=>document.getElementById(id),N='http://www.w3.org/2000/svg';
- const svg=$('board'), KEY='better-ant-nest-v1',W=360,H=288,hole=[180,264];
+ const svg=$('board'),overlay=$('ant-overlay'), KEY='better-ant-nest-v1',W=360,H=288,hole=[180,264];
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
- const MAX_TRAIL=4,SPACING_MS=420;
+ const MAX_TRAIL=5,MAX_PER_PAD=2,SPACING_MS=420;
  const pendingTiles=new Set(),slotInFlight=Array(api.SLOTS).fill(0);
- let lane=null;
+ const laneEdges=Array(api.SLOTS).fill(null);
+ let nextPad=0;
  let level,state,history=[],timer=0,generation=0,flights=0,gateInFlight=0,gateShown=null,reserved=new Map(),speed=1,geom,tiles=[],actors,slotNodes=[],cols=[],liveText='';
  const S=(tag,values={})=>{const e=document.createElementNS(N,tag);for(const [k,v] of Object.entries(values))e.setAttribute(k,String(v));return e;};
  function save(){
@@ -54,7 +55,7 @@
   }
   gateShown=null;
   if(level.lock&&state.lockLeft)drawGate();
-  actors=S('g',{'aria-hidden':'true'});svg.append(actors);
+  actors=S('g',{id:'trail-actors','aria-hidden':'true'});overlay.replaceChildren(actors);
  }
  function gatePoint(){
   return xy(20*state.w+22);
@@ -103,10 +104,34 @@
   if(side===2){const k=x<W/2?minX:maxX;return [[x,minY],[k,minY],[k,236],hole];}
   return [[x,maxY],[x,236],hole];
  }
+ function slotPoint(index){
+  const rect=slotNodes[index].getBoundingClientRect(),matrix=svg.getScreenCTM();
+  const at=svg.createSVGPoint();
+  at.x=rect.left+rect.width/2;at.y=rect.top+rect.height/2;
+  const p=at.matrixTransform(matrix.inverse());
+  return [p.x,p.y];
+ }
+ function placeActor(g,x,y,angle){
+  const m=svg.getScreenCTM(),frame=overlay.getBoundingClientRect();
+  if(!m)return;
+  const px=m.a*x+m.c*y+m.e-frame.left,py=m.b*x+m.d*y+m.f-frame.top;
+  g.setAttribute('transform','translate('+px+' '+py+') rotate('+angle+') scale('+Math.hypot(m.a,m.b)+')');
+ }
  function flight(job,stamp,lift,finish){
-  const route=job.route.map(xy), way=route.concat(outside(route[route.length-1])), forward=way.slice().reverse();
+  const route=job.route.map(xy),rail=outside(route[route.length-1]);
+  const way=route.concat(rail),approach=rail.slice(0,-1).reverse();
+  const startAt=slotPoint(job.slot),mergeY=approach[0][1];
+  // The nest is only a destination. Empty-handed ants come out of their
+  // assigned staging square, join the edge trail, then enter reachable air.
+  const nestBelow=hole[1]+20;
+  const passX=Math.abs(startAt[0]-hole[0])<30?
+   hole[0]+(approach[0][0]<hole[0]?-32:32):startAt[0];
+  const forward=[startAt,[startAt[0],nestBelow],[passX,nestBelow],
+   [passX,mergeY],...approach,...route.slice().reverse()];
   const points=forward.concat(way.slice(1));
   const work=actor(job.color), peel=tiles[job.i], segments=[];
+  work.g.dataset.sourceSlot=job.slot;work.g.dataset.phase='outbound';
+  placeActor(work.g,startAt[0],startAt[1],90);
   let length=0,pick=0;
   for(let i=1;i<points.length;i++){
    const [a,b]=[points[i-1],points[i]];
@@ -114,19 +139,19 @@
    if(n>0){segments.push({a,b,n,start:length});length+=n;}
    if(i===forward.length-1)pick=length;
   }
-  const ms=Math.max(850,Math.min(2650,length*4.45))/speed,start=performance.now();
+  const ms=Math.max(850,Math.min(3600,length*4.45))/speed,start=performance.now();
   let lifted=false;
   function frame(now){
    if(stamp!==generation){work.g.remove();return;}
    const p=Math.min(1,(now-start)/ms), travel=Math.max(0,p)*length;
-   if(!lifted&&travel>=pick){lifted=true;peel?.remove();work.cargo.style.visibility='visible';lift();}
+   if(!lifted&&travel>=pick){lifted=true;peel?.remove();work.cargo.style.visibility='visible';work.g.dataset.phase='return';lift();}
    const seg=segments.find(x=>x.start+x.n>=travel)??segments[segments.length-1];
    if(seg){
     const a=(travel-seg.start)/seg.n,dx=seg.b[0]-seg.a[0],dy=seg.b[1]-seg.a[1];
     // Outbound and returning ants follow two narrow tracks on the same path.
     const edge=Math.min(1,travel/10,(length-travel)/10,Math.abs(pick-travel)/8)*1.6;
     const px=seg.a[0]+a*dx-dy/seg.n*edge,py=seg.a[1]+a*dy+dx/seg.n*edge;
-    work.g.setAttribute('transform','translate('+px+' '+py+') rotate('+(Math.atan2(dy,dx)*180/Math.PI-180)+')');
+    placeActor(work.g,px,py,Math.atan2(dy,dx)*180/Math.PI-180);
    }
    if(p<1)requestAnimationFrame(frame);
    else {work.g.remove();peel?.remove();finish();}
@@ -173,15 +198,22 @@
     repaintGate();save();ui();
     if(instant.length)pump();return;
    }
-   if(!flights)lane=null;
-   // Keep one team and one entry edge in motion. New orders wait in their
-   // slots; they cannot make a second stream or pass through unlifted blocks.
-   const [job]=api.settle(state,1,{
-    slot:lane?.slot,blocked:pendingTiles,holdGate:gateInFlight>0,
-    useRoute:lane?route=>entry(xy(route[route.length-1]))===lane.edge:null
-   });
+   let job;
+   // Each pad gets its own staging line. A blocked pad yields this launch
+   // to the next one; other pads continue without waiting for it to clear.
+   for(let offset=0;offset<api.SLOTS;offset++){
+    const slot=(nextPad+offset)%api.SLOTS,edge=laneEdges[slot];
+    if(slotInFlight[slot]>=MAX_PER_PAD)continue;
+    [job]=api.settle(state,1,{
+     slot,blocked:pendingTiles,holdGate:gateInFlight>0,
+     useRoute:edge===null?null:route=>entry(xy(route[route.length-1]))===edge
+    });
+    if(job){
+     if(edge===null)laneEdges[slot]=entry(xy(job.route[job.route.length-1]));
+     nextPad=(slot+1)%api.SLOTS;break;
+    }
+   }
    if(!job){ui();return;}
-   if(!lane)lane={slot:job.slot,edge:entry(xy(job.route[job.route.length-1]))};
    flights++;slotInFlight[job.slot]++;if(job.gateTile)gateInFlight++;
    pendingTiles.add(job.i);
    if(!state.slots[job.slot])reserved.set(job.slot,job);
@@ -191,7 +223,7 @@
    },()=>{
     if(stamp!==generation)return;
     pendingTiles.delete(job.i);flights--;slotInFlight[job.slot]--;
-    if(!slotInFlight[job.slot])reserved.delete(job.slot);
+    if(!slotInFlight[job.slot]){reserved.delete(job.slot);laneEdges[job.slot]=null;}
     if(job.gateTile){gateInFlight--;repaintGate();}
     ui();if(!flights)save();pump();
    });
@@ -200,7 +232,7 @@
  }
  function stop(){
   clearTimeout(timer);timer=0;generation++;flights=gateInFlight=0;
-  pendingTiles.clear();slotInFlight.fill(0);reserved.clear();lane=null;
+  pendingTiles.clear();slotInFlight.fill(0);reserved.clear();laneEdges.fill(null);nextPad=0;
  }
  function tap(i){
   const previous=api.clone(state);

@@ -3,6 +3,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>蚂蚁搬家</title><link rel="stylesheet" href="style.css"><script src="engine.js" defer></script><script src="game.js" defer></script></head>
 <body><main>
+ <svg id="ant-overlay" aria-hidden="true" focusable="false"></svg>
  <header>
   <div><p class="eyebrow">BETTER GAME · 离线益智</p><h1>蚂蚁搬家</h1></div>
   <div class="top-controls"><button id="speed" type="button" aria-label="播放速度">速度 1×</button><button id="settings" type="button" aria-label="设置与跳关">⚙ 设置</button></div>
@@ -23,7 +24,7 @@
  </section>
  <div class="actions"><button type="button" id="undo">↶ 撤销</button><button type="button" id="reset">重来</button>
    <button type="button" id="next" class="primary" hidden>下一关 →</button></div>
- <details><summary>怎么玩</summary><p>数字是这队还能搬几块。蚂蚁只能沿着连到外面的空路搬同色积木；蜘蛛锁也一样，每搬回一块够得着的绿色积木才减 1。够不着时会在出发格等，路一通就继续搬。五格都占满、又没有队伍能搬，就得撤销或重来。</p></details>
+ <details><summary>怎么玩</summary><p>数字是这队还能搬几块。蚂蚁只能沿着连到外面的空路搬同色积木；蜘蛛锁也一样，每搬回一块够得着的绿色积木才减 1。够不着时会在出发格等，路一通就继续搬。每个方格独立出发，够不着不会卡住其他队；最后一只搬完回洞才腾空。五格都占满、又没有队伍能搬，就得撤销或重来。</p></details>
  <dialog id="options" aria-labelledby="options-heading">
   <form method="dialog" id="jump-form">
    <div class="options-head"><h2 id="options-heading">关卡设置</h2><button id="close-options" type="button" aria-label="关闭设置">×</button></div>

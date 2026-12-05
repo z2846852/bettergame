@@ -46,3 +46,7 @@ header{margin-bottom:10px}.top-controls,.options-head,.jump{display:flex;gap:6px
 #options label{font-size:.84rem}.jump{margin:6px 0 10px}.jump input{min-width:0;flex:1;height:44px;border:1px solid #cdb18d;border-radius:9px;background:white;color:var(--ink);padding:0 10px;font:inherit}
 .spider-shortcut{width:100%;background:#eed8ed;color:#593852;border-color:#d5add0}
 #options p{margin:9px 0 0;font-size:.76rem;color:#785d53}
+
+/* The same sprite layer spans the tray, the nest and all five launch pads. */
+main{position:relative}
+#ant-overlay{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:2}

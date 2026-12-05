@@ -71,13 +71,12 @@
     let slot=-1,i=-1;
     for(let delta=0;delta<SLOTS;delta++){
      const k=(j+delta)%SLOTS, team=s.slots[k];
-     if(!team)continue;
+     if(!team||(options.slot!=null&&options.slot!==k))continue;
      i=canonical.order.find(at=>s.board[at]===team.color)??-1;
      if(i<0)continue;
      // Refusing an entrance pauses the line; it must not reorder the
      // engine's chosen team or target and change how a puzzle unfolds.
-     if((options.slot!=null&&options.slot!==k)||(available&&!available.has(i))||
-        (options.useRoute&&!options.useRoute(f.route(i))))break;
+     if((available&&!available.has(i))||(options.useRoute&&!options.useRoute(f.route(i))))break;
      slot=k;break;
     }
     if(slot<0)break;
