@@ -65,14 +65,20 @@
    return frontier(s.board,s.w,s.h,guard.size?guard:null);
   }
   function settle(s,cap=4,options={}){
-   const jobs=[],f=reachable(s,options);
+   const jobs=[],f=reachable(s,options),canonical=options.blocked?.size?reachable(s,{holdGate:options.holdGate}):f;
+   const available=canonical===f?null:new Set(f.order);
    for(let j=0;j<cap;j++){
     let slot=-1,i=-1;
     for(let delta=0;delta<SLOTS;delta++){
      const k=(j+delta)%SLOTS, team=s.slots[k];
-     if(!team||(options.slot!=null&&options.slot!==k))continue;
-     i=f.order.find(at=>s.board[at]===team.color&&(!options.useRoute||options.useRoute(f.route(at))))??-1;
-     if(i>=0){slot=k;break;}
+     if(!team)continue;
+     i=canonical.order.find(at=>s.board[at]===team.color)??-1;
+     if(i<0)continue;
+     // Refusing an entrance pauses the line; it must not reorder the
+     // engine's chosen team or target and change how a puzzle unfolds.
+     if((options.slot!=null&&options.slot!==k)||(available&&!available.has(i))||
+        (options.useRoute&&!options.useRoute(f.route(i))))break;
+     slot=k;break;
     }
     if(slot<0)break;
     const team=s.slots[slot], color=team.color;
