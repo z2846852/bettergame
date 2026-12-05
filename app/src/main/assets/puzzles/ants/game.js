@@ -3,9 +3,9 @@
  const api=window.AntNest,$=id=>document.getElementById(id),N='http://www.w3.org/2000/svg';
  const svg=$('board'),overlay=$('ant-overlay'), KEY='better-ant-nest-v1',W=360,H=288,hole=[180,264];
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
- const MAX_TRAIL=5,MAX_PER_PAD=2,SPACING_MS=420;
+ const MAX_TRAIL=7,MAX_PER_PAD=4,SPACING_MS=560;
  const pendingTiles=new Set(),slotInFlight=Array(api.SLOTS).fill(0);
- const laneEdges=Array(api.SLOTS).fill(null);
+ const nextDeparture=Array(api.SLOTS).fill(0);
  let nextPad=0;
  let level,state,history=[],timer=0,generation=0,flights=0,gateInFlight=0,gateShown=null,reserved=new Map(),speed=1,geom,tiles=[],actors,slotNodes=[],cols=[],liveText='';
  const S=(tag,values={})=>{const e=document.createElementNS(N,tag);for(const [k,v] of Object.entries(values))e.setAttribute(k,String(v));return e;};
@@ -117,7 +117,7 @@
   const px=m.a*x+m.c*y+m.e-frame.left,py=m.b*x+m.d*y+m.f-frame.top;
   g.setAttribute('transform','translate('+px+' '+py+') rotate('+angle+') scale('+Math.hypot(m.a,m.b)+')');
  }
- function flight(job,stamp,lift,finish){
+ function flight(job,stamp,departAt,spacing,lift,finish){
   const route=job.route.map(xy),rail=outside(route[route.length-1]);
   const way=route.concat(rail),approach=rail.slice(0,-1).reverse();
   const startAt=slotPoint(job.slot),mergeY=approach[0][1];
@@ -125,13 +125,17 @@
   // assigned staging square, join the edge trail, then enter reachable air.
   const nestBelow=hole[1]+20;
   const passX=Math.abs(startAt[0]-hole[0])<30?
-   hole[0]+(approach[0][0]<hole[0]?-32:32):startAt[0];
+   hole[0]+(job.slot<=2?-34:34):startAt[0];
   const forward=[startAt,[startAt[0],nestBelow],[passX,nestBelow],
    [passX,mergeY],...approach,...route.slice().reverse()];
   const points=forward.concat(way.slice(1));
   const work=actor(job.color), peel=tiles[job.i], segments=[];
-  work.g.dataset.sourceSlot=job.slot;work.g.dataset.phase='outbound';
-  placeActor(work.g,startAt[0],startAt[1],90);
+  work.g.dataset.sourceSlot=job.slot;work.g.dataset.phase='queued';
+  function stage(now){
+   const behind=Math.max(0,Math.min(2.4,(departAt-now)/spacing))*9;
+   placeActor(work.g,startAt[0],startAt[1]+behind,90);
+  }
+  stage(performance.now());
   let length=0,pick=0;
   for(let i=1;i<points.length;i++){
    const [a,b]=[points[i-1],points[i]];
@@ -139,11 +143,13 @@
    if(n>0){segments.push({a,b,n,start:length});length+=n;}
    if(i===forward.length-1)pick=length;
   }
-  const ms=Math.max(850,Math.min(3600,length*4.45))/speed,start=performance.now();
+  const ms=Math.max(850,length*4.7)/speed;
   let lifted=false;
   function frame(now){
    if(stamp!==generation){work.g.remove();return;}
-   const p=Math.min(1,(now-start)/ms), travel=Math.max(0,p)*length;
+   if(now<departAt){stage(now);requestAnimationFrame(frame);return;}
+   if(work.g.dataset.phase==='queued')work.g.dataset.phase='outbound';
+   const p=Math.min(1,(now-departAt)/ms), travel=p*length;
    if(!lifted&&travel>=pick){lifted=true;peel?.remove();work.cargo.style.visibility='visible';work.g.dataset.phase='return';lift();}
    const seg=segments.find(x=>x.start+x.n>=travel)??segments[segments.length-1];
    if(seg){
@@ -199,17 +205,15 @@
     if(instant.length)pump();return;
    }
    let job;
-   // Each pad gets its own staging line. A blocked pad yields this launch
-   // to the next one; other pads continue without waiting for it to clear.
+   // Fill each pad's actual launch queue quickly, but release the workers
+   // one at a time on that pad's own clock; blocked pads reserve no workers.
    for(let offset=0;offset<api.SLOTS;offset++){
-    const slot=(nextPad+offset)%api.SLOTS,edge=laneEdges[slot];
+    const slot=(nextPad+offset)%api.SLOTS;
     if(slotInFlight[slot]>=MAX_PER_PAD)continue;
     [job]=api.settle(state,1,{
-     slot,blocked:pendingTiles,holdGate:gateInFlight>0,
-     useRoute:edge===null?null:route=>entry(xy(route[route.length-1]))===edge
+     slot,blocked:pendingTiles,holdGate:gateInFlight>0
     });
     if(job){
-     if(edge===null)laneEdges[slot]=entry(xy(job.route[job.route.length-1]));
      nextPad=(slot+1)%api.SLOTS;break;
     }
    }
@@ -218,21 +222,23 @@
    pendingTiles.add(job.i);
    if(!state.slots[job.slot])reserved.set(job.slot,job);
    repaintGate();ui();
-   flight(job,stamp,()=>{
+   const spacing=SPACING_MS/speed,departAt=Math.max(performance.now(),nextDeparture[job.slot]);
+   nextDeparture[job.slot]=departAt+spacing;
+   flight(job,stamp,departAt,spacing,()=>{
     pendingTiles.delete(job.i);pump();
    },()=>{
     if(stamp!==generation)return;
     pendingTiles.delete(job.i);flights--;slotInFlight[job.slot]--;
-    if(!slotInFlight[job.slot]){reserved.delete(job.slot);laneEdges[job.slot]=null;}
+    if(!slotInFlight[job.slot])reserved.delete(job.slot);
     if(job.gateTile){gateInFlight--;repaintGate();}
     ui();if(!flights)save();pump();
    });
    pump();
-  },motion.matches?4:SPACING_MS/speed);
+  },motion.matches?4:75/speed);
  }
  function stop(){
   clearTimeout(timer);timer=0;generation++;flights=gateInFlight=0;
-  pendingTiles.clear();slotInFlight.fill(0);reserved.clear();laneEdges.fill(null);nextPad=0;
+  pendingTiles.clear();slotInFlight.fill(0);reserved.clear();nextDeparture.fill(0);nextPad=0;
  }
  function tap(i){
   const previous=api.clone(state);

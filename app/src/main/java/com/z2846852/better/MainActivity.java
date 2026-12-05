@@ -21,7 +21,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);getWindow().setStatusBarColor(Ui.BG);getWindow().setNavigationBarColor(Ui.BG);
         LinearLayout shell=column();shell.setBackgroundColor(Ui.BG);setContentView(shell);
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setPadding(dp(16),dp(10),dp(12),dp(8));
-        LinearLayout title=column();title.addView(text("Better Game",26,Ui.INK,true));title.addView(text("离线街机  /  游戏库",12,Ui.MUTED,false));top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout title=column();title.addView(text("Better Game",26,Ui.INK,true));title.addView(text("离线街机  /  游戏库",12,Ui.MUTED,false));title.addView(text(VersionHistory.label(this),11,Ui.MUTED,false));top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         Button update=Ui.button(this,"检查更新",Ui.PANEL);top.addView(update,new LinearLayout.LayoutParams(dp(96),dp(48)));
         UpdateManager updater=new UpdateManager(this);update.setOnClickListener(v->updater.menu());shell.addView(top);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));

@@ -48,11 +48,7 @@ internal class UpdateManager(private val activity: MainActivity) {
     private var details:TextView?=null
     private var bar:ProgressBar?=null
     private fun size(n:Long)=Formatter.formatShortFileSize(activity,n)
-    init {
-        val current=BuildConfig.VERSION_NAME
-        val previous=prefs.getString("observed_version",null)
-        if(previous!=current)prefs.edit().putString("previous_version",previous).putString("observed_version",current).apply()
-    }
+    init { VersionHistory.label(activity) }
     private fun render(){
         panel?.setTitle("检查并更新 · "+BuildConfig.VERSION_NAME+(if(target.isEmpty())"" else " → "+target))
         label?.text=state.label
