@@ -14,7 +14,12 @@
    {name:'藤紫',hex:'#b99ae8',ink:'#53377e',mark:'■'},
    {name:'橘棕',hex:'#e7905f',ink:'#63381f',mark:'✚'},
    {name:'奶白',hex:'#efe5ca',ink:'#574626',mark:'○'},
-   {name:'墨青',hex:'#5da99e',ink:'#244d4b',mark:'⬟'}
+   {name:'墨青',hex:'#5da99e',ink:'#244d4b',mark:'⬟'},
+   {name:'墨黑',hex:'#474258',ink:'#fff4e6',mark:'◉'},
+   {name:'亮粉',hex:'#e54ac9',ink:'#5a1852',mark:'✿'},
+   {name:'浅粉',hex:'#f4b7e8',ink:'#602c5a',mark:'❀'},
+   {name:'雪白',hex:'#faf8ff',ink:'#524a62',mark:'□'},
+   {name:'亮蓝',hex:'#338cec',ink:'#102745',mark:'▰'}
   ];
   function rng(seed){
    let s=Math.imul(seed+1,0x9e3779b1)>>>0;
@@ -43,17 +48,22 @@
   function newState(level){
    return {board:level.board.slice(),w:level.w,h:level.h,
     queues:level.queues.map(q=>q.slice()),slots:Array(SLOTS).fill(null),
-    left:level.tiles,total:level.tiles};
+    left:level.tiles,total:level.tiles,lockLeft:level.lock?30:0,lockMask:0};
   }
   function clone(s){
    return {...s,board:s.board.slice(),queues:s.queues.map(q=>q.slice()),slots:s.slots.map(x=>x?{...x}:null)};
   }
   function dispatch(s,col,reserved=new Set()){
    const slot=s.slots.findIndex((slot,i)=>!slot&&!reserved.has(i));
-   if(!Number.isInteger(col)||!s.queues[col]?.length||slot<0||s.left===0)return false;
+   if(s.lockLeft||!Number.isInteger(col)||!s.queues[col]?.length||slot<0||s.left===0)return false;
    const box=s.queues[col].shift();s.slots[slot]={...box,left:box.count};return true;
   }
+  function unlockBatch(s,col){
+   if(!Number.isInteger(col)||col<0||col>=COLS||!Number.isInteger(s.lockLeft)||s.lockLeft<10||s.lockLeft>30||((s.lockMask??0)&(1<<col)))return false;
+   s.lockMask=(s.lockMask??0)|(1<<col);s.lockLeft-=10;return true;
+  }
   function settle(s,cap=4){
+   if(s.lockLeft)return [];
    const jobs=[],f=frontier(s.board,s.w,s.h);
    for(let j=0;j<cap;j++){
     let slot=-1,i=-1;
@@ -72,6 +82,7 @@
    return jobs;
   }
   function status(s){
+   if(s.lockLeft)return 'locked';
    if(!s.left)return 'won';
    if(!s.slots.some(Boolean))return s.queues.some(q=>q.length)?'ready':'stuck';
    const possible=frontier(s.board,s.w,s.h).order.some(i=>s.slots.some(x=>x?.color===s.board[i]));
@@ -124,15 +135,68 @@
    return {index,name:DESIGNS[mode],w,h,board,queues,tiles,plan};
   }
   function verify(level){
-   const s=newState(level);
+   const s=newState(level);s.lockLeft=0;
    for(const col of level.plan){
     if(!dispatch(s,col))return false;
     while(settle(s,12).length){}
    }
    return s.left===0&&s.slots.every(x=>x===null);
   }
+  function spiderBoard(){
+   const w=45,h=31,board=Array(w*h).fill(-1),queues=[[],[],[]],plan=[];
+   const left=[22,22,20,19,14,9,8,7,6,5,4,4,4,3,3,2,2,2,1,1,1,1,1,1,1,2,2,3,4,5,6];
+   const inner=[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,9,11,13,15,17,19,20];
+   function inside(x,y){
+    if(y<0||y>=h)return false;
+    const d=Math.min(x,w-1-x);
+    if(y<2)return x>=21-y&&x<=24+y;
+    if(y<4)return x>=left[y]&&x<=w-left[y]-1;
+    if(y<24)return d>=left[y];
+    return d>=left[y]&&d<Math.max(8,23-inner[y]);
+   }
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    if(!inside(x,y))continue;
+    const d=Math.min(x,w-1-x);
+    let c=11;
+    if(y<5)c=y===2?12:4;
+    else if(y<8)c=(x+y)%7<4?9:10;
+    if(y>=8&&y<=11&&x>=17&&x<=28)c=y===11?3:10;
+    if(y>=19)c=y>=22?6:(x%4===1?6:11);
+    if(y>=17&&d<11)c=(y+d)%7<3?10:9;
+    if(y>=22&&d<7)c=10;
+    if(y>=25&&d>=6)c=9;
+    // D-pad, four face buttons, two dark teal analog sticks and a logo.
+    if((Math.abs(x-12)<=1&&Math.abs(y-15)<=4)||(Math.abs(x-12)<=3&&Math.abs(y-15)<=1))c=12;
+    for(const [bx,by,color] of [[34,12,4],[31,15,3],[37,15,5],[34,18,2]]){
+     if(Math.abs(x-bx)+Math.abs(y-by)<=2)c=color;
+    }
+    for(const bx of [17,28]){
+     const q=(x-bx)**2+(y-21)**2;
+     if(q<8)c=q<3?7:2;
+    }
+    if(x>20&&x<25&&y>12&&y<17)c=12;
+    if(!inside(x-1,y)||!inside(x+1,y)||!inside(x,y-1)||!inside(x,y+1))c=8;
+    board[y*w+x]=c;
+   }
+   const draft=board.slice(),r=rng(9917);let tiles=board.filter(c=>c>=0).length,leftCount=tiles;
+   while(leftCount){
+    const exposed=frontier(draft,w,h).order;
+    if(!exposed.length)throw new Error('Invalid controller art');
+    // Keep each exchange solvable by producing the queue from the same
+    // deterministic exposed-tile order used in play.
+    const color=draft[exposed[0]], item={color,count:0};
+    for(let k=0;k<18;k++){
+     const pick=frontier(draft,w,h).order.find(i=>draft[i]===color);
+     if(pick===undefined)break;
+     draft[pick]=-1;leftCount--;item.count++;
+    }
+    const col=(r()*COLS)|0;queues[col].push(item);plan.push(col);
+   }
+   return {index:1000,name:'蜘蛛锁 · 霓虹手柄',w,h,board,tiles,queues,plan,lock:true};
+  }
   function generate(index){
    const n=Math.max(1,Math.min(COUNT,Math.floor(Number(index)||1)));
+   if(n===1000)return spiderBoard();
    for(let salt=0;salt<12;salt++){
     const level=levelCandidate(n,salt);
     if(verify(level))return level;
@@ -140,5 +204,5 @@
    // A single color per shell is independently clearable in canonical order.
    return {...levelCandidate(n,0,true),fallback:true};
   }
-  return {COUNT,COLORS,SLOTS,COLS,frontier,newState,clone,dispatch,settle,status,generate,verify};
+  return {COUNT,COLORS,SLOTS,COLS,frontier,newState,clone,dispatch,unlockBatch,settle,status,generate,verify};
 });

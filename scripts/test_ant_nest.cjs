@@ -18,6 +18,17 @@ const reserved=newState(fixture);
 assert.ok(dispatch(reserved,0,new Set([0,1,2,3])));
 assert.equal(reserved.slots[4].color,0);
 assert.equal(dispatch(reserved,1,new Set([0,1,2,3])),false);
+const spider=generate(1000),lock=newState(spider);
+assert.equal(status(lock),'locked');
+assert.equal(lock.lockLeft,30);
+assert.equal(dispatch(lock,0),false,'Normal queues wait for the spider lock');
+assert.ok(game.unlockBatch(lock,0));assert.equal(lock.lockLeft,20);
+assert.equal(game.unlockBatch(lock,0),false,'A green queue can only be used once');
+assert.ok(game.unlockBatch(lock,1));assert.equal(lock.lockLeft,10);
+assert.ok(game.unlockBatch(lock,2));assert.equal(lock.lockLeft,0);
+assert.notEqual(status(lock),'locked');
+assert.ok(dispatch(lock,spider.plan[0]));
+assert.ok(settle(lock).length>0);
 const signatures=new Set();
 let deadlocks=0;
 for(let i=1;i<=game.COUNT;i++){

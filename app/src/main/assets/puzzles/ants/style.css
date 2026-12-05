@@ -25,3 +25,24 @@ button:focus-visible,summary:focus-visible{outline:3px solid #237c6b;outline-off
 details{margin-top:10px;color:#66554b;font-size:.79rem}summary{min-height:32px;cursor:pointer;display:list-item}details p{margin:3px 0;line-height:1.6}
 @media (max-height:650px){#board{height:35vh}.deck{margin-top:9px}.actions{margin-top:8px}}
 @media (prefers-reduced-motion:reduce){.meter i{transition:none}}
+
+/* Warm wood and ceramic tray; maintain contrast in small queue labels. */
+body{background:
+ repeating-linear-gradient(92deg,#b7774031 0 1px,#fff6df23 2px 5px,transparent 6px 26px),
+ repeating-linear-gradient(89deg,transparent 0 34px,#bb80511d 35px 38px,transparent 39px 90px),
+ linear-gradient(115deg,#ffe5bf,#edbe8c);}
+header{margin-bottom:10px}.top-controls,.options-head,.jump{display:flex;gap:6px;align-items:center}
+.eyebrow{font-size:.63rem;color:#78492f}h1{color:#543331;font-weight:880;letter-spacing:.025em}
+.top-controls button{padding-inline:8px;font-size:.81rem;min-height:44px}
+.tray{padding:8px;background:#fff2e4;border:1px solid #dcb79e;box-shadow:0 5px 0 #c89878,0 13px 24px #613b292a}
+#scene{border:1px solid #e3c6b0;box-shadow:inset 0 2px 8px #94624332;background:radial-gradient(ellipse at 50% 38%,#f8ece2,#ecd8c9)}
+.deck-label strong{color:#684431}.slot{background:#fff9ee;border-style:solid;box-shadow:0 3px 0 #b9855963}
+.box{border:2px solid #fff4eb;box-shadow:inset 0 3px #ffffff59,inset 0 -6px #4f343032,0 4px 0 #a8715266}
+.box:disabled{opacity:.68}.slot.team{box-shadow:inset 0 -4px #32442c18,0 3px 0 #a7714e5c}
+.deck-label span,#status{color:#634a3f}#status.locked{color:#365825;font-weight:750}
+#options{width:min(360px,calc(100% - 32px));border:1px solid #dbb48e;border-radius:18px;background:#fff4df;color:var(--ink);padding:16px;box-shadow:0 18px 50px #462c22a1}
+#options::backdrop{background:#39252b7d}.options-head{justify-content:space-between;margin-bottom:13px}
+.options-head h2{font-size:1.15rem;margin:0}.options-head button{padding-inline:12px}
+#options label{font-size:.84rem}.jump{margin:6px 0 10px}.jump input{min-width:0;flex:1;height:44px;border:1px solid #cdb18d;border-radius:9px;background:white;color:var(--ink);padding:0 10px;font:inherit}
+.spider-shortcut{width:100%;background:#eed8ed;color:#593852;border-color:#d5add0}
+#options p{margin:9px 0 0;font-size:.76rem;color:#785d53}

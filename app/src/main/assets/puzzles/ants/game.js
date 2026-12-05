@@ -3,10 +3,10 @@
  const api=window.AntNest,$=id=>document.getElementById(id),N='http://www.w3.org/2000/svg';
  const svg=$('board'), KEY='better-ant-nest-v1',W=360,H=288,hole=[180,264];
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
- let level,state,history=[],timer=0,generation=0,flights=0,reserved=new Map(),speed=2,geom,tiles=[],actors,slotNodes=[],cols=[],liveText='';
+ let level,state,history=[],timer=0,generation=0,flights=0,gateRuns=new Map(),gateShown=null,reserved=new Map(),speed=2,geom,tiles=[],actors,slotNodes=[],cols=[],liveText='';
  const S=(tag,values={})=>{const e=document.createElementNS(N,tag);for(const [k,v] of Object.entries(values))e.setAttribute(k,String(v));return e;};
  function save(){
-  try{localStorage.setItem(KEY,JSON.stringify({index:level.index,speed,state}));}catch(_){}
+  try{const packet=JSON.stringify({index:level.index,speed,state});localStorage.setItem(KEY,packet);localStorage.setItem(KEY+'-level-'+level.index,packet);}catch(_){}
  }
  function buttonColors(el,i){
   const c=api.COLORS[i];
@@ -48,7 +48,60 @@
    const glint=S('path',{d:'M'+(x-size*.34)+' '+(y-size*.33)+'h'+size*.59,stroke:'#fff','stroke-opacity':.34,'stroke-width':.7,'stroke-linecap':'round'});
    g.append(t,glint);tiles[i]=g;art.append(g);
   }
+  gateShown=null;
+  if(level.lock&&state.lockLeft)drawGate();
   actors=S('g',{'aria-hidden':'true'});svg.append(actors);
+ }
+ function gatePoint(){
+  return xy(20*state.w+22);
+ }
+ function drawGate(){
+  const [x,y]=gatePoint(),g=S('g',{id:'spider-lock',transform:'translate('+x+' '+y+')','aria-label':'蜘蛛锁'});
+  const web=S('g',{stroke:'#fff6f2','stroke-width':1.6,fill:'none'});
+  for(let k=0;k<8;k++){const a=k*Math.PI/4;web.append(S('path',{d:'M0 0L'+Math.cos(a)*32+' '+Math.sin(a)*32}));}
+  web.append(S('polygon',{points:'0,-25 18,-18 25,0 18,18 0,25 -18,18 -25,0 -18,-18'}),
+    S('polygon',{points:'0,-16 11,-11 16,0 11,11 0,16 -11,11 -16,0 -11,-11'}));
+  g.append(S('circle',{r:31,fill:'#645570','fill-opacity':.82}),web);
+  const legs='M-8 -5l-8 -7-5 2m12 14-9-2-5 4m13 3-8 5-1 4m26-25 8-7 5 2m-12 14 9-2 5 4m-13 3 8 5 1 4';
+  g.append(S('path',{d:legs,fill:'none',stroke:'#ff6d82','stroke-width':3.6,'stroke-linecap':'round','stroke-linejoin':'round'}),
+   S('ellipse',{rx:12,ry:14,cy:3,fill:'#e94065',stroke:'#842840','stroke-width':1.2}),
+   S('circle',{r:8,cy:9,fill:'#fa688a'}));
+  for(const dx of [-3.6,3.6])g.append(S('circle',{cx:dx,cy:9,r:2.5,fill:'#fff7ec'}),S('circle',{cx:dx+.2,cy:9,r:1.2,fill:'#422338'}));
+  g.append(S('circle',{cy:-11,r:12,fill:'#74bb54',stroke:'#416b38','stroke-width':1.7}));
+  const t=S('text',{y:-7,'text-anchor':'middle',fill:'#fff','font-size':11,'font-weight':'900'});t.textContent=String(state.lockLeft);
+  g.append(t);svg.append(g);gateShown={g,t};
+ }
+ function repaintGate(){
+  if(!gateShown)return;
+  if(!state.lockLeft){gateShown.g.remove();gateShown=null;return;}
+  const delivered=[...gateRuns.values()].reduce((n,x)=>n+x.delivered,0);
+  gateShown.t.textContent=String(state.lockLeft-delivered);
+ }
+ function launchGreen(col){
+  const previous=api.clone(state);
+  if(!state.lockLeft||gateRuns.has(col)||((state.lockMask??0)&(1<<col)))return;
+  history.push(previous);
+  if(motion.matches){api.unlockBatch(state,col);repaintGate();save();ui();return;}
+  const run={color:2,slot:col,delivered:0};
+  const stamp=generation;gateRuns.set(col,run);ui();
+  const [tx,ty]=gatePoint();
+  for(let k=0;k<10;k++){
+   const a=actor(2);a.g.style.visibility='hidden';
+   const start=performance.now()+k*60/speed;
+   function animate(now){
+    if(stamp!==generation){a.g.remove();return;}
+    if(now<start){requestAnimationFrame(animate);return;}
+    const t=Math.min(1,(now-start)/(700/speed)),x=hole[0]+(tx-hole[0])*t+Math.sin(t*Math.PI)*(col-1)*20;
+    const y=hole[1]+(ty-hole[1])*t;
+    a.g.style.visibility='visible';
+    a.g.setAttribute('transform','translate('+x+' '+y+') rotate(90)');
+    if(t<1){requestAnimationFrame(animate);return;}
+    a.g.remove();run.delivered++;
+    if(run.delivered===10){gateRuns.delete(col);api.unlockBatch(state,col);save();}
+    repaintGate();ui();
+   }
+   requestAnimationFrame(animate);
+  }
  }
  function actor(color){
   const c=api.COLORS[color],g=S('g'), cargo=S('rect',{x:-11,y:-5,width:8,height:8,rx:1.2,fill:c.hex,stroke:c.ink,'stroke-width':1});
@@ -102,23 +155,24 @@
   $('count').textContent='还剩 '+(state.left+flights)+' 块';
   const percent=Math.round(100*(state.total-state.left-flights)/state.total);
   $('pct').textContent=percent+'%';$('progress').style.width=percent+'%';
-  $('capacity').textContent=(state.slots.filter(Boolean).length+reserved.size)+' / '+api.SLOTS;
+  $('capacity').textContent=(state.slots.filter(Boolean).length+reserved.size+gateRuns.size)+' / '+api.SLOTS;
   $('undo').disabled=!history.length;$('next').hidden=shown!=='won'||level.index>=api.COUNT;
   $('speed').textContent='速度 '+speed+'×';
-  const words={working:'蚂蚁正在搬运',ready:state.slots.some(Boolean)?'有队伍在等路，试试另一列':'先选一队能搬外层积木的蚂蚁',stuck:'路堵死了：没有队伍能搬。撤销一步，或重来。',won:'全部搬进蚁穴，过关！'};
+  const words={locked:'蜘蛛锁：派三队各 10 只绿蚂蚁解锁',working:'蚂蚁正在搬运',ready:state.slots.some(Boolean)?'有队伍在等路，试试另一列':'先选一队能搬外层积木的蚂蚁',stuck:'路堵死了：没有队伍能搬。撤销一步，或重来。',won:'全部搬进蚁穴，过关！'};
   if(words[shown]!==liveText){liveText=words[shown];$('status').textContent=liveText;$('status').className=shown;}
   slotNodes.forEach((el,i)=>{
-   const x=state.slots[i],returning=reserved.get(i),wait=x&&!exposed.has(x.color);
+   const green=gateRuns.get(i),x=green?{color:2,left:10-green.delivered}:state.slots[i],returning=reserved.get(i),wait=x&&!green&&!exposed.has(x.color);
    el.className=(x||returning)?'slot team'+(wait?' waiting':''):'slot';
    buttonColors(el,x?.color??returning?.color);
    if(x)token(el,x.color,x.left);else el.textContent=returning?'回巢':'–';
    el.setAttribute('aria-label',x?api.COLORS[x.color].name+'剩 '+x.left+' 块'+(wait?'，等待通路':''):returning?'搬运中的蚂蚁正在回巢':'空位');
   });
   cols.forEach(({button,preview},i)=>{
-   const [x,after]=state.queues[i];
+   const green=state.lockLeft>0,spent=((state.lockMask??0)&(1<<i))||gateRuns.has(i);
+   const [normal,peek]=state.queues[i], x=green?(spent?null:{color:2,count:10}):normal,after=green?normal:peek;
    button.className=x?'box':'box empty';buttonColors(button,x?.color);
    button.disabled=!x||state.slots.filter(Boolean).length+reserved.size===api.SLOTS||phase==='won'||(phase==='stuck'&&!flights);
-   if(x)token(button,x.color,x.count);else button.textContent='空';
+   if(x)token(button,x.color,x.count);else button.textContent=green?'已派出':'空';
    button.setAttribute('aria-label',x?'第 '+(i+1)+' 列，'+api.COLORS[x.color].name+' '+x.count+' 只蚂蚁':'第 '+(i+1)+' 列已空');
    buttonColors(preview,after?.color);
    if(after)token(preview,after.color,after.count);else preview.textContent='–';
@@ -146,8 +200,9 @@
    });
   },motion.matches?4:75/speed);
  }
- function stop(){clearTimeout(timer);timer=0;generation++;flights=0;reserved.clear();}
+ function stop(){clearTimeout(timer);timer=0;generation++;flights=0;reserved.clear();gateRuns.clear();}
  function tap(i){
+  if(state.lockLeft){launchGreen(i);return;}
   const previous=api.clone(state);
   if(!api.dispatch(state,i,reserved))return;
   history.push(previous);save();ui();pump();
@@ -158,6 +213,8 @@
   redrawBoard();save();ui();pump();
  }
  function valid(s,l){
+  if(l.lock&&(![0,10,20,30].includes(s.lockLeft)||!Number.isInteger(s.lockMask)||s.lockMask<0||s.lockMask>7||30-10*[0,1,2].filter(k=>s.lockMask&(1<<k)).length!==s.lockLeft))return false;
+  if(!l.lock&&s.lockLeft)return false;
   if(s.w!==l.w||s.h!==l.h||s.total!==l.tiles||s.board?.length!==l.board.length||s.slots?.length!==api.SLOTS||s.queues?.length!==api.COLS)return false;
   const remaining=Array(api.COLORS.length).fill(0);
   for(let i=0;i<s.board.length;i++){const c=s.board[i];if(c===-1)continue;if(c!==l.board[i])return false;remaining[c]++;}
@@ -170,6 +227,18 @@
   }
   return quotas.every((x,i)=>x===remaining[i]);
  }
+ function selectedState(index){
+  try{return JSON.parse(localStorage.getItem(KEY+'-level-'+index))?.state;}catch(_){return null;}
+ }
+ function jump(index){
+  if(!Number.isInteger(index)||index<1||index>api.COUNT)return;
+  $('options').close();
+  if(index!==level.index){const restored=selectedState(index);save();start(index,restored);}
+ }
+ $('settings').onclick=()=>{$('jump-number').value=level.index;$('options').showModal();};
+ $('close-options').onclick=()=>$('options').close();
+ $('jump-form').onsubmit=e=>{e.preventDefault();jump(Number($('jump-number').value));};
+ $('spider-jump').onclick=()=>jump(1000);
  $('speed').onclick=()=>{speed=speed%3+1;save();ui();};
  $('undo').onclick=()=>{if(!history.length)return;stop();state=history.pop();redrawBoard();save();ui();pump();};
  $('reset').onclick=()=>start(level.index);
