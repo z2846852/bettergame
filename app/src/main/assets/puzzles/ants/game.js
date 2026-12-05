@@ -5,7 +5,7 @@
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
  const MAX_TRAIL=7,MAX_PER_PAD=4,SPACING_MS=560,FAST_MODE=20;
  const fastFinish=new Set();
- const pendingTiles=new Set(),slotInFlight=Array(api.SLOTS).fill(0);
+ const pendingTiles=new Set(),slotInFlight=Array(api.SLOTS).fill(0),notDeparted=Array(api.SLOTS).fill(0);
  const nextDeparture=Array(api.SLOTS).fill(0);
  let nextPad=0;
  let level,state,history=[],timer=0,generation=0,flights=0,gateInFlight=0,gateShown=null,reserved=new Map(),speed=1,geom,tiles=[],actors,slotNodes=[],cols=[],liveText='';
@@ -36,12 +36,17 @@
   }
  }
  function xy(i){return [geom.x+(i%state.w+.5)*geom.cell,geom.y+((i/state.w|0)+.5)*geom.cell];}
+ function blockImage(color,x,y,w,h){
+  const crop=S('svg',{x,y,width:w,height:h,viewBox:(color*64)+' 0 64 64',overflow:'hidden'});
+  crop.append(S('image',{href:'art/blocks.png',width:64*api.COLORS.length,height:64}));
+  return crop;
+ }
  function redrawBoard(){
   svg.setAttribute('viewBox','0 0 '+W+' '+H);
   svg.replaceChildren();
   const cell=Math.min(310/state.w,216/state.h);
   geom={cell,x:(W-state.w*cell)/2,y:12+(216-state.h*cell)/2};
-  const paper=S('rect',{x:18,y:9,width:324,height:222,rx:13,fill:'#fffcf0',stroke:'#ddccb4','stroke-dasharray':'3 5'});
+  const paper=S('rect',{x:12,y:8,width:336,height:223,rx:15,fill:'#fff7eb',opacity:.56});
   const nest=S('ellipse',{cx:hole[0],cy:hole[1],rx:21,ry:12,fill:'#68483d',stroke:'#b48a68','stroke-width':3});
   const rim=S('path',{d:'M157 264q23-20 46 0',fill:'none',stroke:'#dfb994','stroke-width':3,'stroke-linecap':'round'});
   const shadow=S('ellipse',{cx:180,cy:273,rx:24,ry:6,fill:'#805c4642'});
@@ -49,10 +54,8 @@
   const art=S('g');svg.append(art);tiles=new Array(state.board.length);
   for(let i=0;i<state.board.length;i++){
    const c=api.COLORS[state.board[i]];if(!c)continue;
-   const [x,y]=xy(i), size=geom.cell-.44;
-   const g=S('g'),t=S('rect',{x:x-size/2,y:y-size/2,width:size,height:size,rx:Math.min(2.4,size*.16),fill:c.hex,stroke:c.ink,'stroke-opacity':.22,'stroke-width':.6});
-   const glint=S('path',{d:'M'+(x-size*.34)+' '+(y-size*.33)+'h'+size*.59,stroke:'#fff','stroke-opacity':.34,'stroke-width':.7,'stroke-linecap':'round'});
-   g.append(t,glint);tiles[i]=g;art.append(g);
+   const [x,y]=xy(i),size=geom.cell-.36,block=blockImage(state.board[i],x-size/2,y-size/2,size,size);
+   tiles[i]=block;art.append(block);
   }
   gateShown=null;
   if(level.lock&&state.lockLeft)drawGate();
@@ -68,11 +71,7 @@
   web.append(S('polygon',{points:'0,-25 18,-18 25,0 18,18 0,25 -18,18 -25,0 -18,-18'}),
     S('polygon',{points:'0,-16 11,-11 16,0 11,11 0,16 -11,11 -16,0 -11,-11'}));
   g.append(S('circle',{r:31,fill:'#645570','fill-opacity':.82}),web);
-  const legs='M-8 -5l-8 -7-5 2m12 14-9-2-5 4m13 3-8 5-1 4m26-25 8-7 5 2m-12 14 9-2 5 4m-13 3 8 5 1 4';
-  g.append(S('path',{d:legs,fill:'none',stroke:'#ff6d82','stroke-width':3.6,'stroke-linecap':'round','stroke-linejoin':'round'}),
-   S('ellipse',{rx:12,ry:14,cy:3,fill:'#e94065',stroke:'#842840','stroke-width':1.2}),
-   S('circle',{r:8,cy:9,fill:'#fa688a'}));
-  for(const dx of [-3.6,3.6])g.append(S('circle',{cx:dx,cy:9,r:2.5,fill:'#fff7ec'}),S('circle',{cx:dx+.2,cy:9,r:1.2,fill:'#422338'}));
+  g.append(S('image',{href:'art/spider.webp',x:-28,y:-24,width:56,height:55}));
   g.append(S('circle',{cy:-11,r:12,fill:'#74bb54',stroke:'#416b38','stroke-width':1.7}));
   const t=S('text',{y:-7,'text-anchor':'middle',fill:'#fff','font-size':11,'font-weight':'900'});t.textContent=String(state.lockLeft);
   g.append(t);svg.append(g);gateShown={g,t};
@@ -84,12 +83,12 @@
   gateShown.t.textContent=String(remaining);
  }
  function actor(color){
-  const c=api.COLORS[color],g=S('g'), cargo=S('rect',{x:-11,y:-5,width:8,height:8,rx:1.2,fill:c.hex,stroke:c.ink,'stroke-width':1});
-  g.append(S('path',{d:'M-3 -2l-3 -5m4 4 1 -5m2 7 3 -5m-7 7-3 5m4-4 2 4m2-6 3 4M-6-1l-3-2m3 2-3 2',fill:'none',stroke:c.ink,'stroke-width':1.1,'stroke-linecap':'round'}));
-  for(const [x,r] of [[-4,2.6],[0,2.7],[4.5,3.4]])g.append(S('circle',{cx:x,cy:0,r,fill:c.ink,stroke:c.hex,'stroke-width':.55}));
-  g.append(S('circle',{cx:-5,cy:-.8,r:.65,fill:'#fff7ed'}),cargo);
-  cargo.style.visibility='hidden';actors.append(g);
-  return {g,cargo};
+  const g=S('g');
+  const frame=S('svg',{x:-11,y:-8,width:22,height:15,viewBox:'0 '+(color*80)+' 120 80',overflow:'hidden'});
+  frame.append(S('image',{href:'art/worker-atlas.webp',width:720,height:80*api.COLORS.length}));
+  const cargo=blockImage(color,-14,-4,7,7);
+  cargo.style.visibility='hidden';g.append(frame,cargo);actors.append(g);
+  return {g,cargo,frame,color};
  }
  function bounds(){
   return [geom.x-3,geom.x+state.w*geom.cell+3,geom.y-3,geom.y+state.h*geom.cell+3];
@@ -118,7 +117,7 @@
   const px=m.a*x+m.c*y+m.e-frame.left,py=m.b*x+m.d*y+m.f-frame.top;
   g.setAttribute('transform','translate('+px+' '+py+') rotate('+angle+') scale('+Math.hypot(m.a,m.b)+')');
  }
- function flight(job,stamp,departAt,spacing,lift,finish){
+ function flight(job,stamp,departAt,spacing,leave,lift,finish){
   const route=job.route.map(xy),rail=outside(route[route.length-1]);
   const way=route.concat(rail),approach=rail.slice(0,-1).reverse();
   const startAt=slotPoint(job.slot),mergeY=approach[0][1];
@@ -131,7 +130,7 @@
    [passX,mergeY],...approach,...route.slice().reverse()];
   const points=forward.concat(way.slice(1));
   const work=actor(job.color), peel=tiles[job.i], segments=[];
-  work.g.dataset.sourceSlot=job.slot;work.g.dataset.phase='queued';
+  work.g.dataset.sourceSlot=job.slot;work.g.dataset.color=job.color;work.g.dataset.phase='queued';
   function stage(now){
    const behind=Math.max(0,Math.min(2.4,(departAt-now)/spacing))*9;
    placeActor(work.g,startAt[0],startAt[1]+behind,90);
@@ -145,12 +144,14 @@
    if(i===forward.length-1)pick=length;
   }
   const ms=Math.max(850,length*4.7)/speed;
-  let lifted=false,finished=false;
+  const padExit=(slotNodes[job.slot].getBoundingClientRect().height/2+3)/Math.hypot(svg.getScreenCTM().a,svg.getScreenCTM().b);
+  let lifted=false,leftPad=false,finished=false;
+  const depart=()=>{if(!leftPad){leftPad=true;leave();}};
   function complete(){
    if(finished)return;
    finished=true;fastFinish.delete(complete);work.g.remove();
    if(stamp!==generation)return;
-   peel?.remove();
+   depart();peel?.remove();
    if(!lifted){lifted=true;lift();}
    finish();
   }
@@ -158,9 +159,14 @@
   function frame(now){
    if(finished)return;
    if(stamp!==generation){complete();return;}
+   if(now>=departAt){
+    const walk=Math.floor((now-departAt)*Math.min(2,speed)/64)%6;
+    work.frame.setAttribute('viewBox',(walk*120)+' '+(work.color*80)+' 120 80');
+   }
    if(now<departAt){stage(now);requestAnimationFrame(frame);return;}
    if(work.g.dataset.phase==='queued')work.g.dataset.phase='outbound';
    const p=Math.min(1,(now-departAt)/ms), travel=p*length;
+   if(travel>=padExit)depart();
    if(!lifted&&travel>=pick){lifted=true;peel?.remove();work.cargo.style.visibility='visible';work.g.dataset.phase='return';lift();}
    const seg=segments.find(x=>x.start+x.n>=travel)??segments[segments.length-1];
    if(seg){
@@ -191,8 +197,8 @@
    const x=state.slots[i],returning=reserved.get(i),wait=x&&!exposed.has(x.color);
    el.className=(x||returning)?'slot team'+(wait?' waiting':''):'slot';
    buttonColors(el,x?.color??returning?.color);
-   if(x)token(el,x.color,x.left);else el.textContent=returning?'回巢':'–';
-   el.setAttribute('aria-label',x?api.COLORS[x.color].name+'剩 '+x.left+' 块'+(wait?'，等待通路':''):returning?'搬运中的蚂蚁正在回巢':'空位');
+   if(x)token(el,x.color,x.left);else el.textContent=returning?'出发中':'–';
+   el.setAttribute('aria-label',x?api.COLORS[x.color].name+'剩 '+x.left+' 块'+(wait?'，等待通路':''):returning?'最后的蚂蚁正离开这个出发格':'空位');
   });
   cols.forEach(({button,preview},i)=>{
    const [x,after]=state.queues[i];
@@ -231,18 +237,20 @@
     }
    }
    if(!job){ui();return;}
-   flights++;slotInFlight[job.slot]++;if(job.gateTile)gateInFlight++;
+   flights++;slotInFlight[job.slot]++;notDeparted[job.slot]++;if(job.gateTile)gateInFlight++;
    pendingTiles.add(job.i);
    if(!state.slots[job.slot])reserved.set(job.slot,job);
    repaintGate();ui();
    const spacing=SPACING_MS/speed,departAt=Math.max(performance.now(),nextDeparture[job.slot]);
    nextDeparture[job.slot]=departAt+spacing;
    flight(job,stamp,departAt,spacing,()=>{
+    if(--notDeparted[job.slot]===0)reserved.delete(job.slot);
+    ui();pump();
+   },()=>{
     pendingTiles.delete(job.i);pump();
    },()=>{
     if(stamp!==generation)return;
     pendingTiles.delete(job.i);flights--;slotInFlight[job.slot]--;
-    if(!slotInFlight[job.slot])reserved.delete(job.slot);
     if(job.gateTile){gateInFlight--;repaintGate();}
     ui();if(!flights)save();pump();
    });
@@ -251,7 +259,7 @@
  }
  function stop(){
   clearTimeout(timer);timer=0;generation++;flights=gateInFlight=0;
-  pendingTiles.clear();slotInFlight.fill(0);reserved.clear();fastFinish.clear();nextDeparture.fill(0);nextPad=0;
+  pendingTiles.clear();slotInFlight.fill(0);notDeparted.fill(0);reserved.clear();fastFinish.clear();nextDeparture.fill(0);nextPad=0;
  }
  function tap(i){
   const previous=api.clone(state);

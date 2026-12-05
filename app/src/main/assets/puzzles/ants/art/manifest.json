@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "source": "https://github.com/z2846852/mykit/tree/2c9b146a55d0338a5eb3d131ef609232cc5e8544/game-assets/packs/ants-v1",
+  "license": "CC0-1.0",
+  "credits": {
+    "blocks": "Kenney — Puzzle Pack 2",
+    "panel": "Kenney — UI Pack RPG Expansion",
+    "worker": "mujtaba-io — Ant 3D Model + Rigging + Animated",
+    "spider": "Quaternius — Easy Enemy Pack",
+    "table": "Dimitrios Savva / Poly Haven — Wood Table"
+  },
+  "files": [
+    {
+      "name": "blocks.png",
+      "bytes": 6756,
+      "sha256": "6cb2d422dcb356ce0855f3608194a578654074f67d26e9d1e41cee153ac2960d"
+    },
+    {
+      "name": "panel.png",
+      "bytes": 919,
+      "sha256": "61be4aea9fd55fcbbbea0f7c8dd6b965e5c383d6eb2d162f747f2d96ad0a9ef8"
+    },
+    {
+      "name": "spider.webp",
+      "bytes": 13874,
+      "sha256": "d2b8c1ff4fa45af3006e74cd1e5fac05cf44ebbf46bebcba8311aef2aa825cf6"
+    },
+    {
+      "name": "table.webp",
+      "bytes": 231134,
+      "sha256": "91d589e7848b3a683eb5dac87bd17be720a2095c7f35d8f2b0f20dfa4783f15c"
+    },
+    {
+      "name": "worker-atlas.webp",
+      "bytes": 402522,
+      "sha256": "175a45e53327dedddea54eb4bfc259e0525c99333719a682dc6c690029b09f51"
+    }
+  ]
+}

@@ -37,7 +37,9 @@ jobs:
       - name: Verify open parking rules and all 100 levels
         run: node scripts/test_parking_all_out.cjs
       - name: Verify ant puzzle rules and all 1200 levels
-        run: node scripts/test_ant_nest.cjs
+        run: |
+          node scripts/test_ant_nest.cjs
+          node scripts/test_ant_art.cjs
       - name: Unit tests and APK
         run: gradle --no-daemon -PappBuildNumber="$GITHUB_RUN_NUMBER" :app:testDebugUnitTest :app:assembleDebug
       - name: Verify signing certificate and app metadata
