@@ -25,12 +25,13 @@
    let s=Math.imul(seed+1,0x9e3779b1)>>>0;
    return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};
   }
-  function frontier(board,w,h){
+  function frontier(board,w,h,guard){
    // Flood fill the connected air, not holes sealed behind an unbroken wall.
    const parent=new Int32Array(board.length);parent.fill(-2);
    const access=new Int32Array(board.length);access.fill(-2);
    const order=[], queue=[];
    const reveal=(i,from)=>{
+    if(guard?.has(i))return;
     if(board[i]<0){if(parent[i]===-2){parent[i]=from;queue.push(i);}}
     else if(access[i]===-2){access[i]=from;order.push(i);}
    };
@@ -48,23 +49,21 @@
   function newState(level){
    return {board:level.board.slice(),w:level.w,h:level.h,
     queues:level.queues.map(q=>q.slice()),slots:Array(SLOTS).fill(null),
-    left:level.tiles,total:level.tiles,lockLeft:level.lock?30:0,lockMask:0};
+    left:level.tiles,total:level.tiles,lockLeft:level.lock?30:0,gate:level.gate??[],gateVersion:level.lock?2:0};
   }
   function clone(s){
    return {...s,board:s.board.slice(),queues:s.queues.map(q=>q.slice()),slots:s.slots.map(x=>x?{...x}:null)};
   }
   function dispatch(s,col,reserved=new Set()){
    const slot=s.slots.findIndex((slot,i)=>!slot&&!reserved.has(i));
-   if(s.lockLeft||!Number.isInteger(col)||!s.queues[col]?.length||slot<0||s.left===0)return false;
+   if(!Number.isInteger(col)||!s.queues[col]?.length||slot<0||s.left===0)return false;
    const box=s.queues[col].shift();s.slots[slot]={...box,left:box.count};return true;
   }
-  function unlockBatch(s,col){
-   if(!Number.isInteger(col)||col<0||col>=COLS||!Number.isInteger(s.lockLeft)||s.lockLeft<10||s.lockLeft>30||((s.lockMask??0)&(1<<col)))return false;
-   s.lockMask=(s.lockMask??0)|(1<<col);s.lockLeft-=10;return true;
+  function reachable(s){
+   return frontier(s.board,s.w,s.h,s.lockLeft?new Set(s.gate):null);
   }
   function settle(s,cap=4){
-   if(s.lockLeft)return [];
-   const jobs=[],f=frontier(s.board,s.w,s.h);
+   const jobs=[],f=reachable(s);
    for(let j=0;j<cap;j++){
     let slot=-1,i=-1;
     for(let delta=0;delta<SLOTS;delta++){
@@ -76,16 +75,17 @@
     if(slot<0)break;
     const team=s.slots[slot], color=team.color;
     s.board[i]=-1;s.left--;team.left--;
+    const gateTile=s.lockLeft>0&&color===2;
+    if(gateTile)s.lockLeft--;
     if(team.left===0)s.slots[slot]=null;
-    jobs.push({i,slot,color,route:f.route(i)});
+    jobs.push({i,slot,color,gateTile,route:f.route(i)});
    }
    return jobs;
   }
   function status(s){
-   if(s.lockLeft)return 'locked';
    if(!s.left)return 'won';
    if(!s.slots.some(Boolean))return s.queues.some(q=>q.length)?'ready':'stuck';
-   const possible=frontier(s.board,s.w,s.h).order.some(i=>s.slots.some(x=>x?.color===s.board[i]));
+   const possible=reachable(s).order.some(i=>s.slots.some(x=>x?.color===s.board[i]));
    if(possible)return 'working';
    return s.slots.every(Boolean)||!s.queues.some(q=>q.length)?'stuck':'ready';
   }
@@ -135,7 +135,7 @@
    return {index,name:DESIGNS[mode],w,h,board,queues,tiles,plan};
   }
   function verify(level){
-   const s=newState(level);s.lockLeft=0;
+   const s=newState(level);
    for(const col of level.plan){
     if(!dispatch(s,col))return false;
     while(settle(s,12).length){}
@@ -178,21 +178,46 @@
     if(!inside(x-1,y)||!inside(x+1,y)||!inside(x,y-1)||!inside(x,y+1))c=8;
     board[y*w+x]=c;
    }
-   const draft=board.slice(),r=rng(9917);let tiles=board.filter(c=>c>=0).length,leftCount=tiles;
-   while(leftCount){
-    const exposed=frontier(draft,w,h).order;
-    if(!exposed.length)throw new Error('Invalid controller art');
-    // Keep each exchange solvable by producing the queue from the same
-    // deterministic exposed-tile order used in play.
-    const color=draft[exposed[0]], item={color,count:0};
-    for(let k=0;k<18;k++){
-     const pick=frontier(draft,w,h).order.find(i=>draft[i]===color);
-     if(pick===undefined)break;
-     draft[pick]=-1;leftCount--;item.count++;
-    }
-    const col=(r()*COLS)|0;queues[col].push(item);plan.push(col);
+   // Leaf-green has exactly 30 collectible tiles: part of the bottom rim,
+   // then two analog-stick clusters initially shielded by neighbouring colors.
+   // All other greenery is teal, so only these real tiles fund the spider lock.
+   const candidates=[];
+   for(let i=0;i<board.length;i++)if(board[i]===2){board[i]=7;candidates.push(i);}
+   const greens=new Set();
+   for(let y=18;y<=25;y++)for(let x of [2,3,41,42]){
+    const i=y*w+x;if(board[i]>=0&&greens.size<12)greens.add(i);
    }
-   return {index:1000,name:'蜘蛛锁 · 霓虹手柄',w,h,board,tiles,queues,plan,lock:true};
+   const middle=candidates.slice().sort((a,b)=>{
+    const rank=i=>Math.abs((i/w|0)-21)*50+Math.min(Math.abs(i%w-17),Math.abs(i%w-28));
+    return rank(a)-rank(b);
+   });
+   for(const i of middle)if(greens.size<30)greens.add(i);
+   if(greens.size<30)for(let y=19;y<=23;y++)for(let x of [16,17,18,27,28,29]){
+    const i=y*w+x;if(board[i]>=0&&greens.size<30)greens.add(i);
+   }
+   if(greens.size!==30)throw new Error('Spider art must have 30 green blocks');
+   for(const i of greens)board[i]=2;
+   const gate=[];
+   for(let y=17;y<=23;y++)for(let x=20;x<=24;x++)gate.push(y*w+x);
+   const tiles=board.filter(c=>c>=0).length;
+   const level={index:1000,name:'蜘蛛锁 · 霓虹手柄',w,h,board,tiles,queues,plan,lock:true,gate};
+   const r=rng(9917);
+   const sim=newState(level);
+   for(let col=0;col<COLS;col++){
+    const team={color:2,count:10};queues[col].push(team);plan.push(col);
+    sim.queues[col].push(team);dispatch(sim,col);while(settle(sim,1).length){}
+   }
+   while(sim.left){
+    const open=reachable(sim).order.filter(i=>sim.board[i]!==2);
+    if(!open.length)throw new Error('Controller lock has no reachable route');
+    const color=sim.board[open[0]],count=Math.min(18,open.filter(i=>sim.board[i]===color).length);
+    const col=(r()*COLS)|0,item={color,count};
+    queues[col].push(item);plan.push(col);
+    sim.queues[col].push(item);
+    if(!dispatch(sim,col))throw new Error('Controller plan filled the staging area');
+    while(settle(sim,1).length){}
+   }
+   return level;
   }
   function generate(index){
    const n=Math.max(1,Math.min(COUNT,Math.floor(Number(index)||1)));
@@ -204,5 +229,5 @@
    // A single color per shell is independently clearable in canonical order.
    return {...levelCandidate(n,0,true),fallback:true};
   }
-  return {COUNT,COLORS,SLOTS,COLS,frontier,newState,clone,dispatch,unlockBatch,settle,status,generate,verify};
+  return {COUNT,COLORS,SLOTS,COLS,frontier,newState,clone,dispatch,reachable,settle,status,generate,verify};
 });

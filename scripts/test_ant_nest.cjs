@@ -19,16 +19,25 @@ assert.ok(dispatch(reserved,0,new Set([0,1,2,3])));
 assert.equal(reserved.slots[4].color,0);
 assert.equal(dispatch(reserved,1,new Set([0,1,2,3])),false);
 const spider=generate(1000),lock=newState(spider);
-assert.equal(status(lock),'locked');
 assert.equal(lock.lockLeft,30);
-assert.equal(dispatch(lock,0),false,'Normal queues wait for the spider lock');
-assert.ok(game.unlockBatch(lock,0));assert.equal(lock.lockLeft,20);
-assert.equal(game.unlockBatch(lock,0),false,'A green queue can only be used once');
-assert.ok(game.unlockBatch(lock,1));assert.equal(lock.lockLeft,10);
-assert.ok(game.unlockBatch(lock,2));assert.equal(lock.lockLeft,0);
-assert.notEqual(status(lock),'locked');
-assert.ok(dispatch(lock,spider.plan[0]));
-assert.ok(settle(lock).length>0);
+assert.equal(lock.board.filter(c=>c===2).length,30,'The gate requires thirty physical green blocks');
+assert.ok(!game.reachable(lock).order.some(i=>lock.board[i]===2),'No green block is reachable at the start');
+for(let i=0;i<3;i++)assert.ok(dispatch(lock,i));
+assert.deepEqual(settle(lock,12),[],'Dispatching green ants does not advance the lock through blocked paths');
+assert.equal(lock.lockLeft,30);
+assert.equal(lock.slots.filter(Boolean).length,3);
+let paid=0;
+for(const col of spider.plan.slice(3)){
+ assert.ok(dispatch(lock,col),'Other colors can go before the lock opens');
+ let jobs;
+ while((jobs=settle(lock,1)).length){
+  for(const job of jobs){
+   if(job.gateTile){assert.equal(job.color,2);assert.ok(job.route.length>=1);paid++;}
+  }
+  assert.equal(lock.lockLeft,30-paid,'Only real green tile pickups advance the lock');
+ }
+}
+assert.equal(paid,30);assert.equal(status(lock),'won');
 const signatures=new Set();
 let deadlocks=0;
 for(let i=1;i<=game.COUNT;i++){

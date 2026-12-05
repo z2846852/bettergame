@@ -3,9 +3,10 @@
  const api=window.AntNest,$=id=>document.getElementById(id),N='http://www.w3.org/2000/svg';
  const svg=$('board'), KEY='better-ant-nest-v1',W=360,H=288,hole=[180,264];
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
- let level,state,history=[],timer=0,generation=0,flights=0,gateRuns=new Map(),gateShown=null,gateFlight=false,gateTimer=0,reserved=new Map(),speed=1,geom,tiles=[],actors,slotNodes=[],cols=[],liveText='';
+ let level,state,history=[],timer=0,generation=0,flights=0,gateInFlight=0,gateShown=null,reserved=new Map(),speed=1,geom,tiles=[],actors,slotNodes=[],cols=[],liveText='';
  const S=(tag,values={})=>{const e=document.createElementNS(N,tag);for(const [k,v] of Object.entries(values))e.setAttribute(k,String(v));return e;};
  function save(){
+  if(flights)return;
   try{const packet=JSON.stringify({index:level.index,speed,state,paceVersion:2});localStorage.setItem(KEY,packet);localStorage.setItem(KEY+'-level-'+level.index,packet);}catch(_){}
  }
  function buttonColors(el,i){
@@ -73,38 +74,9 @@
  }
  function repaintGate(){
   if(!gateShown)return;
-  if(!state.lockLeft){gateShown.g.remove();gateShown=null;return;}
-  const delivered=[...gateRuns.values()].reduce((n,x)=>n+x.delivered,0);
-  gateShown.t.textContent=String(state.lockLeft-delivered);
- }
- function launchGreen(col){
-  const previous=api.clone(state);
-  if(!state.lockLeft||gateRuns.has(col)||((state.lockMask??0)&(1<<col)))return;
-  history.push(previous);
-  if(motion.matches){api.unlockBatch(state,col);repaintGate();save();ui();return;}
-  const run={color:2,slot:col,delivered:0};
-  gateRuns.set(col,run);ui();pumpGate();
- }
- function pumpGate(){
-  if(gateFlight||gateTimer||!gateRuns.size)return;
-  const [col,run]=gateRuns.entries().next().value;
-  const stamp=generation;
-  gateFlight=true;
-  const [tx,ty]=gatePoint(),a=actor(2);
-  const start=performance.now(),duration=820/speed;
-  function animate(now){
-   if(stamp!==generation){a.g.remove();return;}
-   const t=Math.max(0,Math.min(1,(now-start)/duration));
-   const x=hole[0]+(tx-hole[0])*t+Math.sin(t*Math.PI)*12;
-   const y=hole[1]+(ty-hole[1])*t;
-   a.g.setAttribute('transform','translate('+x+' '+y+') rotate(90)');
-   if(t<1){requestAnimationFrame(animate);return;}
-   a.g.remove();gateFlight=false;run.delivered++;
-   if(run.delivered===10){gateRuns.delete(col);api.unlockBatch(state,col);save();}
-   repaintGate();ui();
-   if(gateRuns.size)gateTimer=setTimeout(()=>{gateTimer=0;pumpGate();},80/speed);
-  }
-  requestAnimationFrame(animate);
+  const remaining=state.lockLeft+gateInFlight;
+  if(!remaining){gateShown.g.remove();gateShown=null;return;}
+  gateShown.t.textContent=String(remaining);
  }
  function actor(color){
   const c=api.COLORS[color],g=S('g'), cargo=S('rect',{x:-11,y:-5,width:8,height:8,rx:1.2,fill:c.hex,stroke:c.ink,'stroke-width':1});
@@ -153,29 +125,28 @@
  }
  function ui(){
   const phase=api.status(state),shown=flights?'working':phase;
-  const exposed=new Set(api.frontier(state.board,state.w,state.h).order.map(i=>state.board[i]));
+  const exposed=new Set(api.reachable(state).order.map(i=>state.board[i]));
   $('picture').textContent=level.name;$('level').textContent='第 '+level.index+' / '+api.COUNT+' 关';
   $('count').textContent='还剩 '+(state.left+flights)+' 块';
   const percent=Math.round(100*(state.total-state.left-flights)/state.total);
   $('pct').textContent=percent+'%';$('progress').style.width=percent+'%';
-  $('capacity').textContent=(state.slots.filter(Boolean).length+reserved.size+gateRuns.size)+' / '+api.SLOTS;
+  $('capacity').textContent=(state.slots.filter(Boolean).length+reserved.size)+' / '+api.SLOTS;
   $('undo').disabled=!history.length;$('next').hidden=shown!=='won'||level.index>=api.COUNT;
   $('speed').textContent='速度 '+speed+'×';
-  const words={locked:'蜘蛛锁：派三队各 10 只绿蚂蚁解锁',working:'蚂蚁正在搬运',ready:state.slots.some(Boolean)?'有队伍在等路，试试另一列':'先选一队能搬外层积木的蚂蚁',stuck:'路堵死了：没有队伍能搬。撤销一步，或重来。',won:'全部搬进蚁穴，过关！'};
+  const words={working:'蚂蚁正在搬运',ready:state.lockLeft?(state.slots.some(x=>x?.color===2&&!exposed.has(2))?'绿蚂蚁够不着：先搬开外侧积木':'蜘蛛锁：把 30 块够得着的绿色积木搬回洞里'):state.slots.some(Boolean)?'有队伍在等路，试试另一列':'先选一队能搬外层积木的蚂蚁',stuck:'路堵死了：没有队伍能搬。撤销一步，或重来。',won:'全部搬进蚁穴，过关！'};
   if(words[shown]!==liveText){liveText=words[shown];$('status').textContent=liveText;$('status').className=shown;}
   slotNodes.forEach((el,i)=>{
-   const green=gateRuns.get(i),x=green?{color:2,left:10-green.delivered}:state.slots[i],returning=reserved.get(i),wait=x&&!green&&!exposed.has(x.color);
+   const x=state.slots[i],returning=reserved.get(i),wait=x&&!exposed.has(x.color);
    el.className=(x||returning)?'slot team'+(wait?' waiting':''):'slot';
    buttonColors(el,x?.color??returning?.color);
    if(x)token(el,x.color,x.left);else el.textContent=returning?'回巢':'–';
    el.setAttribute('aria-label',x?api.COLORS[x.color].name+'剩 '+x.left+' 块'+(wait?'，等待通路':''):returning?'搬运中的蚂蚁正在回巢':'空位');
   });
   cols.forEach(({button,preview},i)=>{
-   const green=state.lockLeft>0,spent=((state.lockMask??0)&(1<<i))||gateRuns.has(i);
-   const [normal,peek]=state.queues[i], x=green?(spent?null:{color:2,count:10}):normal,after=green?normal:peek;
+   const [x,after]=state.queues[i];
    button.className=x?'box':'box empty';buttonColors(button,x?.color);
    button.disabled=!x||state.slots.filter(Boolean).length+reserved.size===api.SLOTS||phase==='won'||(phase==='stuck'&&!flights);
-   if(x)token(button,x.color,x.count);else button.textContent=green?'已派出':'空';
+   if(x)token(button,x.color,x.count);else button.textContent='空';
    button.setAttribute('aria-label',x?'第 '+(i+1)+' 列，'+api.COLORS[x.color].name+' '+x.count+' 只蚂蚁':'第 '+(i+1)+' 列已空');
    buttonColors(preview,after?.color);
    if(after)token(preview,after.color,after.count);else preview.textContent='–';
@@ -188,8 +159,8 @@
    timer=0;if(stamp!==generation)return;
    const jobs=api.settle(state, motion.matches?16:1);
    if(!jobs.length){ui();return;}
-   if(motion.matches){for(const j of jobs)tiles[j.i]?.remove();save();ui();pump();return;}
-   flights=jobs.length;
+   if(motion.matches){for(const j of jobs)tiles[j.i]?.remove();repaintGate();save();ui();pump();return;}
+   flights=jobs.length;gateInFlight=jobs.filter(j=>j.gateTile).length;repaintGate();
    for(const j of jobs)if(!state.slots[j.slot]){
     const old=reserved.get(j.slot);
     reserved.set(j.slot,{color:j.color,pending:(old?.pending??0)+1});
@@ -197,15 +168,14 @@
    ui();
    for(const j of jobs)flight(j,stamp,()=>{
     if(stamp!==generation)return;
-    flights--;
+    flights--;if(j.gateTile){gateInFlight--;repaintGate();}
     const team=reserved.get(j.slot);if(team&&--team.pending===0)reserved.delete(j.slot);
     ui();if(!flights){save();pump();}
    });
   },motion.matches?4:75/speed);
  }
- function stop(){clearTimeout(timer);clearTimeout(gateTimer);timer=gateTimer=0;generation++;flights=0;gateFlight=false;reserved.clear();gateRuns.clear();}
+ function stop(){clearTimeout(timer);timer=0;generation++;flights=gateInFlight=0;reserved.clear();}
  function tap(i){
-  if(state.lockLeft){launchGreen(i);return;}
   const previous=api.clone(state);
   if(!api.dispatch(state,i,reserved))return;
   history.push(previous);save();ui();pump();
@@ -216,11 +186,13 @@
   redrawBoard();save();ui();pump();
  }
  function valid(s,l){
-  if(l.lock&&(![0,10,20,30].includes(s.lockLeft)||!Number.isInteger(s.lockMask)||s.lockMask<0||s.lockMask>7||30-10*[0,1,2].filter(k=>s.lockMask&(1<<k)).length!==s.lockLeft))return false;
+  if(l.lock&&(s.gateVersion!==2||!Number.isInteger(s.lockLeft)||s.lockLeft<0||s.lockLeft>30||
+     !Array.isArray(s.gate)||s.gate.length!==l.gate.length||!s.gate.every((i,k)=>i===l.gate[k])))return false;
   if(!l.lock&&s.lockLeft)return false;
   if(s.w!==l.w||s.h!==l.h||s.total!==l.tiles||s.board?.length!==l.board.length||s.slots?.length!==api.SLOTS||s.queues?.length!==api.COLS)return false;
   const remaining=Array(api.COLORS.length).fill(0);
   for(let i=0;i<s.board.length;i++){const c=s.board[i];if(c===-1)continue;if(c!==l.board[i])return false;remaining[c]++;}
+  if(l.lock&&remaining[2]!==s.lockLeft)return false;
   if(remaining.reduce((a,b)=>a+b,0)!==s.left||!s.queues.every(Array.isArray))return false;
   const quotas=Array(api.COLORS.length).fill(0);
   for(const x of [...s.queues.flat(),...s.slots.filter(Boolean)]){
