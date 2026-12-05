@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>蚂蚁搬家</title><link rel="stylesheet" href="style.css"><script src="engine.js" defer></script><script src="game.js" defer></script></head>
+<body><main>
+ <header>
+  <div><p class="eyebrow">BETTER GAME · 离线益智</p><h1>蚂蚁搬家</h1></div>
+  <button id="speed" type="button" aria-label="播放速度">速度 2×</button>
+ </header>
+ <section class="tray" aria-label="积木盘">
+  <div class="tray-label"><strong id="picture">图案</strong><span id="count"></span></div>
+  <div id="scene"><svg id="board" role="img" aria-label="彩色积木和蚂蚁搬运路线"></svg></div>
+  <div class="tray-bottom"><span id="level"></span><div class="meter" aria-hidden="true"><i id="progress"></i></div><span id="pct"></span></div>
+ </section>
+ <section class="deck" aria-labelledby="slot-label">
+  <div class="deck-label"><strong id="slot-label">出发格</strong><span id="capacity"></span></div>
+  <div id="slots" class="slots"></div>
+  <p id="status" role="status" aria-live="polite"></p>
+ </section>
+ <section class="deck queue" aria-labelledby="queue-label">
+  <div class="deck-label"><strong id="queue-label">待出发</strong><span>点每列最前面的队伍</span></div>
+  <div id="queues" class="queues"></div>
+ </section>
+ <div class="actions"><button type="button" id="undo">↶ 撤销</button><button type="button" id="reset">重来</button>
+   <button type="button" id="next" class="primary" hidden>下一关 →</button></div>
+ <details><summary>怎么玩</summary><p>数字是这队还能搬几块。蚂蚁只能沿着连到外面的空路搬同色积木。够不着时会在出发格等，路一通就继续搬。五格都占满、又没有队伍能搬，就得撤销或重来。</p></details>
+</main></body></html>

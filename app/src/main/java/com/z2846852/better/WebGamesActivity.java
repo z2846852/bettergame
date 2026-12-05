@@ -56,6 +56,7 @@ public final class WebGamesActivity extends Activity {
         });
         String launch=getIntent().getStringExtra("mode");
         String page="puzzle_parking".equals(launch)?"https://"+HOST+"/assets/puzzles/parking/index.html":
+            "puzzle_ants".equals(launch)?"https://"+HOST+"/assets/puzzles/ants/index.html":
             "puzzle_shove".equals(launch)?"https://"+HOST+"/assets/puzzles/shove/index.html":HOME;
         if(saved==null || web.restoreState(saved)==null)web.loadUrl(page);
     }

@@ -35,6 +35,7 @@ public final class MainActivity extends Activity {
         header(root,"游戏库");
         card(root,"48 款离线小游戏","益智、消除、排序、休闲街机","webgames",R.drawable.game_kit_library,0xFF78E6EA);
         card(root,"停车场挑战","100 关 · 所有车开走才过关","puzzle_parking",R.drawable.game_kit_navigation,0xFFFFD477);
+        card(root,"蚂蚁搬家","1,200 关 · 五个出发格 · 同色搬运","puzzle_ants",R.drawable.game_kit_boxes,0xFFF1A88E);
         card(root,"推箱子挑战","滑动搬箱 · 随机关卡 · 可撤销","puzzle_shove",R.drawable.game_kit_boxes,0xFF84DEA7);
         card(root,"1024 · 倾斜合成球","连续投球 · 障碍挑战","physics",R.drawable.game_kit_boxes,0xFF84DEA7);
         card(root,"雷电 · 弹幕射击","火力升级 · 首领 · 连击","arcade",R.drawable.game_kit_navigation,0xFF89B9FF);
