@@ -3,10 +3,10 @@
  const api=window.AntNest,$=id=>document.getElementById(id),N='http://www.w3.org/2000/svg';
  const svg=$('board'), KEY='better-ant-nest-v1',W=360,H=288,hole=[180,264];
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
- let level,state,history=[],timer=0,generation=0,flights=0,gateRuns=new Map(),gateShown=null,reserved=new Map(),speed=2,geom,tiles=[],actors,slotNodes=[],cols=[],liveText='';
+ let level,state,history=[],timer=0,generation=0,flights=0,gateRuns=new Map(),gateShown=null,gateFlight=false,gateTimer=0,reserved=new Map(),speed=1,geom,tiles=[],actors,slotNodes=[],cols=[],liveText='';
  const S=(tag,values={})=>{const e=document.createElementNS(N,tag);for(const [k,v] of Object.entries(values))e.setAttribute(k,String(v));return e;};
  function save(){
-  try{const packet=JSON.stringify({index:level.index,speed,state});localStorage.setItem(KEY,packet);localStorage.setItem(KEY+'-level-'+level.index,packet);}catch(_){}
+  try{const packet=JSON.stringify({index:level.index,speed,state,paceVersion:2});localStorage.setItem(KEY,packet);localStorage.setItem(KEY+'-level-'+level.index,packet);}catch(_){}
  }
  function buttonColors(el,i){
   const c=api.COLORS[i];
@@ -83,25 +83,28 @@
   history.push(previous);
   if(motion.matches){api.unlockBatch(state,col);repaintGate();save();ui();return;}
   const run={color:2,slot:col,delivered:0};
-  const stamp=generation;gateRuns.set(col,run);ui();
-  const [tx,ty]=gatePoint();
-  for(let k=0;k<10;k++){
-   const a=actor(2);a.g.style.visibility='hidden';
-   const start=performance.now()+k*60/speed;
-   function animate(now){
-    if(stamp!==generation){a.g.remove();return;}
-    if(now<start){requestAnimationFrame(animate);return;}
-    const t=Math.min(1,(now-start)/(700/speed)),x=hole[0]+(tx-hole[0])*t+Math.sin(t*Math.PI)*(col-1)*20;
-    const y=hole[1]+(ty-hole[1])*t;
-    a.g.style.visibility='visible';
-    a.g.setAttribute('transform','translate('+x+' '+y+') rotate(90)');
-    if(t<1){requestAnimationFrame(animate);return;}
-    a.g.remove();run.delivered++;
-    if(run.delivered===10){gateRuns.delete(col);api.unlockBatch(state,col);save();}
-    repaintGate();ui();
-   }
-   requestAnimationFrame(animate);
+  gateRuns.set(col,run);ui();pumpGate();
+ }
+ function pumpGate(){
+  if(gateFlight||gateTimer||!gateRuns.size)return;
+  const [col,run]=gateRuns.entries().next().value;
+  const stamp=generation;
+  gateFlight=true;
+  const [tx,ty]=gatePoint(),a=actor(2);
+  const start=performance.now(),duration=820/speed;
+  function animate(now){
+   if(stamp!==generation){a.g.remove();return;}
+   const t=Math.max(0,Math.min(1,(now-start)/duration));
+   const x=hole[0]+(tx-hole[0])*t+Math.sin(t*Math.PI)*12;
+   const y=hole[1]+(ty-hole[1])*t;
+   a.g.setAttribute('transform','translate('+x+' '+y+') rotate(90)');
+   if(t<1){requestAnimationFrame(animate);return;}
+   a.g.remove();gateFlight=false;run.delivered++;
+   if(run.delivered===10){gateRuns.delete(col);api.unlockBatch(state,col);save();}
+   repaintGate();ui();
+   if(gateRuns.size)gateTimer=setTimeout(()=>{gateTimer=0;pumpGate();},80/speed);
   }
+  requestAnimationFrame(animate);
  }
  function actor(color){
   const c=api.COLORS[color],g=S('g'), cargo=S('rect',{x:-11,y:-5,width:8,height:8,rx:1.2,fill:c.hex,stroke:c.ink,'stroke-width':1});
@@ -183,7 +186,7 @@
   const stamp=generation;
   timer=setTimeout(()=>{
    timer=0;if(stamp!==generation)return;
-   const jobs=api.settle(state, motion.matches?16:4);
+   const jobs=api.settle(state, motion.matches?16:1);
    if(!jobs.length){ui();return;}
    if(motion.matches){for(const j of jobs)tiles[j.i]?.remove();save();ui();pump();return;}
    flights=jobs.length;
@@ -200,7 +203,7 @@
    });
   },motion.matches?4:75/speed);
  }
- function stop(){clearTimeout(timer);timer=0;generation++;flights=0;reserved.clear();gateRuns.clear();}
+ function stop(){clearTimeout(timer);clearTimeout(gateTimer);timer=gateTimer=0;generation++;flights=0;gateFlight=false;reserved.clear();gateRuns.clear();}
  function tap(i){
   if(state.lockLeft){launchGreen(i);return;}
   const previous=api.clone(state);
@@ -245,6 +248,6 @@
  $('next').onclick=()=>{if(!flights&&state.left===0&&level.index<api.COUNT)start(level.index+1);};
  loadButtons();
  let data;try{data=JSON.parse(localStorage.getItem(KEY));}catch(_){}
- if([1,2,3].includes(data?.speed))speed=data.speed;
+ if(data?.paceVersion===2&&[1,2,3].includes(data.speed))speed=data.speed;
  start(data?.index||1,data?.state);
 })();
