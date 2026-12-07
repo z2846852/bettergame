@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
@@ -33,6 +34,11 @@ public final class MainActivity extends Activity {
         ImageView ship=new ImageView(this);ship.setImageBitmap(VirusArt.shipPreview(this,VirusArt.ARES,true));ship.setScaleType(ImageView.ScaleType.FIT_CENTER);ship.setContentDescription("战机");head.addView(ship,new LinearLayout.LayoutParams(dp(80),dp(80)));hero.addView(head);
         Button play=Ui.button(this,"进入工坊  ›",Ui.ACCENT);Ui.primary(play);LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-1,dp(50));action.topMargin=dp(12);hero.addView(play,action);play.setOnClickListener(v->open("virus"));
         header(root,"游戏库");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && BetterFeatureUsage.available()) {
+            Button usage = Ui.button(this, "功能使用统计", Ui.PANEL);
+            root.addView(usage, new LinearLayout.LayoutParams(-1, dp(48)));
+            usage.setOnClickListener(v -> BetterFeatureUsage.show(this));
+        }
         card(root,"48 款离线小游戏","益智、消除、排序、休闲街机","webgames",R.drawable.game_kit_library,0xFF78E6EA);
         card(root,"停车场挑战","100 关 · 所有车开走才过关","puzzle_parking",R.drawable.game_kit_navigation,0xFFFFD477);
         card(root,"蚂蚁搬家","1,200 关 · 五个出发格 · 同色搬运","puzzle_ants",R.drawable.game_kit_boxes,0xFFF1A88E);
@@ -43,6 +49,11 @@ public final class MainActivity extends Activity {
         card(root,"后室 · 广角逃脱","双摇杆 · 迷宫 · 地图","maze",R.drawable.game_kit_compass,0xFFC9AEF8);
         card(root,"无垠宇宙","缩放 · 漫游 · 星体收藏","orbit",R.drawable.game_kit_orbit,0xFFFFD477);
     }
+    @Override protected void onStart() {
+        super.onStart();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) BetterFeatureUsage.onOpen(this);
+    }
+
     private void header(LinearLayout parent,String value){TextView t=text(value,14,Ui.MUTED,true);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(18);p.bottomMargin=dp(8);parent.addView(t,p);}
     private void card(LinearLayout root,String name,String description,String mode,int icon,int accent){
         LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(12),dp(10),dp(12),dp(10));
@@ -52,5 +63,7 @@ public final class MainActivity extends Activity {
         TextView arrow=text("›",24,Ui.MUTED,false);item.addView(arrow);item.setContentDescription(name+"，"+description);item.setOnClickListener(v->open(mode));
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.bottomMargin=dp(6);root.addView(item,ip);
     }
-    private void open(String mode){Intent i=new Intent(this,mode.equals("virus")?VirusActivity.class:(mode.equals("webgames")||mode.startsWith("puzzle_"))?WebGamesActivity.class:DemoActivity.class);i.putExtra("mode",mode);startActivity(i);}
+    private void open(String mode){Intent i=new Intent(this,mode.equals("virus")?VirusActivity.class:(mode.equals("webgames")||mode.startsWith("puzzle_"))?WebGamesActivity.class:DemoActivity.class);i.putExtra("mode",mode);startActivity(i);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) BetterFeatureUsage.recordMode(this, mode);
+    }
 }
