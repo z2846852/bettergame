@@ -35,7 +35,7 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlin.concurrent.thread
 
 internal class UpdateManager(private val activity: MainActivity) {
-    private val repo = "https://api.github.com/repos/z2846852/better"
+    private val repo = "https://api.github.com/repos/z2846852/bettergame"
     private val prefs = activity.getSharedPreferences("game-update",0)
     private val keyName = "game-pat-v1"
     private val dir = File(activity.cacheDir,"updates")
@@ -46,11 +46,23 @@ internal class UpdateManager(private val activity: MainActivity) {
     private var panel:AlertDialog?=null
     private var label:TextView?=null
     private var details:TextView?=null
+    private var versionInfo:TextView?=null
     private var bar:ProgressBar?=null
     private fun size(n:Long)=Formatter.formatShortFileSize(activity,n)
-    init { VersionHistory.label(activity) }
+    init { recordInstalledVersion() }
+    /** Call on host startup, including launches that do not open the updater. */
+    fun recordInstalledVersion() {
+        val state=InstalledVersionHistory.observe(BuildConfig.VERSION_NAME,prefs.getString("observed_version",null),prefs.getString("previous_version",null))
+        if(prefs.getString("observed_version",null)!=state.current || prefs.getString("previous_version",null)!=state.previous)
+            prefs.edit().putString("observed_version",state.current).putString("previous_version",state.previous).commit()
+    }
+    fun versionSummary():String {
+        recordInstalledVersion()
+        return InstalledVersionHistory.summary(BuildConfig.VERSION_NAME,prefs.getString("previous_version",null))
+    }
     private fun render(){
         panel?.setTitle("检查并更新 · "+BuildConfig.VERSION_NAME+(if(target.isEmpty())"" else " → "+target))
+        versionInfo?.text=versionSummary()
         label?.text=state.label
         val t=state
         bar?.isIndeterminate=t.total<=0
@@ -71,13 +83,14 @@ internal class UpdateManager(private val activity: MainActivity) {
             val pad=(20*resources.displayMetrics.density).toInt()
             setPadding(pad,pad/2,pad,pad/2)
         }
+        versionInfo=TextView(activity).also{box.addView(it)}
         label=TextView(activity).also{box.addView(it)}
         bar=ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal).apply{max=1000}.also{box.addView(it)}
         details=TextView(activity).also{box.addView(it)}
         panel=AlertDialog.Builder(activity).setView(box).create()
         panel?.show();render()
     }
-    private fun closeProgress(){panel?.dismiss();panel=null;label=null;bar=null;details=null}
+    private fun closeProgress(){panel?.dismiss();panel=null;label=null;bar=null;details=null;versionInfo=null}
 
     private var pendingApk:File?=null
     private val installPrefs=activity.getSharedPreferences("game-install",0)
@@ -103,6 +116,7 @@ internal class UpdateManager(private val activity: MainActivity) {
     /** MyKit one-tap update contract, preserving legacy package and encrypted PAT storage. */
     fun menu() = checkAndUpdate()
     fun checkAndUpdate() {
+        recordInstalledVersion()
         if(running){showProgress();return}
         if(!prefs.contains("pat")){configure(true);return}
         // Always check the latest published target. A cached APK is reused only after matching its hash.
@@ -111,7 +125,7 @@ internal class UpdateManager(private val activity: MainActivity) {
     fun credentials() = configure(false)
     private fun configure(startUpdate:Boolean) {
         val input=EditText(activity).apply { hint="fine-grained PAT · Contents: Read-only"; inputType=129 }
-        AlertDialog.Builder(activity).setTitle("GitHub 私有仓库访问").setMessage("仅授权 better 仓库的 Contents 读取权限。PAT 加密保存在本机，不传给其他玩家。")
+        AlertDialog.Builder(activity).setTitle("GitHub 私有仓库访问").setMessage("仅授权 bettergame 仓库的 Contents 读取权限。PAT 加密保存在本机，不传给其他玩家。")
             .setView(input).setPositiveButton("保存"){_,_->try{saveToken(input.text.toString().trim());toast("已保存");if(startUpdate && (prefs.contains("pat")))update()}catch(e:Exception){toast("保存失败")}}
             .setNeutralButton("清除"){_,_->saveToken("");toast("PAT 已清除")}
             .setNegativeButton("取消",null).show()
@@ -386,6 +400,7 @@ internal class UpdateManager(private val activity: MainActivity) {
                 setSize(apk.length())
                 if(Build.VERSION.SDK_INT>=31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
             }
+            recordInstalledVersion()
             sessionId=installer.createSession(params)
             installer.openSession(sessionId).use { session ->
                 session.openWrite("base.apk",0,apk.length()).use { out ->
@@ -439,4 +454,16 @@ class InstallResultReceiver:BroadcastReceiver(){
         prefs.edit().putString("last_result",result).apply()
         Toast.makeText(context,if(status==PackageInstaller.STATUS_SUCCESS)"安装成功" else "安装失败："+result,Toast.LENGTH_LONG).show()
     }
+}
+
+
+/** Last actually observed installed version, not the previous published release. */
+internal object InstalledVersionHistory {
+    data class State(val current:String,val previous:String?)
+    fun observe(current:String,observed:String?,previous:String?):State {
+        val knownPrevious=previous?.takeIf{it.isNotBlank()&&it!=current}
+        return State(current,if(observed.isNullOrBlank()||observed==current)knownPrevious else observed)
+    }
+    fun summary(current:String,previous:String?):String =
+        "上次版本："+(previous?.takeIf{it.isNotBlank()&&it!=current}?:"未知（尚无本机记录）")+"  ·  当前版本："+current
 }

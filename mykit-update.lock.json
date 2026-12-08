@@ -1,6 +1,6 @@
 {
   "source": "z2846852/mykit",
-  "commit": "6b4d60d509a3d181f7bf01b06dfefb265d046656",
+  "commit": "9394f8b6b4b5a36caf4b3f6bb4f549c9e69edd59",
   "profile": "game",
   "sourcePath": "compat/legacy-native/UpdateManager.kt.template",
   "destination": "app/src/main/java/com/z2846852/better/UpdateManager.kt"
