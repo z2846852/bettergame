@@ -5,3 +5,9 @@ Authorized development and QA only. The screen uses the Android documented Locat
 Map UI: osmdroid 6.1.20 (Apache-2.0), OSM map tiles with attribution. No bulk downloads. See https://operations.osmfoundation.org/policies/tiles/. The generic China overview is not the user's device location. Network map requests reveal the viewed area to the map service. Domestic map providers require authorized credentials and appropriate coordinate handling; this initial version does not integrate a domestic map SDK. See https://developer.android.com/reference/android/location/LocationManager.
 
 Acceptance: compile, grant mock app authorization, test dragging and manual coordinates, confirm the mock flag in an authorized test client, check removal after leaving the screen, test denied authorization and offline coordinate entry. No device test performed yet.
+
+## Map selection improvements
+- Last map center and zoom are restored from private local preferences; opening the screen never starts a test automatically.
+- History records up to 100 distinct explicitly applied test points, newest first, only after the initial provider update succeeds. Favorites store up to 100 user-selected named points. Each list supports map preview, deletion and confirmed clearing. No real location is collected and these records are not uploaded.
+- Search uses Android Geocoder on a worker thread, only when the user submits a query; the system provider may process the query remotely. Availability and accuracy depend on the device and network. Manual coordinates and map dragging remain available. No API key or direct domestic POI provider is integrated yet.
+- The map dependency can be resolved from Google's official Maven Central mirror scoped to org.osmdroid, addressing the previous CI HTTP 429.
