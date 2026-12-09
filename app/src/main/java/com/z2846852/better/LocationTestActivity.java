@@ -3,6 +3,7 @@ package com.z2846852.better;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.location.Location;
 import android.location.LocationManager;
@@ -35,6 +36,7 @@ import java.util.Locale;
 public final class LocationTestActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private MapView map;
+    private SharedPreferences mapState;
     private TextView coordinates, status;
     private LocationManager manager;
     private boolean active, ownsProvider;
@@ -61,6 +63,7 @@ public final class LocationTestActivity extends Activity {
     private int dp(float v) { return Ui.dp(this,v); }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        mapState=getSharedPreferences("location_test_viewport",MODE_PRIVATE);
         manager=(LocationManager)getSystemService(LOCATION_SERVICE);
         Configuration.getInstance().setUserAgentValue("BetterGame-LocationTest/1.0 (https://github.com/z2846852/bettergame)");
         Configuration.getInstance().setOsmdroidBasePath(new File(getCacheDir(),"location-test-map"));
@@ -111,13 +114,25 @@ public final class LocationTestActivity extends Activity {
         TextView help=new TextView(this);
         help.setText("仅用于获授权的定位开发测试。拖动地图只预览坐标；首次需在系统开发者选项选择 Game。返回、锁屏或离开页面即停止。");
         root.addView(help);
-        map.getController().setZoom(5.0);
-        map.getController().setCenter(new GeoPoint(35.0,105.0));
+        map.getController().setZoom(savedNumber("zoom",5.0,1.0,19.0));
+        map.getController().setCenter(new GeoPoint(savedNumber("latitude",35.0,-85.0511,85.0511),
+            savedNumber("longitude",105.0,-180.0,180.0)));
         map.addMapListener(new MapListener() {
             @Override public boolean onScroll(ScrollEvent e){readCenter();return false;}
             @Override public boolean onZoom(ZoomEvent e){readCenter();return false;}
         });
         map.post(this::readCenter);
+    }
+    private double savedNumber(String key,double fallback,double min,double max){
+        double v=Double.longBitsToDouble(mapState.getLong(key,Double.doubleToLongBits(fallback)));
+        return Double.isFinite(v)&&v>=min&&v<=max?v:fallback;
+    }
+    private void saveViewport(){
+        if(map==null)return;
+        readCenter();
+        mapState.edit().putLong("latitude",Double.doubleToLongBits(selectedLat))
+            .putLong("longitude",Double.doubleToLongBits(selectedLon))
+            .putLong("zoom",Double.doubleToLongBits(map.getZoomLevelDouble())).apply();
     }
     private void button(LinearLayout row,String text,android.view.View.OnClickListener listener){
         Button b=new Button(this);b.setText(text);b.setOnClickListener(listener);
@@ -179,6 +194,6 @@ public final class LocationTestActivity extends Activity {
         status.setText(message);
     }
     @Override protected void onResume(){super.onResume();map.onResume();}
-    @Override protected void onPause(){stopTest("已停止测试");map.onPause();super.onPause();}
+    @Override protected void onPause(){saveViewport();stopTest("已停止测试");map.onPause();super.onPause();}
     @Override protected void onDestroy(){if(ownsProvider)stopTest("已停止测试");map.onDetach();super.onDestroy();}
 }
