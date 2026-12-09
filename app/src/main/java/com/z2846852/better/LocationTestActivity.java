@@ -25,6 +25,10 @@ import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 import java.io.File;
 import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.text.DateFormat;
+import java.util.Date;
 
 /**
  * Foreground-only Android developer location test.
@@ -111,6 +115,10 @@ public final class LocationTestActivity extends Activity {
         LinearLayout actions=new LinearLayout(this);root.addView(actions);
         button(actions,"开始 / 更新测试",v->startTest());
         button(actions,"停止 / 恢复",v->stopTest("已停止测试"));
+        LinearLayout places=new LinearLayout(this);root.addView(places);
+        button(places,"历史",v->showPlaces("history","历史测试位置"));
+        button(places,"收藏",v->showPlaces("favorites","收藏地点"));
+        button(places,"收藏此处",v->favoritePoint());
         TextView help=new TextView(this);
         help.setText("仅用于获授权的定位开发测试。拖动地图只预览坐标；首次需在系统开发者选项选择 Game。返回、锁屏或离开页面即停止。");
         root.addView(help);
@@ -144,6 +152,64 @@ public final class LocationTestActivity extends Activity {
         selectedLon=((lon+180)%360+360)%360-180;
         coordinates.setText(String.format(Locale.US,"WGS-84  %s %.6f°   %s %.6f°",
             selectedLat<0?"S":"N",Math.abs(selectedLat),selectedLon<0?"W":"E",Math.abs(selectedLon)));
+    }
+    // Store only explicitly selected test points on this device; never read actual device location.
+    private JSONArray places(String key){
+        try{return new JSONArray(mapState.getString(key,"[]"));}
+        catch(org.json.JSONException e){return new JSONArray();}
+    }
+    private String pointLabel(double la,double lo){
+        return String.format(Locale.US,"%.6f, %.6f",la,lo);
+    }
+    private void rememberPlace(String key,double la,double lo,String name){
+        try{
+            JSONObject item=new JSONObject();
+            item.put("lat",la);item.put("lon",lo);item.put("name",name);item.put("time",System.currentTimeMillis());
+            JSONArray old=places(key),next=new JSONArray();next.put(item);
+            for(int i=0;i<old.length()&&next.length()<100;i++){
+                JSONObject p=old.optJSONObject(i);if(p==null)continue;
+                if(Math.abs(p.optDouble("lat")-la)<0.000001&&Math.abs(p.optDouble("lon")-lo)<0.000001)continue;
+                next.put(p);
+            }
+            mapState.edit().putString(key,next.toString()).apply();
+        }catch(org.json.JSONException e){Toast.makeText(this,"保存失败",Toast.LENGTH_SHORT).show();}
+    }
+    private void favoritePoint(){
+        readCenter();
+        final double la=selectedLat,lo=selectedLon;
+        EditText input=new EditText(this);input.setSingleLine(true);input.setHint(pointLabel(la,lo));
+        new AlertDialog.Builder(this).setTitle("收藏选点").setView(input)
+            .setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{
+                rememberPlace("favorites",la,lo,input.getText().toString().trim());
+                Toast.makeText(this,"已收藏",Toast.LENGTH_SHORT).show();
+            }).show();
+    }
+    private void showPlaces(String key,String title){
+        JSONArray items=places(key);
+        if(items.length()==0){new AlertDialog.Builder(this).setTitle(title).setMessage("暂无记录").setPositiveButton("关闭",null).show();return;}
+        String[] names=new String[items.length()];
+        for(int i=0;i<names.length;i++){
+            JSONObject p=items.optJSONObject(i);
+            if(p==null){names[i]="无效记录";continue;}
+            String n=p.optString("name");
+            names[i]=(n.isEmpty()?"":n+"\n")+pointLabel(p.optDouble("lat"),p.optDouble("lon"))+
+                ("history".equals(key)?"\n"+DateFormat.getDateTimeInstance().format(new Date(p.optLong("time"))):"");
+        }
+        new AlertDialog.Builder(this).setTitle(title).setItems(names,(d,i)->{
+            JSONObject p=items.optJSONObject(i);if(p==null)return;
+            new AlertDialog.Builder(this).setTitle(names[i]).setItems(new String[]{"在地图中查看","删除此条"},(dd,action)->{
+                if(action==0){
+                    double la=p.optDouble("lat"),lo=p.optDouble("lon");
+                    if(Double.isFinite(la)&&Double.isFinite(lo)&&Math.abs(la)<=85.0511&&Math.abs(lo)<=180){
+                        map.getController().setZoom(16.0);map.getController().setCenter(new GeoPoint(la,lo));readCenter();saveViewport();
+                    }
+                }else{
+                    JSONArray next=new JSONArray();for(int j=0;j<items.length();j++)if(j!=i)next.put(items.opt(j));
+                    mapState.edit().putString(key,next.toString()).apply();showPlaces(key,title);
+                }
+            }).show();
+        }).setNegativeButton("关闭",null).setNeutralButton("清空",(d,w)->new AlertDialog.Builder(this)
+            .setTitle("清空"+title+"？").setNegativeButton("取消",null).setPositiveButton("清空",(dd,ww)->mapState.edit().remove(key).apply()).show()).show();
     }
     private void editPoint(){
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
@@ -183,6 +249,7 @@ public final class LocationTestActivity extends Activity {
             handler.removeCallbacks(tick);
             status.setText(String.format(Locale.US,"测试中（模拟标记保留）：%.6f, %.6f",testLat,testLon));
             tick.run();
+            if(active)rememberPlace("history",selectedLat,selectedLon,"");
         }catch(RuntimeException e){stopTest("无法启动：请选择 Game 为模拟位置应用");}
     }
     private void stopTest(String message){
