@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.location.Location;
+import android.location.Address;
+import android.location.Geocoder;
 import android.location.LocationManager;
 import android.location.Criteria;
 import android.os.Bundle;
@@ -25,6 +27,10 @@ import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 import java.io.File;
 import java.util.Locale;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.text.DateFormat;
@@ -40,6 +46,8 @@ import java.util.Date;
 public final class LocationTestActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private MapView map;
+    private final ExecutorService searchExecutor=Executors.newSingleThreadExecutor();
+    private boolean searching;
     private SharedPreferences mapState;
     private TextView coordinates, status;
     private LocationManager manager;
@@ -83,6 +91,8 @@ public final class LocationTestActivity extends Activity {
         status=new TextView(this);
         status.setText("未启动；离开此页自动停止");
         root.addView(status);
+        LinearLayout searchRow=new LinearLayout(this);root.addView(searchRow);
+        button(searchRow,"搜索地点 / 地址",v->searchPlace());
         FrameLayout frame=new FrameLayout(this);
         map=new MapView(this);
         map.setTileSource(TileSourceFactory.MAPNIK);
@@ -211,6 +221,50 @@ public final class LocationTestActivity extends Activity {
         }).setNegativeButton("关闭",null).setNeutralButton("清空",(d,w)->new AlertDialog.Builder(this)
             .setTitle("清空"+title+"？").setNegativeButton("取消",null).setPositiveButton("清空",(dd,ww)->mapState.edit().remove(key).apply()).show()).show();
     }
+    private void searchPlace(){
+        if(searching){Toast.makeText(this,"正在搜索",Toast.LENGTH_SHORT).show();return;}
+        if(!Geocoder.isPresent()){
+            new AlertDialog.Builder(this).setTitle("地址搜索不可用").setMessage("本机没有地理编码服务，请使用手动坐标或地图选点。").setPositiveButton("关闭",null).show();return;
+        }
+        EditText field=new EditText(this);field.setSingleLine(true);field.setHint("城市、道路、公共地点");
+        new AlertDialog.Builder(this).setTitle("搜索地点").setMessage("主动提交的关键词将交由系统地理编码服务处理。")
+            .setView(field).setNegativeButton("取消",null).setPositiveButton("搜索",(d,w)->{
+                String query=field.getText().toString().trim();
+                if(query.isEmpty())return;
+                searching=true;
+                Toast.makeText(this,"正在搜索地点",Toast.LENGTH_SHORT).show();
+                searchExecutor.execute(()->{
+                    List<Address> results=null;String error=null;
+                    try{results=new Geocoder(getApplicationContext(),Locale.SIMPLIFIED_CHINESE).getFromLocationName(query,10);}
+                    catch(Exception e){error="搜索服务不可用，请检查网络或使用手动坐标";}
+                    final List<Address> found=results;final String failure=error;
+                    runOnUiThread(()->{
+                        searching=false;
+                        if(isFinishing()||isDestroyed())return;
+                        showSearchResults(found,failure);
+                    });
+                });
+            }).show();
+    }
+    private void showSearchResults(List<Address> found,String error){
+        ArrayList<Address> valid=new ArrayList<>();
+        ArrayList<String> labels=new ArrayList<>();
+        if(found!=null)for(Address a:found){
+            if(a==null||!a.hasLatitude()||!a.hasLongitude())continue;
+            double la=a.getLatitude(),lo=a.getLongitude();
+            if(!Double.isFinite(la)||!Double.isFinite(lo)||Math.abs(la)>85.0511||Math.abs(lo)>180)continue;
+            String name=a.getAddressLine(0);if(name==null)name=a.getFeatureName();
+            valid.add(a);labels.add((name==null?"搜索结果":name)+"\n"+pointLabel(la,lo));
+        }
+        if(valid.isEmpty()){
+            new AlertDialog.Builder(this).setTitle("未找到地点").setMessage(error==null?"系统服务没有返回匹配结果，可尝试更完整的地址。":error).setPositiveButton("关闭",null).show();return;
+        }
+        new AlertDialog.Builder(this).setTitle("搜索结果").setItems(labels.toArray(new String[0]),(d,i)->{
+            Address a=valid.get(i);
+            map.getController().setZoom(16.0);map.getController().setCenter(new GeoPoint(a.getLatitude(),a.getLongitude()));
+            readCenter();saveViewport();
+        }).setNegativeButton("取消",null).show();
+    }
     private void editPoint(){
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
         EditText latitude=new EditText(this),longitude=new EditText(this);
@@ -262,5 +316,5 @@ public final class LocationTestActivity extends Activity {
     }
     @Override protected void onResume(){super.onResume();map.onResume();}
     @Override protected void onPause(){saveViewport();stopTest("已停止测试");map.onPause();super.onPause();}
-    @Override protected void onDestroy(){if(ownsProvider)stopTest("已停止测试");map.onDetach();super.onDestroy();}
+    @Override protected void onDestroy(){searchExecutor.shutdownNow();if(ownsProvider)stopTest("已停止测试");map.onDetach();super.onDestroy();}
 }
