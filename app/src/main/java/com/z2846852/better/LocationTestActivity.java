@@ -1,10 +1,13 @@
 package com.z2846852.better;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.location.Location;
 import android.location.Address;
 import android.location.Geocoder;
@@ -34,6 +37,7 @@ import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.text.DateFormat;
+import java.text.SimpleDateFormat;
 import java.util.Date;
 
 /**
@@ -49,7 +53,11 @@ public final class LocationTestActivity extends Activity {
     private final ExecutorService searchExecutor=Executors.newSingleThreadExecutor();
     private boolean searching;
     private SharedPreferences mapState;
-    private TextView coordinates, status;
+    private static final int READBACK_PERMISSION = 42;
+    private TextView coordinates, status, readback;
+    private boolean readbackRequested;
+    private long testStartNanos;
+    private final SimpleDateFormat clock = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
     private LocationManager manager;
     private boolean active, ownsProvider;
     private double selectedLat, selectedLon, testLat, testLon;
@@ -65,6 +73,7 @@ public final class LocationTestActivity extends Activity {
                 point.setTime(System.currentTimeMillis());
                 point.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
                 manager.setTestProviderLocation(LocationManager.GPS_PROVIDER, point);
+                refreshReadback();
                 handler.postDelayed(this, 1000);
             } catch (RuntimeException e) {
                 stopTest("测试失败，请检查开发者选项中的模拟位置应用授权");
@@ -91,8 +100,12 @@ public final class LocationTestActivity extends Activity {
         status=new TextView(this);
         status.setText("未启动；离开此页自动停止");
         root.addView(status);
+        readback=new TextView(this);
+        readback.setText("系统回读：未开启");
+        root.addView(readback);
         LinearLayout searchRow=new LinearLayout(this);root.addView(searchRow);
         button(searchRow,"搜索地点 / 地址",v->searchPlace());
+        button(searchRow,"系统回读",v->enableReadback());
         FrameLayout frame=new FrameLayout(this);
         map=new MapView(this);
         map.setTileSource(TileSourceFactory.MAPNIK);
@@ -163,7 +176,7 @@ public final class LocationTestActivity extends Activity {
         coordinates.setText(String.format(Locale.US,"WGS-84  %s %.6f°   %s %.6f°",
             selectedLat<0?"S":"N",Math.abs(selectedLat),selectedLon<0?"W":"E",Math.abs(selectedLon)));
     }
-    // Store only explicitly selected test points on this device; never read actual device location.
+    // Store only explicitly selected test points; diagnostic fixes are never persisted.
     private JSONArray places(String key){
         try{return new JSONArray(mapState.getString(key,"[]"));}
         catch(org.json.JSONException e){return new JSONArray();}
@@ -287,6 +300,56 @@ public final class LocationTestActivity extends Activity {
         }));
         dialog.show();
     }
+    private boolean hasPreciseLocation(){
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void enableReadback(){
+        if(!hasPreciseLocation()){
+            new AlertDialog.Builder(this).setTitle("系统 GPS 回读")
+                .setMessage("仅在本页测试时回读系统 GPS。需要允许精确位置；只显示带模拟标记的本次测试坐标，不保存或上传回读结果。")
+                .setNegativeButton("取消",null).setPositiveButton("继续",(dialog,which)->
+                    requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},READBACK_PERMISSION))
+                .show();
+            return;
+        }
+        readbackRequested=true;
+        refreshReadback();
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(requestCode,permissions,results);
+        if(requestCode!=READBACK_PERMISSION)return;
+        readbackRequested=hasPreciseLocation();
+        if(readbackRequested)refreshReadback();
+        else readback.setText("系统回读：未获精确位置权限，仍可发出测试");
+    }
+
+    @SuppressWarnings("deprecation")
+    private void refreshReadback(){
+        if(!readbackRequested)return;
+        if(!active){readback.setText("系统回读：尚未开始测试");return;}
+        if(!hasPreciseLocation()){readback.setText("系统回读：精确位置权限已关闭");return;}
+        try{
+            Location observed=manager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+            if(observed==null){readback.setText("系统 GPS：暂无回传");return;}
+            boolean mock=Build.VERSION.SDK_INT>=31?observed.isMock():observed.isFromMockProvider();
+            long freshnessCutoff=Math.max(testStartNanos,SystemClock.elapsedRealtimeNanos()-5_000_000_000L);
+            switch(LocationReadback.classify(mock,observed.getElapsedRealtimeNanos(),freshnessCutoff,
+                observed.getLatitude(),observed.getLongitude(),testLat,testLon)){
+                case NOT_MOCK:
+                    readback.setText("系统 GPS：返回的不是模拟位置");break;
+                case STALE:
+                    readback.setText("系统 GPS：仅有旧缓存，未确认本次测试");break;
+                case DIFFERENT:
+                    readback.setText("系统 GPS：收到模拟位置，但与本次坐标不同");break;
+                case MATCH:
+                    readback.setText(String.format(Locale.US,"系统 GPS 已回传 · 模拟\n%.6f, %.6f · %s",
+                        observed.getLatitude(),observed.getLongitude(),clock.format(new Date(observed.getTime()))));break;
+            }
+        }catch(RuntimeException error){readback.setText("系统 GPS：无法回读，不代表发送失败");}
+    }
+
     private void startTest(){
         readCenter();
         if(!Double.isFinite(selectedLat)||!Double.isFinite(selectedLon)||Math.abs(selectedLat)>90||Math.abs(selectedLon)>180){
@@ -299,6 +362,7 @@ public final class LocationTestActivity extends Activity {
                 ownsProvider=true;
                 manager.setTestProviderEnabled(LocationManager.GPS_PROVIDER,true);
             }
+            testStartNanos=SystemClock.elapsedRealtimeNanos();
             active=true;
             handler.removeCallbacks(tick);
             status.setText(String.format(Locale.US,"测试中（模拟标记保留）：%.6f, %.6f",testLat,testLon));
@@ -308,6 +372,7 @@ public final class LocationTestActivity extends Activity {
     }
     private void stopTest(String message){
         active=false;handler.removeCallbacks(tick);
+        if(readbackRequested)readback.setText("系统回读：测试已停止");
         if(ownsProvider){
             try{manager.removeTestProvider(LocationManager.GPS_PROVIDER);ownsProvider=false;}
             catch(RuntimeException e){status.setText("停止失败：请在系统设置取消模拟位置授权");return;}

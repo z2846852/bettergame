@@ -3,6 +3,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets Android list Game in Developer options for an explicit, user-selected QA session. -->
     <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION" />
+    <!-- Optional: only the manual foreground readback requests these at runtime. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:glEsVersion="0x00020000" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
