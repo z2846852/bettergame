@@ -1,0 +1,184 @@
+package com.z2846852.better;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.location.Location;
+import android.location.LocationManager;
+import android.location.Criteria;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.Gravity;
+import android.widget.*;
+import org.osmdroid.config.Configuration;
+import org.osmdroid.events.MapListener;
+import org.osmdroid.events.ScrollEvent;
+import org.osmdroid.events.ZoomEvent;
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
+import org.osmdroid.util.GeoPoint;
+import org.osmdroid.views.MapView;
+import java.io.File;
+import java.util.Locale;
+
+/**
+ * Foreground-only Android developer location test.
+ * Uses the documented test-provider API and the system's explicit mock-app
+ * authorization. Test locations retain Android's mock flag. No detection
+ * bypass, background service, credentials, or real-location collection.
+ * Remove the provider when leaving the screen.
+ */
+public final class LocationTestActivity extends Activity {
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private MapView map;
+    private TextView coordinates, status;
+    private LocationManager manager;
+    private boolean active, ownsProvider;
+    private double selectedLat, selectedLon, testLat, testLon;
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (!active) return;
+            try {
+                Location point = new Location(LocationManager.GPS_PROVIDER);
+                point.setLatitude(testLat);
+                point.setLongitude(testLon);
+                point.setAccuracy(5f);
+                point.setTime(System.currentTimeMillis());
+                point.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+                manager.setTestProviderLocation(LocationManager.GPS_PROVIDER, point);
+                handler.postDelayed(this, 1000);
+            } catch (RuntimeException e) {
+                stopTest("测试失败，请检查开发者选项中的模拟位置应用授权");
+            }
+        }
+    };
+
+    private int dp(float v) { return Ui.dp(this,v); }
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        manager=(LocationManager)getSystemService(LOCATION_SERVICE);
+        Configuration.getInstance().setUserAgentValue("BetterGame-LocationTest/1.0 (https://github.com/z2846852/bettergame)");
+        Configuration.getInstance().setOsmdroidBasePath(new File(getCacheDir(),"location-test-map"));
+        Configuration.getInstance().setOsmdroidTileCache(new File(getCacheDir(),"location-test-map/tiles"));
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(10),dp(8),dp(10),dp(8));
+        setContentView(root);
+        TextView title=new TextView(this);
+        title.setText("模拟定位 · 开发测试");
+        title.setTextSize(21);
+        root.addView(title);
+        status=new TextView(this);
+        status.setText("未启动；离开此页自动停止");
+        root.addView(status);
+        FrameLayout frame=new FrameLayout(this);
+        map=new MapView(this);
+        map.setTileSource(TileSourceFactory.MAPNIK);
+        map.setMultiTouchControls(true);
+        map.setVerticalMapRepetitionEnabled(false);
+        frame.addView(map,new FrameLayout.LayoutParams(-1,-1));
+        TextView cross=new TextView(this);
+        cross.setText("⊕");
+        cross.setTextColor(Color.RED);
+        cross.setTextSize(36);
+        cross.setGravity(Gravity.CENTER);
+        cross.setContentDescription("地图选点中心");
+        frame.addView(cross,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.CENTER));
+        TextView attribution=new TextView(this);
+        attribution.setText("© OpenStreetMap contributors");
+        attribution.setTextColor(Color.BLACK);
+        attribution.setBackgroundColor(0xDFFFFFFF);
+        attribution.setTextSize(11);
+        frame.addView(attribution,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END));
+        root.addView(frame,new LinearLayout.LayoutParams(-1,0,1));
+        coordinates=new TextView(this);
+        coordinates.setTextSize(17);
+        root.addView(coordinates);
+        LinearLayout row=new LinearLayout(this);root.addView(row);
+        button(row,"输入坐标",v->editPoint());
+        button(row,"开发者选项",v->{
+            try { startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); }
+            catch (RuntimeException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+        });
+        LinearLayout actions=new LinearLayout(this);root.addView(actions);
+        button(actions,"开始 / 更新测试",v->startTest());
+        button(actions,"停止 / 恢复",v->stopTest("已停止测试"));
+        TextView help=new TextView(this);
+        help.setText("仅用于获授权的定位开发测试。拖动地图只预览坐标；首次需在系统开发者选项选择 Game。返回、锁屏或离开页面即停止。");
+        root.addView(help);
+        map.getController().setZoom(5.0);
+        map.getController().setCenter(new GeoPoint(35.0,105.0));
+        map.addMapListener(new MapListener() {
+            @Override public boolean onScroll(ScrollEvent e){readCenter();return false;}
+            @Override public boolean onZoom(ZoomEvent e){readCenter();return false;}
+        });
+        map.post(this::readCenter);
+    }
+    private void button(LinearLayout row,String text,android.view.View.OnClickListener listener){
+        Button b=new Button(this);b.setText(text);b.setOnClickListener(listener);
+        row.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+    }
+    private void readCenter(){
+        selectedLat=map.getMapCenter().getLatitude();
+        double lon=map.getMapCenter().getLongitude();
+        selectedLon=((lon+180)%360+360)%360-180;
+        coordinates.setText(String.format(Locale.US,"WGS-84  %s %.6f°   %s %.6f°",
+            selectedLat<0?"S":"N",Math.abs(selectedLat),selectedLon<0?"W":"E",Math.abs(selectedLon)));
+    }
+    private void editPoint(){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        EditText latitude=new EditText(this),longitude=new EditText(this);
+        int flags=InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL|InputType.TYPE_NUMBER_FLAG_SIGNED;
+        latitude.setInputType(flags);longitude.setInputType(flags);
+        latitude.setHint("纬度 N 正 / S 负");longitude.setHint("经度 E 正 / W 负");
+        latitude.setText(String.format(Locale.US,"%.6f",selectedLat));
+        longitude.setText(String.format(Locale.US,"%.6f",selectedLon));
+        box.addView(latitude);box.addView(longitude);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("测试坐标").setView(box)
+            .setNegativeButton("取消",null).setPositiveButton("确认",null).create();
+        dialog.setOnShowListener(x->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{
+                double la=Double.parseDouble(latitude.getText().toString());
+                double lo=Double.parseDouble(longitude.getText().toString());
+                if(!Double.isFinite(la)||!Double.isFinite(lo)||Math.abs(la)>85.0511||Math.abs(lo)>180)
+                    throw new IllegalArgumentException();
+                map.getController().setCenter(new GeoPoint(la,lo));readCenter();dialog.dismiss();
+            }catch(IllegalArgumentException e){latitude.setError("纬度 ±85.0511，经度 ±180");}
+        }));
+        dialog.show();
+    }
+    private void startTest(){
+        readCenter();
+        if(!Double.isFinite(selectedLat)||!Double.isFinite(selectedLon)||Math.abs(selectedLat)>90||Math.abs(selectedLon)>180){
+            status.setText("坐标无效");return;
+        }
+        testLat=selectedLat;testLon=selectedLon;
+        try{
+            if(!ownsProvider){
+                manager.addTestProvider(LocationManager.GPS_PROVIDER,false,false,false,false,true,false,false,Criteria.POWER_LOW,Criteria.ACCURACY_FINE);
+                ownsProvider=true;
+                manager.setTestProviderEnabled(LocationManager.GPS_PROVIDER,true);
+            }
+            active=true;
+            handler.removeCallbacks(tick);
+            status.setText(String.format(Locale.US,"测试中（模拟标记保留）：%.6f, %.6f",testLat,testLon));
+            tick.run();
+        }catch(RuntimeException e){stopTest("无法启动：请选择 Game 为模拟位置应用");}
+    }
+    private void stopTest(String message){
+        active=false;handler.removeCallbacks(tick);
+        if(ownsProvider){
+            try{manager.removeTestProvider(LocationManager.GPS_PROVIDER);ownsProvider=false;}
+            catch(RuntimeException e){status.setText("停止失败：请在系统设置取消模拟位置授权");return;}
+        }
+        status.setText(message);
+    }
+    @Override protected void onResume(){super.onResume();map.onResume();}
+    @Override protected void onPause(){stopTest("已停止测试");map.onPause();super.onPause();}
+    @Override protected void onDestroy(){if(ownsProvider)stopTest("已停止测试");map.onDetach();super.onDestroy();}
+}
