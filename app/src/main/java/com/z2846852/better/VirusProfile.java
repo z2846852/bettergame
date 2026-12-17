@@ -9,6 +9,13 @@ final class VirusProfile {
     final int[] weapon=new int[VirusBalance.WEAPONS.length];
     final int[] owned=new int[9],equipped=new int[3];
     boolean randomRewards,assist;
+    private String improvedKey;
+    private int improvedStars;
+    int stars(int mode,int level){return VirusBalance.limit(prefs.getInt("stars."+mode+"."+level,0),0,3);}
+    void recordStars(int mode,int level,int stars){
+        if(mode==VirusBalance.ENDLESS||stars<=stars(mode,level))return;
+        improvedKey="stars."+mode+"."+level;improvedStars=Math.min(3,stars);
+    }
     VirusProfile(SharedPreferences p,boolean sandbox){
         prefs=p;
         stage=VirusBalance.limit(p.getInt("level",sandbox?30:1),1,VirusBalance.MAX_STAGE);
@@ -31,6 +38,15 @@ final class VirusProfile {
     boolean save(){
         SharedPreferences.Editor e=prefs.edit().putInt("saveVersion",3).putInt("level",stage).putInt("coins",coins).putInt("power",power).putInt("rate",rate).putInt("side",side).putInt("side2",side2).putInt("sideLevel",weapon[side])
             .putInt("crystals",crystals).putInt("cores",cores).putInt("best",best).putInt("rarity",rarity).putInt("misses",misses).putInt("kills",kills).putInt("clears",clears).putInt("failures",failures).putInt("claimed",claimed).putInt("record",record).putBoolean("randomRewards",randomRewards).putBoolean("assist",assist);
-        for(int i=0;i<weapon.length;i++)e.putInt("weapon"+i,weapon[i]);for(int i=0;i<owned.length;i++)e.putInt("gear"+i,owned[i]);for(int i=0;i<equipped.length;i++)e.putInt("equip"+i,equipped[i]);return e.commit();
+        if(improvedKey!=null)e.putInt(improvedKey,improvedStars);
+        for(int i=0;i<weapon.length;i++)e.putInt("weapon"+i,weapon[i]);for(int i=0;i<owned.length;i++)e.putInt("gear"+i,owned[i]);for(int i=0;i<equipped.length;i++)e.putInt("equip"+i,equipped[i]);boolean written=e.commit();if(written)improvedKey=null;return written;
+    }
+    int milestones(){
+        if(stage==VirusBalance.MAX_STAGE){
+            for(int mode=0;mode<VirusBalance.MODES.length;mode++){
+                if(stars(mode,stage)>0)return stage/5;
+            }
+        }
+        return (stage-1)/5;
     }
 }

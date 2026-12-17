@@ -1,0 +1,326 @@
+/* The five expedition regions and the gate share one atlas. All portraits
+   are original animal spirits; save IDs do not depend on artwork. */
+:root{
+  color-scheme:dark; --fg:#f4f7ff; --soft:#abbbda; --teal:#75e8ed; --gold:#ffda83;
+  --border:#59739780; --paper:#17253d; --max:540px; --pad:clamp(10px,3.7vw,18px);
+  --foot:calc(58px + env(safe-area-inset-bottom,0px));
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#060c18;user-select:none;-webkit-user-select:none;-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+body{max-width:var(--max);margin:auto;color:var(--fg);background:radial-gradient(100% 60% at 90% 30%,#1a36515e,transparent),linear-gradient(#17273f,#0d1829 73%);min-height:100vh;min-height:100dvh;font:14px/1.4 system-ui,"Noto Sans CJK SC",sans-serif}
+#app{position:relative}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(22px,6.5vw,32px);line-height:1.16;letter-spacing:.06em;text-shadow:0 2px 5px #061229}
+h2{font-size:19px}
+h3{font-size:15px;letter-spacing:.04em}
+p{line-height:1.6;font-size:13px;color:#dae5fb}
+b,strong,button{font-weight:700}
+small{font-size:12px;color:var(--soft)}
+.ico{display:inline-block;flex:none;vertical-align:-.17em}
+button{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 9px;min-width:0;min-height:44px;border:1px solid #718fb278;border-radius:12px;background:linear-gradient(#2c4767,#1e3551);font-family:inherit;font-size:14px;line-height:1.2;color:var(--fg);cursor:pointer;touch-action:manipulation;transition:transform .1s,filter .14s,border-color .14s}
+button:active:not(:disabled){transform:scale(.96);filter:brightness(1.18)}
+button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+button:disabled{cursor:default;opacity:.48;filter:saturate(.5)}
+[hidden]{display:none!important}
+.link,.iconbutton,.titlelink,footer button,.fighter{border:none;background:none;padding:0}
+.iconbutton{width:40px;flex:none;min-height:40px;color:#c5d8fc}
+.link{font-size:12px;color:var(--teal);min-height:36px;gap:2px}
+.primary{color:#482509;background:linear-gradient(165deg,#ffeaaf,#ffc45f 75%,#f19c34);border-color:#ffeaab;box-shadow:inset 0 1px 1px #fffff099,0 3px 0 #ae601b,0 5px 14px #0005}
+.secondary{color:#a9fffc;background:linear-gradient(#19505d,#163547);border-color:#3b8999}
+.gold,.earned{color:var(--gold)}
+.row,.pair{display:flex;align-items:center;gap:8px}
+.pair{justify-content:space-between}
+.row{margin-top:12px}
+.row button{flex:1}
+header,footer,.deploy{display:flex;align-items:center;z-index:5;width:100%;max-width:var(--max);background:#101d32}
+header{position:sticky;top:0;gap:6px;height:52px;padding-left:var(--pad);padding-right:4px;border-bottom:1px solid #30435a}
+.titlelink{color:#faedcb;font-size:17px;letter-spacing:.07em;gap:7px}
+.wallet{display:flex;align-items:center;gap:5px;background:#07132599;border:1px solid #48628463;border-radius:25px;padding:5px 11px 5px 8px;margin-left:auto;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.coin,.gem{display:inline-block;flex:none;width:13px;height:13px;vertical-align:-1px}
+.wallet .gem,.loot .gem{margin-left:9px}
+.coin{background:linear-gradient(135deg,#fffdd0,#ffcc4a 55%,#ea8b16);border:1px solid #ffef9a;border-radius:50%;box-shadow:inset 0 0 0 2px #bf6b1a88,0 1px 0 #873800}
+.gem{background:conic-gradient(from 45deg,#17a7bf,#99ffff,#4186fd,#cdfaff,#0adeff);clip-path:polygon(50% 0,97% 43%,50% 100%,3% 43%)}
+main{padding:8px var(--pad) calc(var(--foot) + 22px)}
+.v0 main{padding-top:0;padding-bottom:calc(var(--foot) + 78px)}
+footer,.deploy{position:fixed;left:50%;transform:translateX(-50%);bottom:0}
+footer{height:var(--foot);padding-bottom:env(safe-area-inset-bottom,0px);border-top:1px solid #42608069;background:#0b1424}
+footer button{border-radius:0;flex:1;position:relative;color:#90a5c6;flex-direction:column;gap:4px;font-size:12px;height:100%}
+footer .sel{color:var(--gold);background:radial-gradient(ellipse at 50% -40%,#ffcf582e,transparent 80%)}
+footer .sel:before{content:"";position:absolute;top:0;width:34px;height:2px;background:var(--gold);box-shadow:0 1px 11px #ffcf65}
+footer .free:after,.flag{content:"";position:absolute;right:30%;top:8px;background:#ff7454;border-radius:50%;width:8px;height:8px;box-shadow:0 0 8px #ff573c;border:1px solid #ffc493}
+.deploy{bottom:var(--foot);padding:7px var(--pad) 11px;background:linear-gradient(transparent,#0e192b 20%)}
+.launch{height:50px;width:100%;padding:0 18px;justify-content:space-between;font-size:17px;border-radius:15px}
+.launch b{font-size:12px;display:flex;align-items:center;gap:5px}
+.launch .coin{border-color:#ac6218}
+.spirit{display:block;aspect-ratio:1;width:100%;flex:none;background:url(spirits.webp) var(--sx) var(--sy)/400% 300% no-repeat;clip-path:inset(.4% round 8%)}
+.scene{position:absolute;inset:0;z-index:-2;background:#203752 url(realms.webp) var(--pos)/200% 300% no-repeat;pointer-events:none}
+.world,.portal,.chapter,.result,.arena{position:relative;isolation:isolate;overflow:hidden}
+.world,.portal{margin:0 calc(-1 * var(--pad));height:clamp(174px,31vh,295px);border-bottom:1px solid #63789570}
+.world:after,.portal:after,.chapter:after,.result:after,.arena:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(#04172e55,transparent 25%,transparent 36%,#06152aba 70%,#0d1729 100%)}
+.skyhead,.worldbottom,.rail{position:absolute;right:var(--pad);left:var(--pad);display:flex;align-items:center;justify-content:space-between}
+.skyhead{top:10px}
+.mapbutton,.freebutton{min-height:36px;font-size:13px;border-radius:19px;background:#10182cbd;border:1px solid #e6f9ff73;box-shadow:0 2px 6px #111d2d55}
+.freebutton{color:#ffe99f;background:#3a260ed9;border-color:#ffdd90bb}
+.worldbottom{bottom:58px;align-items:flex-end;gap:7px}
+.titleblock{flex:none}
+.titleblock small{font-weight:bold;color:#ffecb9;letter-spacing:.09em;display:block;margin:0 0 5px;text-shadow:0 1px 4px #061229;font-size:11px}
+.rivals{display:flex;justify-content:flex-end;min-width:0;gap:2px}
+.enemy{position:relative;width:clamp(30px,10.2vw,49px);padding:0;min-height:0;aspect-ratio:1;flex:0 1 auto;background:radial-gradient(#715044,#2f2441);border:1px solid #f1bc98c9;border-radius:9px;box-shadow:0 3px 5px #03142799}
+.enemy .ico{position:absolute;top:-12px;color:#ffce50;fill:#8d4119;filter:drop-shadow(0 0 2px #241522)}
+.enemy.boss{border-color:var(--gold);box-shadow:0 0 9px #ffc32d88}
+.rail{bottom:7px}
+.rail:before{position:absolute;content:"";background:repeating-linear-gradient(90deg,#7289a8 0 4px,transparent 4px 8px);height:2px;left:5%;right:5%;z-index:-1}
+.node{position:relative;min-height:0;width:clamp(36px,10.5vw,43px);height:clamp(36px,10.5vw,43px);padding:0;background:#174453;border-radius:50%;border-color:#61daef;font-size:13px;color:var(--teal);gap:0}
+.node.boss{border-radius:10px}
+.node.won{background:#633f1c;color:var(--gold);border-color:#ffd563}
+.node.won .ico{fill:var(--gold)}
+.node:disabled{opacity:1;filter:none;color:#8b9abb;border-color:#566986;background:#1e2a43}
+.node.current{background:linear-gradient(#fff4bb,#ffa731);border-color:#ffecc4;color:#482509;box-shadow:0 0 0 3px #ffae3152,0 0 16px #ffb74a75;font-weight:900}
+.mission{padding:10px 0;border-bottom:1px solid #63789547}
+.mission p{font-size:13px;font-weight:600;color:#f0f7ff}
+.mission small{margin-top:4px;display:block}
+.mission .ico{color:var(--gold)}
+.mission button .ico{color:var(--soft)}
+.party,.commandbar{margin-top:5px}
+.guardset,.docks{display:flex;gap:6px}
+.preview,.skill{flex:1;justify-content:flex-start;background:linear-gradient(125deg,#274164,#14233b);min-height:48px;padding:2px 6px;border-radius:11px;font-size:13px;text-align:left}
+.preview .spirit{width:clamp(35px,11vw,56px)}
+/* Cards retain their full artwork at both roster and compact scales. */
+.deck,.grid,.dealgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.grid,.dealgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.card{position:relative;display:block;padding:0;text-align:center;overflow:visible;border-radius:12px;background:linear-gradient(145deg,#344258,#101e34);border:1px solid var(--c);box-shadow:inset 0 0 0 2px #0e182abf,0 3px 6px #04102088}
+.card:before{content:"";position:absolute;inset:0 12% auto;height:1px;background:linear-gradient(90deg,transparent,#fff,transparent)}
+.portrait,.bigpic{position:relative;background:radial-gradient(ellipse at 50% 76%,var(--c),transparent 63%),radial-gradient(ellipse at 80% 10%,#ffffff30,transparent 72%);border-radius:inherit;overflow:hidden}
+.portrait{padding:8px 0 10px}
+.portrait:after{position:absolute;content:"";inset:0;pointer-events:none;background:linear-gradient(transparent 66%,#111b32 100%)}
+.portrait .spirit{filter:drop-shadow(0 3px 3px #04122299)}
+.pin{position:absolute;top:0;left:0;color:#0b1a29;background:var(--c);font-size:11px;border-radius:10px 0 8px 0;padding:2px 5px;z-index:1}
+.stars,.portrait>.ico{position:absolute;bottom:0;left:50%;transform:translateX(-50%);font-size:13px;z-index:1;color:#ffda6d;line-height:15px;text-shadow:0 1px 2px #511b06}
+.cardmeta{padding:5px 1px 7px}
+.cardmeta em,.cardmeta small{display:block;font-style:normal;white-space:nowrap;letter-spacing:-.04em}
+.cardmeta em{font-size:clamp(13px,3.8vw,17px)}
+.cardmeta small{font-size:12px;margin-top:3px;font-weight:500}
+.card.tiny{border-radius:9px}
+.tiny .pin{font-size:10px;line-height:12px;padding:1px 4px;border-radius:8px 0}
+.tiny .portrait{padding:6px 0 5px}
+.tiny .cardmeta{padding:3px 0 5px}
+.tiny .cardmeta em{font-size:clamp(11px,3vw,14px);letter-spacing:-.06em}
+.tiny .cardmeta em.long{font-size:clamp(9px,2.5vw,12px);letter-spacing:-.08em}
+.tiny .cardmeta small{font-size:clamp(9px,2.6vw,12px);margin-top:2px}
+.tiny .stars{font-size:clamp(9px,2.5vw,13px);line-height:12px}
+.locked .portrait{filter:grayscale(.68) brightness(.73)}
+.locked{border-color:#627894}
+.flag{right:-3px;top:-3px;z-index:2}
+.chosen,.drop{outline:2px solid #fff1ad;box-shadow:0 0 15px #ffcd6a;transform:translateY(-3px)}
+.drop{filter:brightness(1.3)}
+.v1 .card{touch-action:none}
+.lifting{opacity:.45}
+.ghost{position:fixed;left:0;top:0;z-index:50;pointer-events:none;width:80px;filter:drop-shadow(0 12px 10px #0008)}
+.levelup{animation:rise .6s ease-out}
+@keyframes rise{20%{filter:brightness(1.9);transform:translateY(-8px) scale(1.1)}60%{filter:brightness(1.4)}}
+/* Training, summoning, gallery. */
+.tip,.hint,.objective{font-size:12px;margin:9px 0;color:var(--soft)}
+.hint{text-align:center;line-height:60px}
+.train,.summoning{margin:15px 0 7px;padding:12px;border:1px solid var(--border);background:linear-gradient(120deg,#223a55,#142137);border-radius:15px}
+.profile,.guardinfo{display:flex;align-items:center;gap:10px}
+.bigpic{width:33%;max-width:133px;flex:none;padding-bottom:9px;border-radius:12px}
+.profile h2{font-size:16px}
+.profile p,.guardinfo p{margin-top:3px;font-size:12px}
+.profile b{color:var(--gold)}
+.stats{font-size:11px;color:var(--teal);font-weight:700;margin-top:4px;white-space:nowrap}
+.separator{display:flex;align-items:center;margin:16px 0 8px;color:var(--gold);font-size:12px}
+.separator:after{content:"";flex:1;border-bottom:1px solid var(--border);margin-left:10px}
+.guardinfo{padding:6px 0}
+.guardinfo .spirit{width:52px}
+.v2 main{padding-top:0}
+.portal{height:clamp(190px,41vh,366px)}
+.portal .titleblock{position:absolute;left:var(--pad);bottom:14px}
+.summoned{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%);height:73%;width:auto;filter:drop-shadow(0 5px 7px #1c245ed9);animation:hover 4s ease-in-out infinite}
+@keyframes hover{50%{transform:translate(-50%,-54%)}}
+.halo{position:absolute;left:50%;top:45%;height:84%;aspect-ratio:1;border:1px solid #ffecb6a1;border-radius:50%;background:radial-gradient(#ffedb8,#fbda7927 64%,transparent 70%);box-shadow:0 0 26px #e3edff73;transform:translate(-50%,-50%)}
+.halo:before,.halo:after{content:"";position:absolute;inset:3%;border:2px dashed #fff4c788;border-radius:50%;animation:spin 52s linear infinite}
+.halo:after{inset:-4%;border:2px dotted #ffe5ae;animation-direction:reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+.summoning{margin:8px 0}
+.gauge{height:6px;background:#0b1528;border-radius:20px;overflow:hidden}
+.gauge span,.bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#339ad3,#72efef)}
+/* Sheets and loot. */
+.overlay{position:fixed;inset:0;display:grid;place-items:center;z-index:20;background:#030818cd;overscroll-behavior:contain;padding:10px}
+body:has(.overlay){overflow:hidden}
+.sheet{width:min(100%,436px);max-height:94vh;max-height:94dvh;overflow:auto;border-radius:19px;background:linear-gradient(155deg,#223757,#111e33 70%);border:1px solid #8cadd27a;box-shadow:inset 0 2px 0 #fff1,0 20px 32px #0006;padding:14px;animation:enter .24s ease-out;overscroll-behavior:contain}
+.sheet>p{margin:10px 0}
+.sheet>.pair:first-child{margin-bottom:9px}
+.sheet .row .link{min-height:33px}
+@keyframes enter{from{transform:translateY(15px);opacity:.5}}
+.chapter{padding:10px;border-radius:13px;margin-top:8px}
+.chapter:after,.result:after{background:linear-gradient(105deg,#08162bd9,#07173166)}
+.chapter h3{font-size:13px;margin:0 0 9px;text-shadow:0 2px 2px #06142f}
+.nodes{display:flex;justify-content:space-between}
+.nodes .node{font-size:12px}
+.dealhead{text-align:center;font-size:21px;color:var(--gold);font-weight:800;text-shadow:0 1px 10px #f1c25059}
+.dealgrid{margin-top:16px;justify-content:center;perspective:700px}
+.dealgrid.solo{grid-template-columns:minmax(126px,60%)}
+.solo .cardmeta em{font-size:20px}
+.flip{animation:flip .55s var(--d) backwards cubic-bezier(.19,.82,.38,1.16)}
+.flip button{width:100%}
+@keyframes flip{0%{opacity:0;transform:translateY(40px) scale(.5) rotateY(-120deg)}52%{filter:brightness(1.9)}}
+.result{margin:-14px -14px 12px;padding:18px}
+.result.win h1,.loot,.objective{color:var(--gold)}
+.loot{display:flex;align-items:center;gap:5px;font-size:18px;font-weight:800}
+#notice{position:fixed;bottom:calc(var(--foot) + 18px);left:50%;transform:translateX(-50%);z-index:36;pointer-events:none;color:#fff9d2;background:#091121ef;padding:10px 15px;box-shadow:0 4px 17px #0007;border:1px solid #ffe69966;border-radius:28px;width:max-content;max-width:90vw}
+#notice:empty{display:none}
+/* Persistent battle stage: coordinates are in formation %, while the spirit
+   sprite is sized against the usable arena between the two control bars. */
+.arena{display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:460px}
+.arena .scene{inset:0 0 100px}
+.arena:after{background:linear-gradient(#05112ce0,#06182d6b 32%,#0920394d 45%,#05122e8c 70%,#081832 90%)}
+.fieldhead,.controls{flex:none;padding:9px var(--pad)}
+.fieldhead h3{text-shadow:0 2px 4px #041023}
+.round{color:var(--gold);font-size:13px}
+.fieldhead .pair+.pair{margin-top:6px;gap:18px}
+.bar{display:flex;align-items:center;gap:5px;flex:1;font-size:11px;font-weight:700;color:#eeffff}
+.bar span{flex:1;height:8px;overflow:hidden;background:#091529;border-radius:7px;border:1px solid #d3f7ff66}
+.team1{flex-direction:row-reverse}
+.team1 span{transform:scaleX(-1)}
+.team1 i{background:linear-gradient(90deg,#ea385a,#ffad68)}
+.field{flex:1;position:relative;container-type:size;isolation:isolate}
+.fighter,.fighter:not(:disabled):active{position:absolute;display:flex;flex-direction:column;gap:0;width:min(28vw,122px);transform:translate(-50%,-50%);color:#fff;text-shadow:0 1px 3px #03112e,0 0 4px #03112e;transition:opacity .3s}
+.fighter .body{width:min(23vw,11vh,103px);width:min(23vw,17cqh,103px);filter:drop-shadow(0 2px 4px #03061bbf);pointer-events:none}
+.foe .spirit{transform:scaleX(-1)}
+.fighter.chief .body{filter:drop-shadow(0 1px 3px #ff8131) drop-shadow(0 0 10px #f18c1799)}
+.fighter.dead{opacity:.19;filter:grayscale(1)}
+.shadow,.aura{position:absolute;z-index:-1;bottom:18%;width:82%;height:26%;border-radius:50%;background:#04123d80;box-shadow:0 0 9px #0818328c}
+.aura{background:radial-gradient(transparent 39%,#37deee60);border:1px solid #d1ffffab;box-shadow:none}
+.foe .aura{background:radial-gradient(transparent 39%,#ff955da6);border-color:#ffbaa8a1}
+.fightername{font-size:11px;white-space:nowrap;letter-spacing:.025em}
+.chief .fightername{color:#ffe781}
+.health{margin-top:-2px;background:#0c1529;width:72%;border:1px solid #0c1529;border-radius:4px;height:7px;position:relative;box-shadow:0 1px 3px #0009;overflow:hidden}
+.health>div{position:absolute;left:0;top:0;height:100%;border-radius:4px}
+.health .fill{background:linear-gradient(#b8ffc3,#34d4a1)}
+.foe .fill{background:linear-gradient(#ffc37b,#f23d53)}
+.trail{transition:width .38s;background:#ffe1b4}
+.health .armor{height:47%;background:#75dfff;box-shadow:0 0 3px #003afa}
+.striking{z-index:4}
+.striking .body{filter:drop-shadow(0 0 5px var(--color)) brightness(1.25)}
+.striking .aura{box-shadow:0 0 22px var(--color);background:var(--color)}
+.reticle,.condition{position:absolute;color:#ffda63;top:2%;left:3%;display:none;filter:drop-shadow(0 1px 2px #250507)}
+.target .reticle{display:block;animation:aiming 1.35s infinite ease-in-out}
+.condition{display:block;left:auto;right:1%;font-size:10px;border-radius:7px;background:#184488df;color:#affbff;letter-spacing:1px;padding:3px}
+.condition:empty{display:none}
+@keyframes aiming{50%{transform:scale(.85)}}
+.castbanner{position:absolute;left:0;top:50%;width:100%;transform:translateY(-50%);pointer-events:none;text-align:center;line-height:1.35;background:linear-gradient(90deg,transparent,#0b1934cc 18%,#0b1934e6 50%,#0b1934cc 82%,transparent);padding:5px 0;color:#ffedb7;text-shadow:0 1px 3px #030b1e}
+.castbanner.good{color:#8afff2}
+.castbanner.bad{color:#ffbfab}
+.castbanner.special{color:var(--gold);background:linear-gradient(90deg,transparent,#481f76e6 18%,#321a57ef 50%,#481f76e6 82%,transparent)}
+.castbanner b{font-size:14px}
+.castbanner small{display:block;font-size:11px;color:#fff;white-space:nowrap}
+.fx{position:absolute;inset:0;z-index:8;pointer-events:none}
+.bolt,.impact,.impact b,.impact i,.spiritcast{position:absolute;top:0;left:0;opacity:0}
+.bolt{left:-45px;top:-4px;width:45px;height:8px;border-radius:50%;background:linear-gradient(90deg,transparent,var(--color) 68%,white);transform-origin:right center;filter:drop-shadow(0 0 4px var(--color))}
+.bolt:after{content:"";width:16px;height:16px;background:#fff;box-shadow:0 0 10px var(--color),0 0 24px var(--color);border-radius:50%;position:absolute;top:-4px;right:-6px}
+.impact b{opacity:1;white-space:nowrap;font-size:16px;font-weight:900;text-shadow:0 2px 2px #160908,1px 0 5px #160908,-1px 0 6px #160908;color:#fffbd0}
+.impact.heal b,.impact.shield b{color:var(--color)}
+.impact i{width:74px;height:74px;top:-37px;left:-37px;border:3px solid var(--color);box-shadow:0 0 12px var(--color),inset 0 0 12px #fff;border-radius:50%;background:radial-gradient(#fff,transparent 42%),repeating-conic-gradient(from 4deg,#fff9 0 3deg,transparent 6deg 28deg)}
+.spiritcast{top:68%;left:50%;width:min(45vw,150px);filter:drop-shadow(0 0 18px var(--color))}
+.readout{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10;width:92%;background:#141f37;padding:14px;border:1px solid #779fbe;border-radius:15px;box-shadow:0 0 0 100vh #08142f8c}
+.readout button{display:flex;margin:15px auto 0;width:100%}
+.controls{padding-top:6px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px));background:linear-gradient(#0b1b36cb,#0c162a 25%)}
+.reserve{color:var(--soft);font-size:12px;white-space:nowrap}
+.reserve.ready{color:#9affd4}
+.fieldnote{font-size:11px;text-align:right;color:#e3eeff;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.docks,.tools{margin-top:7px}
+.skill{position:relative;overflow:hidden;padding:3px 5px 3px 1px;gap:3px;min-height:58px;background:linear-gradient(130deg,#324a74,#122537)}
+.skill .spirit{width:44%;max-width:53px}
+.skill b{font-size:14px}
+.skill small{font-size:10px;display:block;white-space:nowrap;margin-top:3px}
+.skill:not(:disabled){border-color:#fbe2a8;box-shadow:inset 0 0 9px #ffda8057,0 0 5px #fcde733d}
+.skill:disabled{opacity:.84}
+.cool{position:absolute;left:0;bottom:0;right:0;height:var(--cd);background:#03051866;transition:height .28s;border-top:1px solid #a7c6f4}
+.tools{display:flex;gap:6px}
+.tools button{font-size:13px;min-height:38px;flex:1;background:#172843}
+.still .reticle{animation-play-state:paused}
+@media(max-height:660px){
+  :root{--foot:calc(52px + env(safe-area-inset-bottom,0px))}
+  header{height:44px}
+  .world{height:clamp(153px,28vh,200px)}
+  .launch{height:46px}
+  .party,.commandbar{margin-top:0}
+  .mission{padding:6px 0}
+  .fieldhead{padding-top:5px;padding-bottom:4px}
+  .controls{padding-top:4px}
+  .skill{min-height:48px}
+  .fieldhead .pair+.pair,.docks,.tools{margin-top:4px}
+  .fighter .body{width:min(19vw,11vh);width:min(21vw,16cqh)}
+  .fightername,.castbanner small{font-size:10px}
+  .castbanner{padding:1px 0}
+  .castbanner b{font-size:12px}
+}
+@media(max-width:350px){
+  :root{--pad:9px}
+  .skill{padding:2px;gap:2px}
+  .deck{gap:4px}
+  .bigpic{width:30%}
+  .dealgrid,.grid{gap:7px}
+  .cardmeta em.long{font-size:12px}
+  .portrait .stars{letter-spacing:-.04em}
+  .castbanner small{font-size:10px;letter-spacing:-.05em}
+  .stats{font-size:10px}
+  .row button{padding:0 4px;font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*:before,*:after{animation:none!important;transition:none!important}
+}
+
+/* Keep drop targets visible when a full reserve bench runs below the fold.
+   Portraits drag, while swiping over names still scrolls on small screens. */
+.formation{position:sticky;top:52px;z-index:4;margin:0 calc(-1 * var(--pad));padding:0 var(--pad) 7px;background:linear-gradient(#15283f,#14243b);border-bottom:1px solid #3b526e;box-shadow:0 7px 10px #05102233}
+.formation .tip{margin:9px 0 0}
+.placing .tip,.placing h3{color:var(--gold)}
+.placing .card{border-style:dashed;border-color:#fed88b}
+.benchhint{font-size:12px;color:var(--soft);margin-bottom:10px}
+.bench{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.v1 .bench .card{touch-action:pan-y}
+.v1 .bench .portrait{touch-action:none}
+.bench .cardmeta small{font-size:clamp(10px,2.8vw,12px)}
+.bench .cardmeta em.long{font-size:clamp(10px,2.8vw,13px)}
+@media(max-height:660px){.formation{top:44px}}
+@media(max-height:450px){.formation{position:static}}
+
+/* Direction follows the source-to-target vector computed by field.js. */
+.bolt.pierce,.bolt.snipe,.bolt.finish,.bolt.wave{height:14px;top:-7px;border-radius:0;clip-path:polygon(0 50%,63% 34%,72% 0,100% 50%,72% 100%,65% 66%)}
+.bolt.arc,.bolt.storm{height:24px;top:-12px;border-radius:0;clip-path:polygon(0 70%,56% 7%,45% 49%,100% 26%,37% 92%,46% 53%)}
+.impact.fx-arc i,.impact.fx-storm i{border:none;clip-path:polygon(0 41%,35% 38%,24% 1%,51% 29%,63% 0,62% 35%,98% 10%,74% 50%,100% 69%,65% 62%,76% 100%,47% 74%,19% 100%,33% 65%);background:radial-gradient(#fff 17%,var(--color) 64%,transparent)}
+.impact.fx-wave i,.impact.fx-finish i,.impact.fx-snipe i,.impact.fx-pierce i{border:none;box-shadow:none;background:linear-gradient(139deg,transparent 35%,var(--color) 45%,#fff 50%,var(--color) 53%,transparent 61%),linear-gradient(48deg,transparent 44%,#fff 49%,transparent 56%)}
+.impact.fx-shield i{border:none;background:linear-gradient(100deg,#bdfcffcc,#1281ff99,#c1ffffcc);clip-path:polygon(50% 0,90% 15%,84% 67%,50% 100%,16% 67%,10% 15%)}
+.impact.fx-heal i,.impact.fx-clean i{border:none;background:radial-gradient(#fff,var(--color));clip-path:polygon(38% 10%,62% 10%,62% 38%,90% 38%,90% 62%,62% 62%,62% 90%,38% 90%,38% 62%,10% 62%,10% 38%,38% 38%)}
+.impact b.lengthy{font-size:12px}
+@media(max-height:615px){
+  .v0 .world{height:149px}
+  .v0 .worldbottom{bottom:53px}
+  .v0 .skyhead{top:6px}
+  .v0 .party>.pair,.v0 .commandbar>.pair{height:31px}
+  .v0 .party .link,.v0 .commandbar .link{min-height:31px}
+  .v0 .mission{padding:4px 0}
+  .v0 .mission p{font-size:12px}
+  .v0 .preview{min-height:40px}
+  .v0 .preview .spirit{width:34px}
+  .v0 .deck .portrait{padding-top:3px}
+  .v0 .deck .spirit{max-width:57px;margin:auto}
+  .v0 .deck .cardmeta{padding:2px 0 3px}
+}
+@media(max-height:544px){
+  .v0 .commandbar .guardset{display:none}
+  .v0 .commandbar .pair h3{font-size:13px}
+  .v0 .world{height:142px}
+  .v0 .worldbottom{bottom:48px}
+  .v0 .worldbottom .titleblock small{margin-bottom:2px}
+  .v0 .deck .spirit{max-width:49px}
+  .v0 .deploy{padding:3px var(--pad) 7px}
+  .v0 .launch{height:44px}
+}
+/* At 480px the mission's info button remains the full guardian guide. */
+@media(max-height:500px){
+  .v0 .commandbar{display:none}
+  .v0 .mission{padding:1px 0}
+  .v0 .party .deck .portrait{padding:1px 0 4px}
+}

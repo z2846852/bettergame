@@ -31,7 +31,7 @@ public final class WebGamesActivity extends Activity {
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(Ui.dp(this,8),Ui.dp(this,4),Ui.dp(this,8),Ui.dp(this,4));Ui.chrome(bar);
         Button back=Ui.button(this,"‹ 返回",Ui.PANEL);bar.addView(back,new LinearLayout.LayoutParams(Ui.dp(this,68),Ui.dp(this,48)));back.setOnClickListener(v->onBackPressed());
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);titles.setGravity(Gravity.CENTER);
-        TextView title=Ui.text(this,"puzzle_ants".equals(launch)?"蚂蚁搬家":"离线游戏库",16,Ui.INK);title.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);title.setGravity(Gravity.CENTER);titles.addView(title);
+        TextView title=Ui.text(this,"puzzle_pulse".equals(launch)?"数码宝贝篇":"puzzle_ants".equals(launch)?"蚂蚁搬家":"离线游戏库",16,Ui.INK);title.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);title.setGravity(Gravity.CENTER);titles.addView(title);
         TextView version=Ui.text(this,VersionHistory.label(this),10,Ui.MUTED);version.setGravity(Gravity.CENTER);titles.addView(version);
         bar.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
         Button home=Ui.button(this,"游戏列表",Ui.PANEL);bar.addView(home,new LinearLayout.LayoutParams(Ui.dp(this,84),Ui.dp(this,48)));home.setOnClickListener(v->web.loadUrl(HOME));
@@ -59,6 +59,7 @@ public final class WebGamesActivity extends Activity {
             }
         });
         String page="puzzle_parking".equals(launch)?"https://"+HOST+"/assets/puzzles/parking/index.html":
+            "puzzle_pulse".equals(launch)?"https://"+HOST+"/assets/puzzles/pulse/index.html":
             "puzzle_ants".equals(launch)?"https://"+HOST+"/assets/puzzles/ants/index.html":
             "puzzle_shove".equals(launch)?"https://"+HOST+"/assets/puzzles/shove/index.html":HOME;
         if(saved==null || web.restoreState(saved)==null)web.loadUrl(page);

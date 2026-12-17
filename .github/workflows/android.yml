@@ -15,6 +15,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
+      # Private preview occupied code 49. Preserve this one-code offset for future runs.
+      - name: Reserve preview version
+        run: echo "APP_BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
@@ -40,8 +43,10 @@ jobs:
         run: |
           node scripts/test_ant_nest.cjs
           node scripts/test_ant_art.cjs
+      - name: Verify offline card campaign
+        run: node scripts/test_pulse.cjs
       - name: Unit tests and APK
-        run: gradle --no-daemon -PappBuildNumber="$GITHUB_RUN_NUMBER" :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon -PappBuildNumber="$APP_BUILD_NUMBER" :app:testDebugUnitTest :app:assembleDebug
       - name: Verify signing certificate and app metadata
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
@@ -53,8 +58,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          python3 -c 'import zipfile; z=zipfile.ZipFile("better-game-lab.apk"); n=z.namelist(); assert sum(x.startswith("assets/webgames/") and x.endswith("/index.html") for x in n)==49; assert "assets/webgames/LICENSE" in n; assert "assets/webgames/analytics.js" not in n'
-          python3 scripts/apk_delta.py --target better-game-lab.apk --version "$GITHUB_RUN_NUMBER" --output release-updates --max-versions 10
+          python3 -c 'import zipfile; z=zipfile.ZipFile("better-game-lab.apk"); n=z.namelist(); assert sum(x.startswith("assets/webgames/") and x.endswith("/index.html") for x in n)==49; assert "assets/webgames/LICENSE" in n; assert "assets/webgames/analytics.js" not in n; assert all("assets/puzzles/pulse/"+f in n for f in ("index.html","style.css","encounters.js","engine.js","field.js","game.js","spirits.webp","realms.webp"))'
+          python3 scripts/apk_delta.py --target better-game-lab.apk --version "$APP_BUILD_NUMBER" --output release-updates --max-versions 10
       - uses: actions/upload-artifact@v4
         with:
           name: better-game-lab-apk
@@ -66,12 +71,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag="v0.6.$GITHUB_RUN_NUMBER"
+          tag="v0.6.$APP_BUILD_NUMBER"
           shopt -s nullglob
           patches=(release-updates/*.btpatch)
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --clobber
             gh release edit "$tag" --latest
           else
-            gh release create "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --target "$GITHUB_SHA" --title "Game $tag" --notes "停车场支持无护栏全清空模式，经典红车模式保留。48 offline HTML5 games + four existing native games. Direct APK deltas verified before publication." --latest
+            gh release create "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --target "$GITHUB_SHA" --title "Game $tag" --notes "新增《脉冲幻兽 · 数码宝贝》离线卡牌玩法，更新病毒大作战的航程与战斗。APK 签名及差分校验通过后发布。" --latest
           fi
