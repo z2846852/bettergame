@@ -31,6 +31,10 @@ final class VirusView extends View {
     private final VirusChallengeArt challengeArt=new VirusChallengeArt(signalArt);
     private int seenChallenge,seenCounter;
     private int seenRelay,seenStage,seenTask;
+    private boolean missionHints = true;
+    private int formationKey = -1;
+    private String formationName = "", formationTitle = "", formationHint = "";
+    private float formationUntil;
     private float lastHaptic=-1,downX,downY,strikeX,strikeY;
     private boolean dragging;
     private long strikeTime;
@@ -68,6 +72,8 @@ final class VirusView extends View {
     VirusView(Context c,Listener listener,VirusAudio audio,boolean pack){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c,pack);weaponArt=new VirusWeaponArt(c,pack);platformTouchSlop=ViewConfiguration.get(c).getScaledTouchSlop();}
     void setShipSkin(int skin){shipSkin=skin;}
     void start(int level,int power,int rate,int side,int sideLevel){
+        formationKey = -1;
+        formationUntil = 0;
         model.start(level,power,rate,side,sideLevel);seenRelay=seenStage=seenTask=seenChallenge=seenCounter=0;lastHaptic=-1;relaunch();zone=VirusOrbit.chapter(level);planet=VirusOrbit.planet(zone);art.prepareSector(zone);seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenDodge=seenArrival=seenCast=seenDamage=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
         accumulator=0;last=0;pointer=-1;shipTilt=0;suspended=false;invalidate();
     }
@@ -78,6 +84,7 @@ final class VirusView extends View {
     }
     boolean isPreparing(){return prepareUntil!=0;}
     void setHaptics(boolean value){haptics=value;}
+    void setMissionHints(boolean value){missionHints=value;}
     void release(){released=true;suspended=true;skillListener=null;relayListener=null;clearGesture(false);}
     void setDisplayDensity(float density){if(density>0)displayDensity=density;}
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
@@ -130,9 +137,14 @@ final class VirusView extends View {
             post(()->{if(isAttachedToWindow()&&skillListener!=null)skillListener.accept(charges);});
         }
         c.drawColor(Ui.BG);c.save();c.translate(ox,oy);c.scale(scale,scale);
+        updateFormation();
         drawRails(c);
         boolean tactic=!done&&model.mode==VirusBalance.NORMAL&&challengeArt.hasCard(model.stageChallenge);
         int cue=signalKind(done);
+        // Any actual danger (or launch/recovery) comes first. The formation uses the free rail only.
+        if (cue < 0 && !done && !suspended && model.state == VirusModel.RUNNING
+                && VirusMissionPresentation.canShowFormation(tactic, model.wave(), formationUntil, model.time))
+            cue = VirusSignalArt.FORMATION;
         if(tactic)challengeArt.drawCard(c,model.stageChallenge,motion,cue);
         if(!tactic&&cue>=0)drawSignal(c,cue);
         c.clipRect(0,0,360,600);
@@ -260,6 +272,23 @@ final class VirusView extends View {
             if(h.pulse&&h.delay>0&&(first==null||h.delay<first.delay))first=h;
         return first;
     }
+    private void updateFormation() {
+        int wave = model.wave();
+        int key = VirusMissionPresentation.hasFormation(model.level, model.mode, wave)
+                ? model.level * 4 + wave : -1;
+        if (key == formationKey) return;
+        formationKey = key;
+        if (key < 0) {
+            formationName = formationTitle = formationHint = "";
+            formationUntil = 0;
+        } else {
+            formationName = VirusCampaign.waveName(model.level, wave);
+            formationTitle = VirusMissionPresentation.formationTitle(wave, formationName);
+            formationHint = VirusCampaign.waveHint(model.level, wave);
+            formationUntil = wave == 1 ? 0 : model.time + VirusMissionPresentation.FORMATION_SECONDS;
+        }
+    }
+
     private int signalKind(boolean done){
         if(done||suspended||model.state!=VirusModel.RUNNING)return -1;
         if(isPreparing())return VirusSignalArt.RECOVER;
@@ -284,9 +313,15 @@ final class VirusView extends View {
                         (prepareUntil-last)/(float)PREPARE_MS,true,motion);break;
             case VirusSignalArt.COUNTER:
                 signalArt.card(c,cue,"干净闪避","寒霜反击弹已发射",model.counterGlow/1.05f,true,motion);break;
+            case VirusSignalArt.FORMATION:
+                signalArt.formation(c, formationTitle,
+                        missionHints ? formationHint : "新敌群入场",
+                        VirusMissionPresentation.remaining(formationUntil, model.time),
+                        VirusOrbit.LIGHT[VirusOrbit.chapter(model.level)], motion);
+                break;
             default:
                 signalArt.card(c,cue,"第 "+model.level+" 关 · "+VirusBalance.title(model.level),
-                        "敌群入场 · "+Math.max(1,(int)Math.ceil(model.spawnClock)),
+                        VirusMissionPresentation.entryLine((int)Math.ceil(model.spawnClock), formationName),
                         model.spawnClock/VirusBalance.launchDelay(model.level,model.mode),true,motion);
         }
     }
@@ -295,8 +330,13 @@ final class VirusView extends View {
         float y=-50;
         boolean streak=model.combo>=3;
         text(c,"积分 "+compact(model.score),11,y,9,Ui.MUTED,false);
-        text(c,streak?model.combo+" 连击":VirusBalance.MODES[model.mode],180,y,
-                9,streak?Ui.GOLD:Ui.MUTED,true);
+        if (streak) text(c, model.combo + " 连击", 180, y, 9, Ui.GOLD, true);
+        else if (!formationTitle.isEmpty()) {
+            float size = legible(11, 10);
+            size *= Math.min(1, 142 / Math.max(1, labelWidth(formationTitle, size)));
+            text(c, formationTitle, 180, y, size,
+                    VirusOrbit.LIGHT[VirusOrbit.chapter(model.level)], true);
+        } else text(c, VirusBalance.MODES[model.mode], 180, y, 9, Ui.MUTED, true);
         right(c,"最高连击 "+model.peakCombo,349,y,9,Ui.MUTED);
 
         // Reserve room in physical dp as well as logical units on a short/split screen.

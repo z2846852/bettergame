@@ -234,10 +234,13 @@ public final class VirusActivity extends Activity {
         FrameLayout hero2 = new FrameLayout(this);
         mission.addView(hero2, new LinearLayout.LayoutParams(-1, -2));
         FrameLayout hero3 = hero2;
-        hero3.addView(new VirusOrbit.Hangar(this, this.selectedStage, skin, pack, motion()), new FrameLayout.LayoutParams(-1, dp(124.0f), 16));
+        View cover = pack ? VirusMissionBadge.create(this, selectedStage, skin) : null;
+        if (cover == null) cover = new VirusOrbit.Hangar(this, selectedStage, skin, pack, motion());
+        hero3.addView(cover, new FrameLayout.LayoutParams(-1, dp(133), 16));
         LinearLayout words = col();
         words.setGravity(16);
-        words.setMinimumHeight(dp(124.0f));
+        words.setPadding(0, 0, 0, dp(12));
+        words.setMinimumHeight(dp(133));
         words.setBackgroundColor(0);
         hero3.addView(words, new FrameLayout.LayoutParams(-1, -2));
         int end = ((this.selectedStage + 4) / 5) * 5;
@@ -247,14 +250,18 @@ public final class VirusActivity extends Activity {
         } else {
             str = this.slots.usingFresh() ? "新航程" : "战役";
         }
-        label(words, sb.append(str).append("   /   第 ").append(this.selectedStage).append(" 关").toString(), 13, CYAN);
+        int sectorInk = VirusOrbit.LIGHT[VirusOrbit.chapter(selectedStage)];
+        label(words, sb.append(str).append("   /   第 ").append(this.selectedStage).append(" 关").toString(),
+                13, sectorInk);
         TextView route = text(VirusBalance.title(this.selectedStage), 24, -854529, true);
         route.setMaxLines(1);
         route.setPadding(dp(6.0f), 0, 0, 0);
         if (Build.VERSION.SDK_INT >= 26) {
             route.setAutoSizeTextTypeUniformWithConfiguration(15, 24, 1, 2);
         }
-        words.addView(route, new LinearLayout.LayoutParams(dp(165.0f), dp(39.0f)));
+        int cardTextWidth = Math.max(108,
+                Math.min(187, getResources().getConfiguration().screenWidthDp - 112));
+        words.addView(route, new LinearLayout.LayoutParams(dp(cardTextWidth), dp(39)));
         label(words, (this.selectedStage == end ? "首领战" : "第 " + end + " 关首领") + " · " + VirusBoss.NAMES[VirusBoss.kind(end)], 12, GOLD);
         VirusRelayArt.Track track=new VirusRelayArt.Track(this,selectedStage);
         track.setOnClickListener(v->showRelayGuide());
@@ -380,12 +387,23 @@ public final class VirusActivity extends Activity {
         if(overlay!=null||playing)return;
         LinearLayout content=sheet(CYAN,true);
         Dialog dialog=overlay;
-        label(content,VirusBalance.title(selectedStage)+" · 波次支援",20,Ui.INK);
-        label(content,VirusBalance.hint(selectedStage),14,Ui.MUTED);
-        for(int wave=1;wave<=3;wave++){
-            int kind=VirusRelay.task(selectedStage,wave);
-            label(content,"第 "+wave+" 波   /   "+VirusRelay.NAMES[kind],14,VirusRelay.COLORS[kind]);
-            label(content,VirusRelay.HINTS[kind],15,Ui.INK);
+        boolean authored = VirusMissionPresentation.hasFormation(selectedStage, mode, 1);
+        label(content, VirusBalance.title(selectedStage) + (authored ? " · 作战简报" : " · 波次支援"),
+                20, Ui.INK);
+        label(content, VirusBalance.hint(selectedStage, mode), 14, Ui.MUTED);
+        for (int wave = 1; wave <= VirusMissionPresentation.WAVES; wave++) {
+            int kind = VirusRelay.task(selectedStage, wave);
+            if (authored) {
+                label(content, VirusMissionPresentation.formationTitle(wave,
+                        VirusCampaign.waveName(selectedStage, wave)), 16, Ui.INK);
+                label(content, VirusCampaign.waveHint(selectedStage, wave), 14, Ui.MUTED);
+                label(content, "可选支援 · " + VirusRelay.NAMES[kind] + "    "
+                        + VirusRelay.HINTS[kind], 13, VirusRelay.COLORS[kind]);
+            } else {
+                label(content, "第 " + wave + " 波   /   " + VirusRelay.NAMES[kind], 14,
+                        VirusRelay.COLORS[kind]);
+                label(content, VirusRelay.HINTS[kind], 15, Ui.INK);
+            }
         }
         int bonus=Math.max(3,VirusBalance.gold(selectedStage)/25);
         label(content,"每次成功 +"+bonus+" 金币，集齐三次末次翻倍。\n错过不影响通关和星级。",13,GOLD);
@@ -840,7 +858,8 @@ public final class VirusActivity extends Activity {
     }
 
     private String hangarGuideLabel(){
-        return guideHints()?VirusRelay.HINTS[VirusRelay.task(selectedStage,1)]+"    ›":"本关支援说明  ›";
+        if (VirusMissionPresentation.hasFormation(selectedStage, mode, 1)) return "作战简报 · 三波预览  ›";
+        return guideHints() ? VirusRelay.HINTS[VirusRelay.task(selectedStage, 1)] + "    ›" : "本关支援说明  ›";
     }
 
     private boolean guideHints() {
@@ -927,6 +946,7 @@ public final class VirusActivity extends Activity {
         this.game.setDisplayDensity(getResources().getDisplayMetrics().density);
         this.game.skipMotion(!motion());
         this.game.setHaptics(hapticsPreference());
+        this.game.setMissionHints(guideHints());
         this.game.setShipSkin(this.data.prefs.getInt("shipSkin", 0));
         this.root.addView(this.game, new LinearLayout.LayoutParams(-1, 0, 1.0f));
         this.skillRow = row(this.root);
@@ -962,8 +982,11 @@ public final class VirusActivity extends Activity {
         final VirusView owner = game;
         final TextView title = combatTitle;
         briefingTitleOwner = owner;
-        title.setText("第 " + selectedStage + " 关  /  " + VirusBalance.title(selectedStage));
-        title.setTextColor(selectedStage % 5 == 0 ? GOLD : CYAN);
+        String entry = "第 " + selectedStage + " 关  /  " + VirusBalance.title(selectedStage);
+        if (VirusMissionPresentation.hasFormation(selectedStage, mode, 1))
+            entry += "\n首波 · " + VirusCampaign.waveName(selectedStage, 1);
+        title.setText(entry);
+        title.setTextColor(selectedStage % 5 == 0 ? GOLD : VirusOrbit.LIGHT[VirusOrbit.chapter(selectedStage)]);
         if (motion()) {
             title.setAlpha(.35f);
             title.setTranslationX(dp(-10));
@@ -1360,9 +1383,13 @@ public final class VirusActivity extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.topMargin = dp(8);
         content.addView(card, p);
-        label(card, "下一关  ·  " + level, 12, accent);
+        boolean hasFormation = VirusMissionPresentation.hasFormation(level, mode, 1);
+        label(card, "下一关 · " + level + (level % 5 == 0 ? "   /   首领战" : ""), 12, accent);
         label(card, VirusBalance.title(level), 17, Ui.INK);
-        if (guideHints()) label(card, VirusBalance.hint(level), 14, Ui.MUTED);
+        if (hasFormation)
+            label(card, "首波 · " + VirusCampaign.waveName(level, 1), 13,
+                    VirusOrbit.LIGHT[VirusOrbit.chapter(level)]);
+        if (guideHints()) label(card, VirusBalance.hint(level, mode), 14, Ui.MUTED);
         if (motion()) {
             card.setTranslationX(dp(13));
             card.setAlpha(0f);

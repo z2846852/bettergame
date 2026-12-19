@@ -8,7 +8,7 @@ import android.graphics.Typeface;
 /** Offline, hand-built flight deck graphics. Every active cue fits inside a pre-existing HUD rail. */
 final class VirusSignalArt {
     static final int LAUNCH=0, BOSS=1, DANGER=2, COUNTER=3, RECOVER=4, ATTACK=5, DEFENSE=6,
-            TACTIC=7, SUCCESS=8, MISSED=9;
+            TACTIC=7, SUCCESS=8, MISSED=9, FORMATION=10;
     static final int CYAN=0xff8bf7ff, GOLD=0xffffd389, CORAL=0xffffa5b0, MINT=0xff83f9df,
             VIOLET=0xffb5b4ff, SKY=0xffa6dcff, PALE=0xffeef8ff, MUTED=0xffb7c9dc;
     private static final int[] ACCENTS={CYAN,GOLD,CORAL,MINT,VIOLET,GOLD,SKY,MINT,MINT,MUTED};
@@ -47,7 +47,15 @@ final class VirusSignalArt {
     }
 
     void card(Canvas c,int kind,String title,String sub,float left,boolean showProgress,boolean motion,boolean split){
-        int ink=ACCENTS[kind];
+        renderCard(c,kind,title,sub,left,showProgress,motion,split,ACCENTS[kind]);
+    }
+
+    void formation(Canvas c, String title, String hint, float left, int sectorColor, boolean motion) {
+        renderCard(c, FORMATION, title, hint, left, true, motion, false, sectorColor);
+    }
+
+    private void renderCard(Canvas c,int kind,String title,String sub,float left,
+                            boolean showProgress,boolean motion,boolean split,int ink){
         panelPath(9,-44,351,-3,7);
         fill(0xff0a1224);c.drawPath(slab,p);
         line(alpha(ink,128),1);c.drawPath(slab,p);
@@ -63,7 +71,7 @@ final class VirusSignalArt {
         }
         glyph(c,kind,ink,36,-24);
         text(c,title,64,-25,16,split?173:242,PALE,true);
-        text(c,sub,64,-12,10.5f,split?150:246,ink,false);
+        text(c,sub,64,-12,kind==FORMATION?11.8f:10.5f,split?150:246,ink,false);
         if(showProgress)meter(c,64,-7,split?244:310,1.5f,left,ink,motion);
         else{line(alpha(ink,90),1);c.drawLine(64,-7,115,-7,p);c.drawLine(121,-7,134,-7,p);}
     }
@@ -107,6 +115,13 @@ final class VirusSignalArt {
                 sigil.moveTo(0,-11);sigil.lineTo(9,7);sigil.lineTo(0,3);sigil.lineTo(-9,7);sigil.close();
                 fill(alpha(ink,104));c.drawPath(sigil,p);line(ink,1.55f);c.drawPath(sigil,p);
                 c.drawLine(-5,10,-2,7,p);c.drawLine(5,10,2,7,p);break;
+            case FORMATION:
+                line(ink, 1.65f);
+                for (int i = 0; i < 3; i++) {
+                    float axis = -7 + i * 6.5f, span = 6.5f + i * 1.2f;
+                    c.drawLine(-span,axis,0,axis-3.5f,p); c.drawLine(0,axis-3.5f,span,axis,p);
+                }
+                break;
             case COUNTER: case ATTACK:
                 sigil.moveTo(-5,-10);sigil.lineTo(7,-10);sigil.lineTo(2,-2);sigil.lineTo(9,-2);
                 sigil.lineTo(-3,11);sigil.lineTo(0,2);sigil.lineTo(-7,2);sigil.close();
