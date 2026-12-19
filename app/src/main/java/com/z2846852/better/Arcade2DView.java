@@ -10,7 +10,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import java.util.ArrayList;
 import java.util.Iterator;
-import java.util.Locale;
 import java.util.Random;
 
 /** Arcade shooter: visible enemy HP, damage numbers, enemy attacks, boss waves,
@@ -52,6 +51,11 @@ public final class Arcade2DView extends View {
         float x,y;boolean heal;Pickup(float x,float y,boolean heal){this.x=x;this.y=y;this.heal=heal;}
     }
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final ArcadeSignal signal=new ArcadeSignal();
+    private final Path wing=new Path(),armor=new Path(),ship=new Path(),fuselage=new Path();
+    private ArcadeCue cues;
+    private float overdrive;
+    private boolean signalArmor;
     private final Random rng=new Random(917);
     private final ArrayList<Enemy> enemies=new ArrayList<>();
     private final ArrayList<Bullet> bullets=new ArrayList<>();
@@ -69,13 +73,19 @@ public final class Arcade2DView extends View {
     private int maxHp=100;
     public Arcade2DView(Context c){super(c);}
     private float d(float v){return v*getResources().getDisplayMetrics().density;}
-    public void setPaused(boolean x){paused=x;last=0;invalidate();}
+    public void setPaused(boolean x){paused=x;last=0;if(x&&cues!=null)cues.stop();invalidate();}
+    void setCueEnabled(boolean enabled){
+        if(cues==null&&enabled)cues=new ArcadeCue(getContext());
+        if(cues!=null){cues.enabled=enabled;if(!enabled)cues.stop();}
+    }
+    void releaseCues(){if(cues!=null){cues.close();cues=null;}}
     public int score(){return score;}
     public int playerHp(){return playerHp;}
     public int pulseCharges(){return pulseCharges;}
     public void reset(){
         enemies.clear();bullets.clear();floats.clear();drops.clear();
         impacts.clear();hitScreenFlash=0;explosionFlash=0;
+        signal.reset();overdrive=0;signalArmor=false;if(cues!=null)cues.stop();
         score=0;wave=1;kills=0;gun=1;playerHp=maxHp=100;
         bossesDefeated=0;spawnClock=0;shotClock=0;worldTime=0;invulnerable=0;
         pulseCharges=1;killStreak=0;streakTime=0;
@@ -117,6 +127,10 @@ public final class Arcade2DView extends View {
     public boolean usePulse(){
         if(gameOver||paused||pulseCharges<=0)return false;
         pulseCharges--;
+        if(signal.interrupt()==ArcadeSignal.BROKEN){
+            if(cues!=null)cues.play(ArcadeSignal.BROKEN);
+            floats.add(new Floating(shipX,shipY-d(26),"扫描已打断",0xFF9DFFE1));
+        }
         for(Iterator<Enemy> it=enemies.iterator();it.hasNext();){
             Enemy e=it.next();
             if(e.boss){
@@ -157,7 +171,7 @@ public final class Arcade2DView extends View {
         if(e.boss){
             bossesDefeated++;wave++;
             pulseCharges=Math.min(3,pulseCharges+1);
-        }else if(kills%11==0){
+        }else if(wave%5!=0&&kills%11==0){
             wave++;
             if(wave%3==0)pulseCharges=Math.min(3,pulseCharges+1);
         }
@@ -166,6 +180,7 @@ public final class Arcade2DView extends View {
     private void step(float dt){
         if(gameOver)return;
         worldTime+=dt;spawnClock+=dt;shotClock+=dt;
+        overdrive=Math.max(0,overdrive-dt);
         streakTime=Math.max(0,streakTime-dt);
         if(streakTime==0)killStreak=0;
         invulnerable=Math.max(0,invulnerable-dt);
@@ -174,10 +189,12 @@ public final class Arcade2DView extends View {
         for(Enemy e:enemies)e.hitFlash=Math.max(0,e.hitFlash-dt);
         shipX+=(shipTarget-shipX)*Math.min(1,19*dt);
         shipX=Math.max(d(25),Math.min(getWidth()-d(25),shipX));
+        signalBeat(dt);
+        if(gameOver)return;
         if(spawnClock>Math.max(.16f,.53f-wave*.022f)){
             spawnClock=0;if(enemies.size()<24)spawn();
         }
-        if(shotClock>.085f){
+        if(shotClock>(overdrive>0?.047f:.085f)){
             shotClock=0;
             if(bullets.size()<180){
                 int attack=2+gun*2;
@@ -266,6 +283,71 @@ public final class Arcade2DView extends View {
             if(f.life<=0)iter.remove();
         }
     }
+    private void signalBeat(float dt){
+        if(getWidth()<=0||shipY<d(145))return;
+        int event=signal.step(dt,wave,hasBoss(),shipX/getWidth(),d(15)/getWidth());
+        if(event==ArcadeSignal.NONE)return;
+        if(cues!=null)cues.play(event);
+        if(event==ArcadeSignal.HIT){
+            int hp=playerHp;
+            damagePlayer(signal.kind==ArcadeSignal.BOSS?17:12);
+            signalArmor=playerHp==hp;
+        }
+        if(event==ArcadeSignal.DODGED){
+            overdrive=1.8f;
+            score+=25;
+            burst(shipX,shipY,12,false,0xFF7AFFB5);
+        }
+    }
+    private void renderSignal(Canvas c){
+        if(signal.phase==ArcadeSignal.NONE || gameOver)return;
+        if(signal.phase==ArcadeSignal.TELL||signal.phase==ArcadeSignal.HIT){
+            paint.setColor(signal.phase==ArcadeSignal.TELL?0x35FF766B:0x8CFFAB72);
+            float top=d(144), bottom=shipY+d(18);
+            signalBand(c,signal.left,signal.right,top,bottom);
+            if(signal.kind==ArcadeSignal.FORK)signalBand(c,signal.forkLeft,signal.forkRight,top,bottom);
+        }
+    }
+    private void signalBand(Canvas c,float left,float right,float top,float bottom){
+        float l=left*getWidth(),r=right*getWidth();
+        int fill=paint.getColor();
+        c.drawRect(l,top,r,bottom,paint);
+        paint.setStrokeWidth(d(2));paint.setColor(0xFFFFAD75);
+        c.drawLine(l,top,l,bottom,paint);c.drawLine(r,top,r,bottom,paint);
+        float xx=(l+r)*.5f;
+        for(int i=0;i<3;i++){
+            float y=top+(bottom-top)*(i+1)/4;
+            c.drawLine(xx-d(9),y-d(5),xx,y+d(5),paint);
+            c.drawLine(xx,y+d(5),xx+d(9),y-d(5),paint);
+        }
+        paint.setColor(fill);
+    }
+    private void renderSignalLabel(Canvas c){
+        if(signal.phase==ArcadeSignal.NONE || gameOver)return;
+        boolean tell=signal.phase==ArcadeSignal.TELL;
+        float y=Math.max(d(178),shipY-d(79)),cx=getWidth()*.5f;
+        float w=Math.min(d(251),getWidth()-d(16));
+        paint.setColor(0xF4162037);
+        c.drawRoundRect(cx-w*.5f,y-d(25),cx+w*.5f,y+d(13),d(9),d(9),paint);
+        paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        paint.setColor(tell||signal.phase==ArcadeSignal.HIT?0xFFFFB078:0xFF8CFFCF);
+        paint.setTextSize(d(13));
+        String title=tell?(signal.kind==ArcadeSignal.FORK?"双翼封锁 · 进中间":"锁定扫描 · 离开亮区"):
+                signal.phase==ArcadeSignal.DODGED?"闪开了！射速提升 · +25":
+                signal.phase==ArcadeSignal.BROKEN?"清屏脉冲 · 扫描已打断":
+                signalArmor?"扫描命中 · 装甲挡下":"扫描命中";
+        c.drawText(title,cx,y-d(9),paint);
+        paint.setTextSize(d(10));paint.setColor(0xFFE6F0FC);
+        String hint=tell?"可横移避开，或用一发清屏脉冲":
+                signal.phase==ArcadeSignal.DODGED?"短时间加速射击":"";
+        if(!hint.isEmpty())c.drawText(hint,cx,y+d(4),paint);
+        if(tell){
+            paint.setColor(0xFFFFAE68);
+            c.drawRect(cx-w*.45f,y+d(8),cx-w*.45f+w*.9f*signal.progress(),y+d(10),paint);
+        }
+        paint.setTextAlign(Paint.Align.LEFT);
+    }
+
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
         long now=SystemClock.uptimeMillis();
@@ -298,6 +380,7 @@ public final class Arcade2DView extends View {
         paint.setTextAlign(Paint.Align.RIGHT);paint.setTextSize(d(12));paint.setColor(Color.WHITE);
         c.drawText("生命 "+playerHp+"/"+maxHp,getWidth()-d(13),d(118),paint);
         paint.setTextAlign(Paint.Align.LEFT);
+        renderSignal(c);
         for(Bullet b:bullets){
             paint.setStrokeWidth(Math.max(d(1.4f),b.r*.75f));
             paint.setColor(b.hostile?0x66FF8049:0x6684FFFF);
@@ -316,7 +399,7 @@ public final class Arcade2DView extends View {
             c.rotate(180);
             paint.setColor(e.hitFlash>0?0xFFFFFFFF:
                     e.boss?0xFF9C72E4:0xFFE44872);
-            Path wing=new Path();
+            wing.reset();
             wing.moveTo(0,-rr);wing.lineTo(rr*.23f,-rr*.35f);
             wing.lineTo(rr*.97f,rr*.62f);
             wing.lineTo(rr*.44f,rr*.33f);
@@ -326,7 +409,7 @@ public final class Arcade2DView extends View {
             wing.lineTo(-rr*.23f,-rr*.35f);wing.close();
             c.drawPath(wing,paint);
             paint.setColor(e.boss?0xFF311D65:0xFF602342);
-            Path armor=new Path();armor.moveTo(0,-rr*.82f);
+            armor.reset();armor.moveTo(0,-rr*.82f);
             armor.lineTo(rr*.32f,rr*.28f);armor.lineTo(0,rr*.54f);
             armor.lineTo(-rr*.32f,rr*.28f);armor.close();c.drawPath(armor,paint);
             paint.setColor(0xFFA7F8FF);
@@ -375,12 +458,12 @@ public final class Arcade2DView extends View {
             c.drawText(f.text,f.x,f.y,paint);
         }
         if(invulnerable<=0||((int)(invulnerable*12)%2)==0){
-            Path ship=new Path();ship.moveTo(shipX,shipY-d(24));
+            ship.reset();ship.moveTo(shipX,shipY-d(24));
             ship.lineTo(shipX+d(22),shipY+d(20));
             ship.lineTo(shipX,shipY+d(11));ship.lineTo(shipX-d(22),shipY+d(20));ship.close();
             paint.setColor(0xFF5FBDFC);c.drawPath(ship,paint);
             paint.setColor(0xFF18497F);
-            Path fuselage=new Path();fuselage.moveTo(shipX,shipY-d(19));
+            fuselage.reset();fuselage.moveTo(shipX,shipY-d(19));
             fuselage.lineTo(shipX+d(9),shipY+d(13));
             fuselage.lineTo(shipX,shipY+d(4));
             fuselage.lineTo(shipX-d(9),shipY+d(13));fuselage.close();
@@ -390,6 +473,11 @@ public final class Arcade2DView extends View {
             c.drawOval(shipX-d(7),shipY+d(17),shipX-d(2),shipY+d(28),paint);
             c.drawOval(shipX+d(2),shipY+d(17),shipX+d(7),shipY+d(28),paint);
         }
+        if(overdrive>0&&!gameOver){
+            paint.setColor(0xFF7BFFD3);paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(d(10));
+            c.drawText("加速射击",shipX,shipY+d(44),paint);
+        }
+        renderSignalLabel(c);
         if(gameOver){
             paint.setColor(0xDF061525);c.drawRoundRect(d(22),getHeight()*.34f,
                     getWidth()-d(22),getHeight()*.62f,d(20),d(20),paint);

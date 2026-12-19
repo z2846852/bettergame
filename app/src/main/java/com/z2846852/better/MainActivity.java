@@ -41,7 +41,7 @@ public final class MainActivity extends Activity {
         card(root,"蚂蚁搬家","1,200 关 · 路线侦察 · 一次队伍召回","puzzle_ants",R.drawable.game_kit_boxes,0xFFF1A88E);
         card(root,"推箱子挑战","三份仓库委托 · 滑动推箱 · 可撤销","puzzle_shove",R.drawable.game_kit_boxes,0xFF84DEA7);
         card(root,"1024 · 倾斜合成球","定序试炼 · 交换球序 · 保留经典模式","physics",R.drawable.game_kit_boxes,0xFF84DEA7);
-        card(root,"雷电 · 弹幕射击","火力升级 · 首领 · 连击","arcade",R.drawable.game_kit_navigation,0xFF89B9FF);
+        card(root,"雷电 · 弹幕射击","预警走位 · 躲避加速 · 脉冲打断","arcade",R.drawable.game_kit_navigation,0xFF89B9FF);
         header(root,"三维探索");
         card(root,"后室 · 广角逃脱","三层远征 · 任选两台继电器开门","maze",R.drawable.game_kit_compass,0xFFC9AEF8);
         card(root,"无垠宇宙","跨层测绘 · 自由漫游 · 保留星体收藏","orbit",R.drawable.game_kit_orbit,0xFFFFD477);

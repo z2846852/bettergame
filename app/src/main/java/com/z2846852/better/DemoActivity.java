@@ -259,11 +259,20 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         dialog.show();
     }
     private void arcadeControls(LinearLayout p){
-        instructions(p,"连击奖励 · 升级火力 · 限量清屏脉冲 · 每 5 波首领");
+        instructions(p,"横移离开扫描带 · 躲过提升射速 · 清屏脉冲能打断");
+        boolean cue=getPreferences(0).getBoolean("arcade_cues",true);
+        arcade.setCueEnabled(cue);
+        Button arcadeCue=Ui.button(this,cue?"提示音开":"提示音关",0xFF315E65);
+        arcadeCue.setOnClickListener(v->{
+            boolean next=!getPreferences(0).getBoolean("arcade_cues",true);
+            getPreferences(0).edit().putBoolean("arcade_cues",next).apply();
+            arcade.setCueEnabled(next);
+            arcadeCue.setText(next?"提示音开":"提示音关");
+        });
         Button reset=Ui.button(this,"重新开局",0xFF286B72);
         Button haptic=hapticButton();
         Button pulse=Ui.button(this,"清屏脉冲",0xFF6861A3);
-        controls(p,reset,pulse,haptic);
+        controls(p,reset,pulse,haptic,arcadeCue);
         reset.setOnClickListener(v->arcade.reset());
         pulse.setOnClickListener(v->{
             if(arcade.usePulse())vibrateFeedback(72,210,false);
@@ -461,6 +470,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         super.onResume();
         if(gl!=null)gl.onResume();
         if(physics!=null)physics.setPaused(paused||mergeTrialDialog);
+        if(arcade!=null)arcade.setPaused(paused);
         if(sensors!=null){
             if(mode.equals("physics")&&tiltSensor!=null)
                 sensors.registerListener(this,tiltSensor,SensorManager.SENSOR_DELAY_GAME);
@@ -475,11 +485,13 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         if(audio!=null)audio.stop();
         if(gl!=null)gl.onPause();
         if(physics!=null)physics.setPaused(true);
+        if(arcade!=null)arcade.setPaused(true);
         super.onPause();
     }
     @Override protected void onDestroy(){
         if(audio!=null)audio.release();
         if(mergeAudio!=null)mergeAudio.release();
+        if(arcade!=null)arcade.releaseCues();
         super.onDestroy();
     }
 }
