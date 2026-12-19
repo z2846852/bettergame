@@ -105,6 +105,20 @@ public class VirusRunTest {
         assertTrue(slots.reset());assertEquals(0,slots.read(false).stars(0,1));
         assertTrue(slots.activate(false));assertEquals(3,slots.read(false).stars(0,1));
     }
+    @Test public void failedSwitchLeavesBothCampaignsUntouched(){
+        MemoryStore original=new MemoryStore(),fresh=new MemoryStore();
+        original.values.put("level",61);
+        fresh.values.put("level",14);
+        fresh.values.put("coins",972);
+        original.fail=true;
+        VirusSlots slots=new VirusSlots(original.prefs,fresh.prefs);
+        assertFalse(slots.reset());
+        assertFalse(slots.usingFresh());
+        assertEquals(61,slots.read(false).stage);
+        assertEquals(14,fresh.values.get("level"));
+        assertEquals(972,fresh.values.get("coins"));
+    }
+
     @Test public void resetFailureDoesNotActivateFreshSlot(){
         MemoryStore original=new MemoryStore(),fresh=new MemoryStore();VirusSlots slots=new VirusSlots(original.prefs,fresh.prefs);
         fresh.fail=true;assertFalse(slots.reset());assertFalse(slots.usingFresh());assertEquals(30,slots.read(true).stage);

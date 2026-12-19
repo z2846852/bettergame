@@ -31,4 +31,15 @@ public class VirusModelTest {
     int index=-1;for(int i=0;i<m.viruses.size();i++)if(m.viruses.get(i).depth>0){index=i;break;}if(index>=0){int before=m.populationBudget();m.hit(index,Integer.MAX_VALUE);assertEquals(before,m.populationBudget());}
     for(int i=0;i<300;i++){m.effect(VirusModel.FX_BLAST,10,10,20,.4f,0xff00ff00);m.explode(20,20,0xffffffff,20);}assertTrue(m.fx.size()<=VirusModel.MAX_FX);assertTrue(m.bursts.size()<=VirusModel.MAX_PARTICLES);
  }
+
+    @Test public void shieldCannotConsumeAnotherChargeWhileAlreadyAtFullStrength(){
+        VirusModel m=new VirusModel();m.start(1,1,1,VirusModel.NONE,1);
+        m.skill(2);m.skill(2);m.skill(2);
+        assertEquals(2,m.skillCharges);
+        assertEquals(1,m.skillSerial);
+        assertEquals(2.5f,m.invulnerable,0);
+        m.skill(0);m.skill(0);
+        assertEquals(0,m.skillCharges);
+        assertEquals(12f,m.boost,0);
+    }
 }

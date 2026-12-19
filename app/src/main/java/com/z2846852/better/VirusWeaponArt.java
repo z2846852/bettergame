@@ -174,7 +174,9 @@ final class VirusWeaponArt {
     private void frost(Canvas c,VirusModel.Fx f,float t,float a,boolean motion){
         float x=f.x,y=f.y,r0=f.size*.5f,r=r0*(.53f+.47f*Math.min(1,t*2.65f));
         int rgb=INK[VirusModel.FROST];
+        // The freeze is applied immediately; its edge must be visible even without motion.
         fill(rgb,15*a);c.drawCircle(x,y,r,p);
+        stroke(rgb,134*a,1.5f);c.drawCircle(x,y,r0,p);
         stroke(rgb,157*a,1.8f);
         for(int i=0;i<6;i++){
             float az=-PI*.5f+i*TAU/6, xx=cos(az),yy=sin(az);

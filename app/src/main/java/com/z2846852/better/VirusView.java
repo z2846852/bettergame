@@ -12,6 +12,7 @@ import android.graphics.Shader;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.HapticFeedbackConstants;
 
 /** Campaign renderer; all combat and settlement decisions stay outside the drawing code. */
@@ -35,6 +36,7 @@ final class VirusView extends View {
     private int strikePointer=-1;
     private static final float STEER_SLOP=4f, STRIKE_SLOP=9f;
     private static final long STRIKE_TAP_MS=330;
+    private final float platformTouchSlop;
     private Runnable relayListener;
     void setRelayListener(Runnable r){relayListener=r;}
     private final Shader progressInk=new LinearGradient(108,0,252,0,0xFF9B9EF9,Ui.ACCENT,Shader.TileMode.CLAMP);
@@ -46,23 +48,31 @@ final class VirusView extends View {
     private static final String[] BOSS_CASTS={"直线冲锋","重铸护盾","释放幼体","扇形弹幕","毒圈扩散","引力牵引","细胞修复","镜像交叉"};
     private static final float STEP=1f/120f;
     void skipMotion(boolean skip){motion=!skip;}
-    void relaunch(){closing=false;notified=false;finishTime=0;clearGesture(false);last=0;accumulator=0;invalidate();}
+    void relaunch(){closing=false;notified=false;finishTime=0;prepareUntil=0;clearGesture(false);last=0;accumulator=0;invalidate();}
     private long last;
     private float accumulator,scale=1,ox,oy,lastX,lastY;
     private int pointer=-1,seenKill,seenBoss,seenHit,seenFire,seenSplit,seenShield,seenSkill,seenWarning,seenBoost,seenCrit,seenWave,shipSkin; private final int[] seenWeapons=new int[10]; private final VirusAudio audio; private final VirusArt art;
     private boolean suspended=true,notified=false,haptics=true;
-    private int shownCharges=-1;private java.util.function.IntConsumer skillListener;
+    private static final long PREPARE_MS=1100;
+    private long prepareUntil;
+    private int shownSkillState=-1;
+    private java.util.function.IntConsumer skillListener;
     void setSkillListener(java.util.function.IntConsumer listener){skillListener=listener;}
     private void right(Canvas c,String s,float x,float y,float size,int col){color(col);paint.setTextSize(size);paint.setTypeface(hudFont);paint.setTextAlign(Paint.Align.RIGHT);c.drawText(s,x,y,paint);}
     private String compact(int value){return value>=1000000?String.format(java.util.Locale.US,"%.1fm",value/1000000f):value>=10000?String.format(java.util.Locale.US,"%.1fk",value/1000f):Integer.toString(value);}
     VirusView(Context c,Listener listener,VirusAudio audio){this(c,listener,audio,true);}
-    VirusView(Context c,Listener listener,VirusAudio audio,boolean pack){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c,pack);}
+    VirusView(Context c,Listener listener,VirusAudio audio,boolean pack){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c,pack);platformTouchSlop=ViewConfiguration.get(c).getScaledTouchSlop();}
     void setShipSkin(int skin){shipSkin=skin;}
     void start(int level,int power,int rate,int side,int sideLevel){
         model.start(level,power,rate,side,sideLevel);seenRelay=seenStage=seenTask=seenChallenge=seenCounter=0;lastHaptic=-1;relaunch();zone=VirusOrbit.chapter(level);planet=VirusOrbit.planet(zone);seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenWarning=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
         accumulator=0;last=0;pointer=-1;shipTilt=0;suspended=false;invalidate();
     }
-    void suspend(boolean value){suspended=value;clearGesture(value);last=0;accumulator=0;invalidate();}
+    void suspend(boolean value){suspended=value;prepareUntil=0;clearGesture(value);last=0;accumulator=0;invalidate();}
+    void prepareResume(){
+        suspend(false);
+        prepareUntil=SystemClock.uptimeMillis()+PREPARE_MS;
+    }
+    boolean isPreparing(){return prepareUntil!=0;}
     void setHaptics(boolean value){haptics=value;}
     void release(){released=true;suspended=true;skillListener=null;relayListener=null;clearGesture(false);}
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
@@ -77,7 +87,11 @@ final class VirusView extends View {
         super.onDraw(c);
         if(released)return;
         long now=SystemClock.uptimeMillis();
-        if(!suspended&&model.state==VirusModel.RUNNING){
+        if(!suspended&&model.state==VirusModel.RUNNING&&isPreparing()){
+            // Allow evasion while the exact hazard, countdown and boost clocks stay frozen.
+            if(last!=0)model.followAim(Math.min(.10f,(now-last)/1000f));
+            if(now>=prepareUntil)prepareUntil=0;
+        }else if(!suspended&&model.state==VirusModel.RUNNING){
             if(last!=0)accumulator+=Math.min(.10f,(now-last)/1000f);
             while(accumulator>=STEP&&model.state==VirusModel.RUNNING){model.step(STEP);accumulator-=STEP;}
             VirusRelay a=model.relay;
@@ -129,7 +143,11 @@ final class VirusView extends View {
             if(!motion)finishTime=1;
         }
         last=now;
-        if(shownCharges!=model.skillCharges){shownCharges=model.skillCharges;final int charges=shownCharges;post(()->{if(isAttachedToWindow()&&skillListener!=null)skillListener.accept(charges);});}
+        int skillState=model.skillCharges*4+(model.canSkill(2)?1:0)+(isPreparing()?2:0);
+        if(shownSkillState!=skillState){
+            shownSkillState=skillState;int charges=model.skillCharges;
+            post(()->{if(isAttachedToWindow()&&skillListener!=null)skillListener.accept(charges);});
+        }
         c.drawColor(Ui.BG);c.save();c.translate(ox,oy);c.scale(scale,scale);
         if(oy/scale>=20)drawRails(c,oy/scale);
         c.clipRect(0,0,360,600);
@@ -192,6 +210,11 @@ final class VirusView extends View {
             // A stable, non-interactive status; the ship remains fully steerable while it is shown.
             color(0xE8192944);c.drawRoundRect(97,53,263,83,10,10,paint);
             text(c,"敌群入场  ·  "+Math.max(1,(int)Math.ceil(model.spawnClock)),180,73,14,0xFFCAF4FF,true);
+        }
+        if(isPreparing()){
+            color(0xEF192B47);
+            c.drawRoundRect(69,151,291,185,10,10,paint);
+            text(c,"准备继续 · 可先拖动避险",180,172,13,0xFFCAF4FF,true);
         }
         if(suspended&&model.state==VirusModel.RUNNING){
             color(0xB8090F1B);c.drawRect(0,0,360,600,paint);color(Ui.PANEL);
@@ -430,9 +453,12 @@ final class VirusView extends View {
         pointer=strikePointer=-1;
         dragging=false;
     }
+    private float strikeSlop(){return Math.max(STRIKE_SLOP*scale,platformTouchSlop);}
     private void trackSteering(float x,float y){
         if(!dragging){
-            if(Math.hypot(x-downX,y-downY)<STEER_SLOP*scale)return;
+            // trackStrike already checked the original tap anchor, including after a thumb handoff.
+            if(pointer==strikePointer&&strikePointer>=0)return;
+            if(Math.hypot(x-downX,y-downY)<=STEER_SLOP*scale)return;
             dragging=true;
             if(strikePointer==pointer)strikePointer=-1;
         }
@@ -445,20 +471,20 @@ final class VirusView extends View {
     private void armStrike(MotionEvent e,int index){
         strikePointer=-1;
         float x=e.getX(index),y=e.getY(index);
-        if(model.relay.open&&model.relay.kind==VirusRelay.STRIKE&&insideField(x,y)){
+        if(!isPreparing()&&model.relay.open&&model.relay.kind==VirusRelay.STRIKE&&insideField(x,y)){
             strikePointer=e.getPointerId(index);strikeX=x;strikeY=y;strikeTime=e.getEventTime();
         }
     }
     private void trackStrike(MotionEvent e){
         if(strikePointer<0)return;
         int i=e.findPointerIndex(strikePointer);
-        if(i<0||Math.hypot(e.getX(i)-strikeX,e.getY(i)-strikeY)>STRIKE_SLOP*scale)strikePointer=-1;
+        if(i<0||e.getEventTime()-strikeTime>STRIKE_TAP_MS||Math.hypot(e.getX(i)-strikeX,e.getY(i)-strikeY)>strikeSlop())strikePointer=-1;
     }
     private void commitStrike(MotionEvent e,int index){
         if(e.getPointerId(index)!=strikePointer)return;
         strikePointer=-1;
         float x=e.getX(index),y=e.getY(index);
-        if(e.getEventTime()-strikeTime<=STRIKE_TAP_MS&&Math.hypot(x-strikeX,y-strikeY)<=STRIKE_SLOP*scale&&insideField(x,y)){
+        if(e.getEventTime()-strikeTime<=STRIKE_TAP_MS&&Math.hypot(x-strikeX,y-strikeY)<=strikeSlop()&&insideField(x,y)){
             model.relay.tap(model,(x-ox)/scale,(y-oy)/scale);
         }
     }
@@ -482,11 +508,12 @@ final class VirusView extends View {
                 if(i>=0)trackSteering(e.getX(i),e.getY(i));
                 break;
             case MotionEvent.ACTION_POINTER_UP:
+                trackStrike(e);
                 if(e.getPointerId(index)==pointer){
                     trackSteering(e.getX(index),e.getY(index));
                     commitStrike(e,index);
-                    // Transfer steering relative to the remaining thumb, without warping to it.
-                    clearGesture(false);
+                    // Preserve a genuine pending tap on a remaining thumb. Re-anchor only steering.
+                    pointer=-1;dragging=false;
                     int next=index==0?1:0;
                     if(next<e.getPointerCount()){
                         pointer=e.getPointerId(next);
@@ -495,6 +522,7 @@ final class VirusView extends View {
                 }else commitStrike(e,index);
                 break;
             case MotionEvent.ACTION_UP:
+                trackStrike(e);
                 if(e.getPointerId(index)==pointer)trackSteering(e.getX(index),e.getY(index));
                 commitStrike(e,index);
                 boolean click=!dragging;

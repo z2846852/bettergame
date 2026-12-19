@@ -48,6 +48,24 @@ public class VirusWeaponFxTest {
         }
     }
 
+    @Test public void bladeStaysQuietAndReadyUntilAnEnemyEntersReachOnEitherMount(){
+        for(boolean secondary:new boolean[]{false,true}){
+            VirusModel m=fresh();m.shotClock=100;
+            if(secondary)m.side2=VirusModel.BLADE;
+            else m.side=VirusModel.BLADE;
+            VirusModel.Virus far=enemy(m,m.shipX,m.shipY-110);
+            m.step(1f/120);
+            assertEquals(0,m.weaponSerial[VirusModel.BLADE]);
+            assertEquals(far.maxHp,far.hp);
+            assertTrue(m.fx.isEmpty());
+            VirusModel.Virus near=enemy(m,m.shipX+48,m.shipY+17);
+            for(int i=0;i<6;i++)m.step(1f/120);
+            assertEquals(1,m.weaponSerial[VirusModel.BLADE]);
+            assertTrue(near.hp<near.maxHp);
+            assertEquals(far.maxHp,far.hp);
+        }
+    }
+
     @Test public void laserDrawsTheActualFiredLaneAndDoesNotFollowCurrentShip(){
         VirusModel m=fresh();
         float sx=m.shipX,sy=m.shipY;

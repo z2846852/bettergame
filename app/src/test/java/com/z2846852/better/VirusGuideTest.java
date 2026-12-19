@@ -12,14 +12,17 @@ public final class VirusGuideTest {
         assertFalse(VirusGuide.shouldBriefBeforeLaunch(VirusGuide.SEEN, false, 1, 0));
     }
 
-    @Test public void skipSuppressesFutureHintsAndOptingBackInDoesNotForceTheIntro() {
-        int skipped = VirusGuide.setHints(VirusGuide.REPLAY_PENDING, false);
-        assertEquals(VirusGuide.SKIPPED, skipped);
-        assertFalse(VirusGuide.shouldBriefBeforeLaunch(skipped, false, 1, 0));
-        assertFalse(VirusGuide.hintsEnabled(skipped));
-        int enabled = VirusGuide.setHints(skipped, true);
-        assertTrue(VirusGuide.hintsEnabled(enabled));
-        assertFalse(VirusGuide.shouldBriefBeforeLaunch(enabled, false, 1, 0));
+    @Test public void skipSuppressesHintsWithoutLosingAnUnseenOrRequestedBriefing() {
+        for(int initial:new int[]{VirusGuide.NEW,VirusGuide.REPLAY_PENDING,VirusGuide.SEEN}){
+            int skipped=VirusGuide.setHints(initial,false);
+            assertFalse(VirusGuide.hintsEnabled(skipped));
+            assertFalse(VirusGuide.shouldBriefBeforeLaunch(skipped,false,1,0));
+            assertEquals(skipped,VirusGuide.setHints(skipped,false));
+            int restored=VirusGuide.setHints(skipped,true);
+            assertEquals(initial,restored);
+            assertEquals(initial!=VirusGuide.SEEN,VirusGuide.shouldBriefBeforeLaunch(restored,false,1,0));
+        }
+        assertEquals(VirusGuide.SEEN,VirusGuide.setHints(VirusGuide.SKIPPED,true));
     }
 
     @Test public void explicitReplayAllowsAnExperiencedPlayerToSeeTheIntroAgain() {

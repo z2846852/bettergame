@@ -2,12 +2,13 @@ package com.z2846852.better;
 
 /** Tutorial settings are deliberately separate from campaign and sandbox slots. */
 final class VirusGuide {
-    static final int NEW = 0, SEEN = 1, SKIPPED = 2, REPLAY_PENDING = 3;
+    static final int NEW = 0, SEEN = 1, SKIPPED = 2, REPLAY_PENDING = 3,
+            SKIPPED_NEW = 4, SKIPPED_REPLAY = 5;
 
     private VirusGuide() {}
 
     static int status(int value) {
-        return value >= NEW && value <= REPLAY_PENDING ? value : NEW;
+        return value >= NEW && value <= SKIPPED_REPLAY ? value : NEW;
     }
 
     static boolean shouldBriefBeforeLaunch(int value, boolean sandbox, int unlocked, int clears) {
@@ -16,12 +17,19 @@ final class VirusGuide {
     }
 
     static boolean hintsEnabled(int value) {
-        return status(value) != SKIPPED;
+        return status(value) < SKIPPED_NEW && status(value) != SKIPPED;
     }
 
     static int setHints(int value, boolean enabled) {
-        if (!enabled) return SKIPPED;
-        return status(value) == SKIPPED ? SEEN : status(value);
+        int state = status(value);
+        if (!enabled) {
+            if (state == NEW) return SKIPPED_NEW;
+            if (state == REPLAY_PENDING) return SKIPPED_REPLAY;
+            return hintsEnabled(state) ? SKIPPED : state;
+        }
+        if (state == SKIPPED_NEW) return NEW;
+        if (state == SKIPPED_REPLAY) return REPLAY_PENDING;
+        return state == SKIPPED ? SEEN : state;
     }
 
     static String detailForWeapon(int weapon) {

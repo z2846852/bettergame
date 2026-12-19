@@ -52,6 +52,7 @@ public final class VirusActivity extends Activity {
     private Button[] skills;
     private VirusSlots slots;
     private Button start;
+    private Button hangarRelayGuide;
     private TextView summary;
 
     private boolean motion() {
@@ -110,8 +111,10 @@ public final class VirusActivity extends Activity {
 
     private void refreshSkills() {
         if (skills == null || game == null) return;
-        boolean enabled = playing && !paused && game.model.state == VirusModel.RUNNING && game.model.skillCharges > 0;
-        for (Button b : skills) b.setEnabled(enabled);
+        boolean enabled = playing && !paused && !game.isPreparing();
+        for (int i=0;i<skills.length;i++) skills[i].setEnabled(enabled && game.model.canSkill(i));
+        if(skills.length>2) skills[2].setText(game.model.skillCharges>0 && game.model.invulnerable>=2.25f
+                ? "护盾生效中" : "护盾击退");
     }
     @Override
     public void onCreate(Bundle state) {
@@ -258,10 +261,9 @@ public final class VirusActivity extends Activity {
         track.setBackground(Ui.ripple(this,0xff121f39,0xff283c60,12));
         track.setFocusable(true);
         mission.addView(track,new LinearLayout.LayoutParams(-1,dp(48)));
-        Button guide=btn(row(mission),guideHints() ? VirusRelay.HINTS[VirusRelay.task(selectedStage,1)]+"    ›"
-                : "本关支援说明  ›",this::showRelayGuide);
-        guide.setBackground(Ui.ripple(this,Color.TRANSPARENT,Color.TRANSPARENT,8));
-        guide.setTextColor(ICE);
+        hangarRelayGuide=btn(row(mission),hangarGuideLabel(),this::showRelayGuide);
+        hangarRelayGuide.setBackground(Ui.ripple(this,Color.TRANSPARENT,Color.TRANSPARENT,8));
+        hangarRelayGuide.setTextColor(ICE);
         LinearLayout nodes = row(mission);
         int i = end - 4;
         while (i <= end) {
@@ -656,7 +658,11 @@ public final class VirusActivity extends Activity {
             }
         }
         if (save()) {
+            ScrollView previous = (ScrollView) this.menu.getParent();
+            int position = previous.getScrollY();
             showMenu();
+            ScrollView updated = (ScrollView) this.menu.getParent();
+            updated.post(() -> updated.scrollTo(0,position));
             this.audio.play(19);
             LinearLayout linearLayout = this.root;
             StringBuilder sb = new StringBuilder();
@@ -825,6 +831,11 @@ public final class VirusActivity extends Activity {
 
     private void setGuideStatus(int value) {
         guidePrefs.edit().putInt("status", VirusGuide.status(value)).apply();
+        if(!playing&&hangarRelayGuide!=null)hangarRelayGuide.setText(hangarGuideLabel());
+    }
+
+    private String hangarGuideLabel(){
+        return guideHints()?VirusRelay.HINTS[VirusRelay.task(selectedStage,1)]+"    ›":"本关支援说明  ›";
     }
 
     private boolean guideHints() {
@@ -1011,7 +1022,7 @@ public final class VirusActivity extends Activity {
     }
 
     private void skill(int i) {
-        if (!this.playing || this.paused || this.game == null) {
+        if (!this.playing || this.paused || this.game == null || this.game.isPreparing()) {
             return;
         }
         this.game.model.skill(i);
@@ -1050,11 +1061,7 @@ public final class VirusActivity extends Activity {
         if (!this.playing || this.game == null || this.overlay != null || this.game.model.state != 1) {
             return;
         }
-        if (this.paused) {
-            resumeGame();
-            return;
-        }
-        pauseGame();
+        if (!this.paused) pauseGame();
         LinearLayout content = sheet(ICE, false);
         final Dialog dialog = this.overlay;
         label(content, "第 " + this.game.model.level + " 关  ·  " + VirusBalance.title(this.game.model.level), 22, -854529);
@@ -1065,7 +1072,7 @@ public final class VirusActivity extends Activity {
             boolean done=(game.model.relay.mask&(1<<(wave-1)))!=0;
             label(content,(done?"✓ ":"第 "+wave+" 波 · ")+VirusRelay.HINTS[kind],13,VirusRelay.COLORS[kind]);
         }
-        label(content, "返回工坊或重置会放弃本局未结算收益。", 12, -5259560);
+        label(content, "返回工坊会先确认；当前战斗仍保留。", 12, -5259560);
         LinearLayout actions = row(content);
         btn(actions, "返回工坊", () -> leavePausedGame(dialog));
         btn(actions, "重置关卡", this::confirmReset);
@@ -1074,8 +1081,14 @@ public final class VirusActivity extends Activity {
     }
 
     private void leavePausedGame(Dialog dialog) {
-        dialog.dismiss();
-        showMenu();
+        new AlertDialog.Builder(this).setTitle("放弃本局并回工坊？")
+                .setMessage("未结算的战果会丢失。取消后仍可继续战斗。")
+                .setNegativeButton("继续暂停", null)
+                .setPositiveButton("放弃本局", (status, which) -> {
+                    if(this.overlay!=dialog||!this.paused)return;
+                    dialog.dismiss();
+                    showMenu();
+                }).show();
     }
 
     private void resumePausedGame(Dialog dialog) {
@@ -1106,7 +1119,8 @@ public final class VirusActivity extends Activity {
             return;
         }
         this.paused = false;
-        this.game.suspend(false);
+        if(this.game.model.state==VirusModel.RUNNING)this.game.prepareResume();
+        else this.game.suspend(false);
         this.pause.setText("暂停");
         refreshSkills();
     }
@@ -1385,7 +1399,8 @@ public final class VirusActivity extends Activity {
         if (!this.playing || !this.paused || this.overlay != null || this.game == null) {
             return;
         }
-        resumeGame();
+        if(this.game.model.state==VirusModel.RUNNING)pauseMenu();
+        else resumeGame();
     }
     @Override
     protected void onSaveInstanceState(Bundle out) {
@@ -1410,9 +1425,6 @@ public final class VirusActivity extends Activity {
         if (!this.playing) {
             finish();
             return;
-        }
-        if (this.paused && this.overlay == null) {
-            resumeGame();
         }
         pauseMenu();
     }

@@ -107,7 +107,13 @@ final class VirusModel {
         if(mode==VirusBalance.ENDLESS)total=VirusBalance.count(level);maxShields=shields;maxSkills=skillCharges;}
     void equip(VirusGear.Stats s){coreBonus=Math.min(150,coreBonus+s.damage);gearCrit=Math.min(75,s.crit);gearRate=s.rate;gearCooldown=Math.min(55,s.cooldown);gearLife=s.life;shields+=s.shield;skillCharges+=s.skills;maxShields=shields;maxSkills=skillCharges;link=VirusGear.evolution(side,side2,sideLevel,side2Level);}
     int damageRoll(int damage){if(gearCrit>0&&random.nextInt(100)<gearCrit){critSerial++;return damage*2;}return damage;}
-    void skill(int kind){if(state!=RUNNING||skillCharges<=0)return;skillCharges--;skillSerial++;effect(kind==2?FX_SHIELD:FX_COMBO,shipX,shipY,132,.65f,0xFF79FAE1);if(kind==0){boost+=6;}else if(kind==1){rateBoost+=6;}else{invulnerable=Math.max(invulnerable,2.5f);for(Virus v:viruses){float dx=v.x-shipX,dy=v.y-shipY;float len=Math.max(1,(float)Math.hypot(dx,dy));v.vx+=dx/len*180;v.vy+=dy/len*180;}explode(shipX,shipY,0xFF79FAE1,35);}}
+    boolean canSkill(int kind){
+        if(state!=RUNNING||skillCharges<=0||kind<0||kind>2)return false;
+        // Don't charge repeatedly for replacing a full shield with the same shield.
+        // The two additive boosts retain their existing stacking behaviour.
+        return kind!=2||invulnerable<2.25f;
+    }
+    void skill(int kind){if(!canSkill(kind))return;skillCharges--;skillSerial++;effect(kind==2?FX_SHIELD:FX_COMBO,shipX,shipY,132,.65f,0xFF79FAE1);if(kind==0){boost+=6;}else if(kind==1){rateBoost+=6;}else{invulnerable=Math.max(invulnerable,2.5f);for(Virus v:viruses){float dx=v.x-shipX,dy=v.y-shipY;float len=Math.max(1,(float)Math.hypot(dx,dy));v.vx+=dx/len*180;v.vy+=dy/len*180;}explode(shipX,shipY,0xFF79FAE1,35);}}
     void aim(float x,float y){targetX=clamp(x,SHIP_R+3,W-SHIP_R-3);targetY=clamp(y,44,H-18);}
     int wave(){return spawned==0?1:1+Math.min(2,(spawned-1)/waveSize());}
     private int waveSize(){return level==1?9:(total+2)/3;}
@@ -149,6 +155,11 @@ final class VirusModel {
             case VirusBalance.FISSION: vx=slot%2==0?62:-62;drop=slot%2*42;break;
             case VirusBalance.FORT: x+=(row%2==0?1:-1)*20;vx=(row%2==0?-22:22);drop=col==0?0:35;break;
             case VirusBalance.ORBIT: vx=(row%2==0?1:-1)*(52+col*6);drop=col==0?74:Math.abs(u)*59;break;
+        }
+        if(level==1&&mode==VirusBalance.NORMAL&&row==0&&n==3&&slot!=1){
+            // One low-pressure practice wave: the first side targets reward sweeping
+            // instead of drifting through the stationary centre firing lane.
+            x=slot==0?78:282;vx=0;
         }
         x=clamp(x,r,W-r);
         if(type==BOSS){x=W/2;vx=random.nextBoolean()?27:-27;drop=0;}
@@ -205,7 +216,16 @@ final class VirusModel {
         weaponSerial[side]++;
         effect(FX_SIDE+side-1,x,y,size,life,color);
     }
+    private static final float BLADE_RADIUS=65f, BLADE_READY_RECHECK=.025f;
+    private boolean bladeInRange(){
+        for(Virus v:viruses){
+            float dx=v.x-shipX,dy=v.y-shipY;
+            if(v.y+v.r>=44&&dx*dx+dy*dy<=BLADE_RADIUS*BLADE_RADIUS)return true;
+        }
+        return false;
+    }
     void fireWeapon(int side,int sideLevel){
+        if(side==BLADE&&!bladeInRange())return;
         int damage=scaled(VirusBalance.damage(sideLevel));
         if(side==SPREAD){int n=sideLevel>=20?5:3;for(int i=-n;i<=n;i++)shoot(shipX,shipY-13,i*59,-470,damage,SPREAD);weaponEffect(side,shipX,shipY-13,72,.29f,0xFFC8A1FF);}
         else if(side==MISSILE){int n=sideLevel>=20?6:4;for(int i=0;i<n;i++){float q=i-(n-1)*.5f;shoot(shipX+q*9,shipY-9,q*42,-330,damage*2,MISSILE);}weaponEffect(side,shipX,shipY-9,48,.24f,0xFFFFB45C);}
@@ -223,7 +243,7 @@ final class VirusModel {
             Virus target=null;float nearest=Float.MAX_VALUE;for(Virus v:viruses){if(v.y+v.r<44)continue;float d=(float)Math.hypot(v.x-shipX,v.y-shipY);if(d<nearest){target=v;nearest=d;}}
             if(target==null)return;float x=target.x,y=target.y;
             if(side==BLADE){x=shipX;y=shipY;}
-            int max=side==CHAIN?(sideLevel>=25?7:sideLevel>=10?5:3):70;float radius=side==GRAVITY?105:side==FROST?78:side==BLADE?65:95;
+            int max=side==CHAIN?(sideLevel>=25?7:sideLevel>=10?5:3):70;float radius=side==GRAVITY?105:side==FROST?78:side==BLADE?BLADE_RADIUS:95;
             if(side!=CHAIN)weaponEffect(side,x,y,radius*2,side==BLADE?.41f:.58f,side==FROST?0xFF83DEFF:0xFFC8A1FF);
             else weaponSerial[side]++;
             for(int i=viruses.size()-1;i>=0&&max>0;i--){Virus v=viruses.get(i);if(v.y+v.r<44||Math.hypot(v.x-x,v.y-y)>radius)continue;max--;if(side==CHAIN)effect(FX_SIDE+side-1,shipX,shipY-10,v.x,v.y,12,.27f,0xFFFFE480);if(side==GRAVITY){v.vx+=(x-v.x)*1.4f;v.vy+=(y-v.y)*1.4f;}if(side==FROST)v.slow=2.8f;explode(v.x,v.y,side==FROST?0xFF83DEFF:0xFFC8A1FF,4);hit(i,side==CHAIN?damage*2:damage);}
@@ -329,12 +349,12 @@ final class VirusModel {
     }
     private void stageChallengeTick(float dt){
         if(mode!=VirusBalance.NORMAL||stageChallenge.kind==VirusStageChallenge.NONE)return;
-        if(stageChallenge.phase==VirusStageChallenge.PHASE_IDLE&&(relay.age<1.25f||bossAlert>0))return;
-        boolean bossVisible=false;
-        if(stageChallenge.bossStage){
-            for(Virus v:viruses)if(v.type==BOSS&&v.y-v.r>=44&&v.y+v.r<=H){bossVisible=true;break;}
-        }
-        int event=stageChallenge.step(dt,wave(),bossVisible,shipX,shipY,kills,damageSerial);
+        if(stageChallenge.phase==VirusStageChallenge.PHASE_IDLE&&relay.age<1.25f)return;
+        // Telegraph during the last regular packs. A fast replay can destroy the boss
+        // before its entire sprite enters, so visibility isn't a reliable start signal.
+        boolean bossApproaching=stageChallenge.bossStage
+                &&(bossAnnounced||total-spawned<=VirusBalance.batch(level,mode)*2+1);
+        int event=stageChallenge.step(dt,wave(),bossApproaching,shipX,shipY,kills,damageSerial);
         if(event!=VirusStageChallenge.EVENT_WON)return;
         if(stageChallenge.kind==VirusStageChallenge.CATCH){
             invulnerable=Math.max(invulnerable,1.5f);
@@ -356,6 +376,10 @@ final class VirusModel {
         counterGlow=1.05f;counterSerial++;
         effect(FX_RING,shipX,shipY,98,.43f,0xFF8EEAFF);
     }
+    void followAim(float dt){
+        float follow=Math.min(1,dt*25);
+        shipX+=(targetX-shipX)*follow;shipY+=(targetY-shipY)*follow;
+    }
     void step(float dt){
         if(state!=RUNNING)return;
         dt=clamp(dt,0,.034f);time+=dt;counterGlow=Math.max(0,counterGlow-dt);
@@ -365,8 +389,7 @@ final class VirusModel {
             boost=Math.max(0,boost-dt);rateBoost=Math.max(0,rateBoost-dt);invulnerable=Math.max(0,invulnerable-dt);
         }
         shake=Math.max(0,shake-dt);screenFlash=Math.max(0,screenFlash-dt);
-        float follow=Math.min(1,dt*25);
-        shipX+=(targetX-shipX)*follow;shipY+=(targetY-shipY)*follow;
+        followAim(dt);
         pulseTick(dt);
         spawnClock-=dt;bossAlert=Math.max(0,bossAlert-dt);
         if(spawned<total&&spawnClock<=0){spawnBatch();}
@@ -374,8 +397,19 @@ final class VirusModel {
         shotClock-=dt;
         if(shotClock<=0){fire();shotClock+=1/(1.25f*VirusBalance.fireRate(rate)*(1+gearRate/100f)*(rateBoost>0?2:1));}
         sideClock-=dt;
-        if(side!=NONE&&sideClock<=0){fireSide();sideClock=(side==LASER?1.0f:side==MISSILE?.78f:.50f)*(1-gearCooldown/100f);}
-        side2Clock-=dt;if(side2!=NONE&&side2Clock<=0){fireWeapon(side2,side2Level);side2Clock=.66f*(1-gearCooldown/100f);}
+        if(side!=NONE&&sideClock<=0){
+            int before=weaponSerial[side];
+            fireSide();
+            sideClock=side==BLADE&&weaponSerial[side]==before?BLADE_READY_RECHECK
+                    :(side==LASER?1.0f:side==MISSILE?.78f:.50f)*(1-gearCooldown/100f);
+        }
+        side2Clock-=dt;
+        if(side2!=NONE&&side2Clock<=0){
+            int before=weaponSerial[side2];
+            fireWeapon(side2,side2Level);
+            side2Clock=side2==BLADE&&weaponSerial[side2]==before?BLADE_READY_RECHECK
+                    :.66f*(1-gearCooldown/100f);
+        }
         synergy(dt);
         int original=viruses.size();for(int i=0;i<original;i++){Virus v=viruses.get(i);v.skillClock-=dt;
             if(v.type==HEALER&&v.skillClock<=0){v.skillClock=3;for(Virus o:viruses)if(o!=v&&Math.hypot(o.x-v.x,o.y-v.y)<100)o.hp=Math.min(o.maxHp,o.hp+Math.max(1,o.maxHp/15));}
@@ -387,7 +421,14 @@ final class VirusModel {
             if(v.x>W-v.r){v.x=W-v.r;v.vx=-Math.abs(v.vx);}
             if(v.y<44-v.r-70&&v.vy<0){v.y=44-v.r-70;v.vy=Math.abs(v.vy);}
             if(v.vy<25)v.vy=Math.min(25,v.vy+dt*110);
-            if(v.y-v.r>H){v.passes++;recycleCount++;v.y=44-v.r-10;v.vy=Math.max(65,Math.abs(v.vy));effect(FX_ENTRY,v.x,49,v.r*3.0f,.32f,v.color);}
+            if(v.y-v.r>H){
+                v.passes++;recycleCount++;v.y=44-v.r-10;v.vy=Math.max(65,Math.abs(v.vy));
+                if(mode==VirusBalance.NORMAL&&spawned>=total&&viruses.size()<=2&&v.passes>=2&&v.type!=BOSS){
+                    // Give a lingering straggler a readable second approach, not an automatic kill.
+                    v.x=clamp(shipX,v.r+12,W-v.r-12);v.vx=0;
+                }
+                effect(FX_ENTRY,v.x,49,v.r*3.0f,.32f,v.color);
+            }
         }
         for(int i=0;i<viruses.size();i++)for(int j=i+1;j<viruses.size();j++){
             Virus a=viruses.get(i),b=viruses.get(j);

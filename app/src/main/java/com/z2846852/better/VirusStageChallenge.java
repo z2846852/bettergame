@@ -46,12 +46,12 @@ final class VirusStageChallenge {
      * Call only while the campaign simulation is running. Damage serial advances on
      * actual ship damage, never on a shield grant. The result cannot end the stage.
      */
-    int step(float dt, int wave, boolean bossPresent, float shipX, float shipY,
+    int step(float dt, int wave, boolean bossApproaching, float shipX, float shipY,
             int kills, int damageSerial) {
         if (!(dt > 0f) || kind == NONE || phase == PHASE_DONE) return EVENT_NONE;
         dt = Math.min(dt, .05f);
         if (phase == PHASE_IDLE) {
-            if (bossStage ? wave < 3 || !bossPresent : wave < 2) return EVENT_NONE;
+            if (bossStage ? wave < 3 || !bossApproaching : wave < 2) return EVENT_NONE;
             setup(shipX);
             armChoiceIfNeutral(shipY);
             transition(PHASE_TELEGRAPH, TELEGRAPH);
