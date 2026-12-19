@@ -138,7 +138,14 @@ def main():
     def worker(x):
         name,ref = x
         try:
-            body = read(ref)
+            # Hash/decode in parallel, but never share a seekable APK file handle.
+            # Some runner Python builds otherwise produce concurrent CRC/overlap
+            # failures even when the ordinary sequential CRC and manifests pass.
+            if a.apk:
+                with zipfile.ZipFile(a.apk) as independent:
+                    body = independent.read(name)
+            else:
+                body = read(ref)
             digest = sha256(body).hexdigest()
             return name, digest, media_check(name, body, ffmpeg) if a.decode else {}, None
         except Exception as e:
