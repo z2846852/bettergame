@@ -53,6 +53,8 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 3
       - name: Copy apk
         run: cp app/build/outputs/apk/debug/app-debug.apk better-game-lab.apk
+      - name: Test full-offline APK migration and delta compatibility
+        run: python3 scripts/test_apk_delta.py
       - name: Verify bundled games and build direct deltas
         env:
           GH_TOKEN: ${{ github.token }}

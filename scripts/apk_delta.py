@@ -19,6 +19,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import zipfile
 import zlib
 
 MAGIC=b"BTDPAT01"
@@ -27,6 +28,8 @@ MOD=65521
 MAX_LITERAL=1<<20
 MAX_COPY=(1<<31)-1
 MAX_PATCH_RATIO=0.85
+BULK_MIN_BYTES=64*1024*1024
+BULK_ASSET_PATHS=("assets/virus/archive/","assets/virus/campaign/")
 PREFIX="Game-from-v0.6."
 # Keep this known installed version covered even after it leaves the rolling window.
 # Digest is the actual published v0.6.24 signed APK, not a locally rebuilt APK.
@@ -34,6 +37,21 @@ REQUIRED_BASES={}
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+def bulk_asset_size(path):
+    # Use compressed sizes: raw raster/WAV dimensions do not predict APK downloads.
+    with zipfile.ZipFile(path) as apk:
+        return sum(entry.compress_size for entry in apk.infolist()
+                   if entry.filename.startswith(BULK_ASSET_PATHS))
+
+
+def use_full_for_bulk_migration(old_size,target_size,bulk_size):
+    # A legacy sub-12.5%-sized APK cannot already contain this new offline library.
+    # When it is >=75% of a large target, skip generating many near-full deltas.
+    # Upgrades within the full edition and explicitly required bases are unchanged.
+    return (target_size >= BULK_MIN_BYTES and 0 < old_size*8 <= target_size
+            and bulk_size*4 >= target_size*3)
+
 
 def patch_bytes(old,new):
     """Find aligned old 4KiB blocks at arbitrary new offsets (rsync style).
@@ -175,6 +193,7 @@ def build_all(target,new_version,output,max_versions=10):
     output.mkdir(parents=True,exist_ok=True)
     target_bytes=target.read_bytes()
     target_digest=sha(target_bytes)
+    bulk_size=bulk_asset_size(target)
     manifest={
         "schema":1,"target_version_code":new_version,
         "target_size":len(target_bytes),"target_sha256":target_digest,
@@ -191,6 +210,10 @@ def build_all(target,new_version,output,max_versions=10):
                 return None
             old_file=Path(tmp)/"better-game-lab.apk"
             if not old_file.is_file():return None
+            if (old_version not in REQUIRED_BASES
+                    and use_full_for_bulk_migration(old_file.stat().st_size,len(target_bytes),bulk_size)):
+                print(f"Skip {tag}: original full offline transfer preferred",flush=True)
+                return None
             old=old_file.read_bytes()
             old_digest=sha(old)
             if old_version in REQUIRED_BASES and old_digest!=REQUIRED_BASES[old_version]:
