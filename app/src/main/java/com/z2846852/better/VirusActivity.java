@@ -309,7 +309,7 @@ public final class VirusActivity extends Activity {
         LinearLayout actions = row(mission);
         btn(actions, "选关 " + this.data.stage, () -> chooseStage());
         btn(actions, VirusBalance.MODES[this.mode] + " ▾", () -> chooseMode());
-        btn(actions, "重置关卡", this::confirmReset);
+        btn(actions, "重开新航程", this::confirmReset);
         if (this.slots.usingFresh()) {
             btn(row(mission), "切换回原存档", () -> restore());
         }
@@ -478,13 +478,18 @@ public final class VirusActivity extends Activity {
     }
 
     public void confirmReset() {
-        String detail = this.slots.hasFresh() ? "将替换这份新航程，原存档仍保留。" : "当前存档会保留，随时可以切回。";
-        new AlertDialog.Builder(this).setTitle("重置到第 1 关？").setMessage((this.playing ? "本局未结算进度会结束。" : "") + "从普通难度、1 级主炮和 100 金币重新开始。" + detail).setPositiveButton("重置并开战", (dialogInterface, i) -> resetToFirstStage(dialogInterface, i)).setNegativeButton("取消", (DialogInterface.OnClickListener) null).show();
+        if (this.playing || isFinishing() || isDestroyed()) return;
+        String detail = this.slots.hasFresh() ? "会替换已有的新航程；原存档保留。" : "会创建一份新存档；原存档保留。";
+        new AlertDialog.Builder(this).setTitle("重开新航程？")
+                .setMessage("从第 1 关、普通难度、1 级主炮和 100 金币开始。" + detail)
+                .setPositiveButton("重开并开战", (dialogInterface, i) -> resetToFirstStage(dialogInterface, i))
+                .setNegativeButton("取消", null).show();
     }
 
     private void resetToFirstStage(DialogInterface d, int w) {
+        if (this.playing || isFinishing() || isDestroyed()) return;
         if (!this.slots.reset()) {
-            toast("重置未完成，请检查存储空间");
+            toast("未能重开新航程，请检查存储空间");
             return;
         }
         if (this.overlay != null) {
@@ -493,7 +498,7 @@ public final class VirusActivity extends Activity {
         load();
         this.mode = 0;
         applyAudio();
-        showMenu(); // Release any paused old run before launching the new slot.
+        showMenu();
         begin();
     }
 
@@ -564,7 +569,7 @@ public final class VirusActivity extends Activity {
         for (int i = 0; i < items.length; i++) {
             items[i] = "第 " + (i + 1) + " 关    " + VirusBalance.title(i + 1) + ((i + 1) % 5 == 0 ? " · BOSS" : "");
         }
-        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("已解锁关卡").setSingleChoiceItems(items, this.selectedStage - 1, (dialogInterface, i2) -> pickStage(dialogInterface, i2)).setNegativeButton("关闭", (DialogInterface.OnClickListener) null).setNeutralButton("重置关卡", (dialogInterface, i2) -> confirmResetFromStagePicker(dialogInterface, i2));
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("已解锁关卡").setSingleChoiceItems(items, this.selectedStage - 1, (dialogInterface, i2) -> pickStage(dialogInterface, i2)).setNegativeButton("关闭", (DialogInterface.OnClickListener) null).setNeutralButton("重开新航程", (dialogInterface, i2) -> confirmResetFromStagePicker(dialogInterface, i2));
         if (!this.slots.usingFresh() && this.slots.hasFresh()) {
             dialog.setPositiveButton("继续新航程", (dialogInterface, i2) -> continueFreshSlot(dialogInterface, i2));
         }
@@ -920,7 +925,7 @@ public final class VirusActivity extends Activity {
         this.pause = btn(top, "暂停", () -> pauseMenu());
         this.game = new VirusView(this, (virusView) -> finished(virusView), this.audio, this.data.prefs.getBoolean("rasterPack", true));
         this.game.skipMotion(!motion());
-        this.game.setHaptics(this.data.prefs.getBoolean("haptics", true));
+        this.game.setHaptics(hapticsPreference());
         this.game.setShipSkin(this.data.prefs.getInt("shipSkin", 0));
         this.root.addView(this.game, new LinearLayout.LayoutParams(-1, 0, 1.0f));
         this.skillRow = row(this.root);
@@ -1014,9 +1019,19 @@ public final class VirusActivity extends Activity {
         refreshSkills();
     }
 
+    private boolean hapticsPreference() {
+        return this.data.prefs.getBoolean("haptics", true);
+    }
+
+    /** A live accessibility preference: no economy, progress, audio or motion writes. */
+    private void setHapticsPreference(boolean on) {
+        this.data.prefs.edit().putBoolean("haptics", on).apply();
+        if (this.game != null) this.game.setHaptics(on);
+    }
+
     private void flare(ViewGroup anchor, String message) {
         VirusFlare.launch(anchor, message, motion());
-        if (this.data.prefs.getBoolean("haptics", true)) {
+        if (hapticsPreference()) {
             anchor.performHapticFeedback(4);
         }
     }
@@ -1075,9 +1090,53 @@ public final class VirusActivity extends Activity {
         label(content, "返回工坊会先确认；当前战斗仍保留。", 12, -5259560);
         LinearLayout actions = row(content);
         btn(actions, "返回工坊", () -> leavePausedGame(dialog));
-        btn(actions, "重置关卡", this::confirmReset);
+        btn(actions, this.mode == VirusBalance.ENDLESS ? "重打无尽" : "重打本关", () -> confirmPausedRetry(dialog));
         Ui.primary(btn(row(content), "继续战斗", () -> resumePausedGame(dialog)));
+        addQuietPauseControls(content, dialog);
         dialog.setOnKeyListener((dialogInterface, i, keyEvent) -> onPauseKey(dialog, dialogInterface, i, keyEvent));
+    }
+
+
+    /** Accessibility preferences apply to the paused run without changing its progression. */
+    private void addQuietPauseControls(LinearLayout content, Dialog dialog) {
+        final VirusView pausedView = this.game;
+        section(content, "声音与动效");
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        content.addView(controls, new LinearLayout.LayoutParams(-1, -2));
+        addQuietPauseCheckbox(controls, dialog, pausedView, "游戏音效",
+                this.data.prefs.getBoolean("sound", true), on -> {
+                    this.data.prefs.edit().putBoolean("sound", on).apply();
+                    applyAudio();
+                });
+        addQuietPauseCheckbox(controls, dialog, pausedView, "游戏震动",
+                hapticsPreference(), this::setHapticsPreference);
+        addQuietPauseCheckbox(controls, dialog, pausedView, "简化动效",
+                this.data.prefs.getBoolean("lessMotion", false), on -> {
+                    this.data.prefs.edit().putBoolean("lessMotion", on).apply();
+                    // motion() still respects the Android animator setting.
+                    pausedView.skipMotion(!motion());
+                    pausedView.invalidate();
+                });
+    }
+
+    private void addQuietPauseCheckbox(LinearLayout controls, Dialog dialog, VirusView pausedView,
+            String title, boolean checked, java.util.function.Consumer<Boolean> change) {
+        android.widget.CheckBox toggle = new android.widget.CheckBox(this);
+        toggle.setText(title);
+        toggle.setTextSize(13f);
+        toggle.setTextColor(-854529);
+        toggle.setMinHeight(dp(48f));
+        toggle.setSoundEffectsEnabled(false);
+        toggle.setHapticFeedbackEnabled(false);
+        toggle.setChecked(checked);
+        controls.addView(toggle, new LinearLayout.LayoutParams(0, -2, 1f));
+        toggle.setOnCheckedChangeListener((button, on) -> {
+            if (this.playing && this.paused && this.game == pausedView
+                    && this.overlay == dialog && dialog.isShowing()) {
+                change.accept(on);
+            }
+        });
     }
 
     private void leavePausedGame(Dialog dialog) {
@@ -1088,6 +1147,31 @@ public final class VirusActivity extends Activity {
                     if(this.overlay!=dialog||!this.paused)return;
                     dialog.dismiss();
                     showMenu();
+                }).show();
+    }
+
+    private boolean canRetryPausedRun(Dialog pauseDialog, VirusView owner) {
+        return owner != null && this.game == owner && this.overlay == pauseDialog
+                && pauseDialog != null && pauseDialog.isShowing()
+                && this.playing && this.paused && owner.model.state == VirusModel.RUNNING
+                && !isFinishing() && !isDestroyed();
+    }
+
+    private void confirmPausedRetry(Dialog pauseDialog) {
+        VirusView owner = this.game;
+        if (!canRetryPausedRun(pauseDialog, owner)) return;
+        boolean endless = this.mode == VirusBalance.ENDLESS;
+        String title = endless ? "重打本次无尽？" : "重打第 " + this.selectedStage + " 关？";
+        String stage = endless ? "会从本次无尽的起点（第 " + this.selectedStage + " 关）重新开始。"
+                : "难度和装备保持不变。";
+        new AlertDialog.Builder(this).setTitle(title)
+                .setMessage(stage + "本局未结算的战果会丢失；已保存的关卡、金币和装备不变。")
+                .setNegativeButton("继续暂停", null)
+                .setPositiveButton("重打", (dialogInterface, which) -> {
+                    if (!canRetryPausedRun(pauseDialog, owner)) return;
+                    pauseDialog.dismiss();
+                    this.playing = false;
+                    beginRun(false); // New attempt; never reuse the previous one-time opening boost.
                 }).show();
     }
 
@@ -1311,8 +1395,8 @@ public final class VirusActivity extends Activity {
     }
 
     public void settings() {
-        String[] labels = {"击破振动", "游戏音效", "随机补给箱（关闭后固定奖励）", "连续失败辅助护盾", "极光机体与矢量特效", "简化动效", "跳过全部自动教程提示"};
-        boolean[] checked = {this.data.prefs.getBoolean("haptics", true), this.data.prefs.getBoolean("sound", true), this.data.randomRewards, this.data.assist, this.data.prefs.getBoolean("rasterPack", true), this.data.prefs.getBoolean("lessMotion", false), !guideHints()};
+        String[] labels = {"游戏震动", "游戏音效", "随机补给箱（关闭后固定奖励）", "连续失败辅助护盾", "极光机体与矢量特效", "简化动效", "跳过全部自动教程提示"};
+        boolean[] checked = {hapticsPreference(), this.data.prefs.getBoolean("sound", true), this.data.randomRewards, this.data.assist, this.data.prefs.getBoolean("rasterPack", true), this.data.prefs.getBoolean("lessMotion", false), !guideHints()};
         new AlertDialog.Builder(this).setTitle("游戏设置").setMultiChoiceItems(labels, checked, (dialogInterface, i, z) -> toggleSetting(dialogInterface, i, z)).setNeutralButton("音量与试听", (dialogInterface, i) -> openVolumeSetting(dialogInterface, i)).setPositiveButton("关闭", (dialogInterface, i) -> saveSettings(dialogInterface, i)).show();
     }
 
@@ -1322,7 +1406,8 @@ public final class VirusActivity extends Activity {
             return; // Tutorial preferences must not write campaign data.
         }
         if (i == 0) {
-            this.data.prefs.edit().putBoolean("haptics", on).apply();
+            setHapticsPreference(on);
+            return;
         }
         if (i == 1) {
             this.data.prefs.edit().putBoolean("sound", on).apply();
