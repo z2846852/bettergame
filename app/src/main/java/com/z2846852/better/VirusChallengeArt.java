@@ -10,11 +10,14 @@ import android.graphics.Typeface;
 final class VirusChallengeArt {
     private static final int PAPER=0xffeffaf9, INK=0xf0162033, NEUTRAL=0xffbdc6d3;
     private static final int MINT=0xff68e8bc, AMBER=0xffffc77f, BLUE=0xff97ddff;
+    private final VirusSignalArt signal;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path mark=new Path();
     private final DashPathEffect dash=new DashPathEffect(new float[]{4,4},0);
     private final Typeface label=Typeface.create("sans-serif-condensed",Typeface.BOLD);
     private final Typeface body=Typeface.create("sans-serif",Typeface.NORMAL);
+
+    VirusChallengeArt(VirusSignalArt signal){this.signal=signal;}
 
     private static boolean shown(VirusStageChallenge s) {
         return s.phase==VirusStageChallenge.PHASE_TELEGRAPH || s.phase==VirusStageChallenge.PHASE_ACTIVE;
@@ -85,43 +88,41 @@ final class VirusChallengeArt {
         c.drawLine(x+4,y-4*sign,x,y,p);
     }
 
-    /** This card is outside the battle clip in the reserved top rail. */
-    void drawCard(Canvas c,VirusStageChallenge s) {
+    boolean hasCard(VirusStageChallenge s){
+        return s.pendingBossReward||shown(s)||s.phase==VirusStageChallenge.PHASE_REWARD
+                ||s.phase==VirusStageChallenge.PHASE_MISSED;
+    }
+
+    /** This entire card lives outside the combat clip, including the richer title and sigil. */
+    void drawCard(Canvas c,VirusStageChallenge s,boolean motion,int cue) {
+        drawOrder(c,s,motion,signal.hasConcurrentBadge(cue));
+        if(signal.hasConcurrentBadge(cue))signal.concurrentBadge(c,cue);
+    }
+
+    private void drawOrder(Canvas c,VirusStageChallenge s,boolean motion,boolean split) {
         if(s.pendingBossReward){
-            // Keep the chosen tactic visible until the actual boss arrives,
-            // independently of the manual and relay timers.
-            ink(INK);c.drawRoundRect(55,-42,305,-5,9,9,p);
-            text(c,"战术已锁定 · 首领入场生效",180,-27,12,AMBER,true);
             boolean attack=s.choice==VirusStageChallenge.CHOICE_ATTACK;
-            text(c,attack?"进攻 · 射速×2":"防守 · 无敌",180,-13,10.5f,attack?AMBER:BLUE,false);
+            signal.card(c,attack?VirusSignalArt.ATTACK:VirusSignalArt.DEFENSE,
+                    "战术已锁定 · 首领入场生效",attack?"进攻 · 射速×2":"防守 · 无敌",0,false,motion,split);
             return;
         }
-        if (!shown(s)) {
-            if (s.phase==VirusStageChallenge.PHASE_REWARD || s.phase==VirusStageChallenge.PHASE_MISSED) result(c,s);
+        if(!shown(s)){
+            if(s.phase==VirusStageChallenge.PHASE_REWARD||s.phase==VirusStageChallenge.PHASE_MISSED)result(c,s,motion,split);
             return;
         }
         boolean active=s.phase==VirusStageChallenge.PHASE_ACTIVE;
-        int col=s.kind==VirusStageChallenge.SWITCH?AMBER:MINT;
-        ink(INK); c.drawRoundRect(55,-43,305,-4,9,9,p);
-        text(c,s.title(),116,-29,12,col,true);
-        text(c,active?"可选挑战":"预告",268,-29,9,NEUTRAL,false);
-        text(c,s.hint(),180,-17,10.5f,PAPER,false);
-        float remain=s.duration>0?unit(s.remaining/s.duration):0;
-        float y=-10;
-        ink(0xff34435a); c.drawRoundRect(86,y,274,y+3,1.5f,1.5f,p);
-        if(remain>0) {
-            ink(alpha(col,active?244:153)); c.drawRoundRect(86,y,86+188*remain,y+3,1.5f,1.5f,p);
-        }
-        if(active && s.kind==VirusStageChallenge.HOLD) {
+        int kind=VirusSignalArt.TACTIC;
+        if(s.kind==VirusStageChallenge.SWITCH&&s.attemptChoice!=0)
+            kind=s.attemptChoice==VirusStageChallenge.CHOICE_ATTACK?VirusSignalArt.ATTACK:VirusSignalArt.DEFENSE;
+        signal.card(c,kind,s.title(),s.hint(),
+                s.duration>0?unit(s.remaining/s.duration):0,true,motion,split);
+        if(!split)signal.secondary(c,active?"挑战":"预告",kind,252,-27);
+        if(active&&s.kind==VirusStageChallenge.HOLD){
             int n=Math.min(3,Math.round(3*unit(s.progress)));
-            for(int i=0;i<3;i++) pulseMark(c,171+i*12,-33,i<n);
-        } else if(active && s.kind==VirusStageChallenge.SWITCH&&s.attemptChoice!=0) {
-            float chosen=unit(s.progress);
-            ink(0xff34435a); c.drawRoundRect(169,-35,225,-31,2,2,p);
-            if(chosen>0) {
-                ink(s.attemptChoice==VirusStageChallenge.CHOICE_ATTACK?AMBER:BLUE);
-                c.drawRoundRect(169,-35,169+56*chosen,-31,2,2,p);
-            }
+            for(int i=0;i<3;i++)pulseMark(c,(split?219:317)+i*10,-17,i<n);
+        }else if(active&&s.kind==VirusStageChallenge.SWITCH&&s.attemptChoice!=0){
+            signal.meter(c,split?215:313,-16,split?244:343,1.4f,s.progress,
+                    s.attemptChoice==VirusStageChallenge.CHOICE_ATTACK?AMBER:BLUE,motion);
         }
     }
 
@@ -133,7 +134,7 @@ final class VirusChallengeArt {
         c.drawPath(mark,p);
     }
 
-    private void result(Canvas c,VirusStageChallenge s) {
+    private void result(Canvas c,VirusStageChallenge s,boolean motion,boolean split) {
         boolean won=s.phase==VirusStageChallenge.PHASE_REWARD;
         String label;
         if(!won) label="支援未触发 · 继续战斗";
@@ -141,7 +142,7 @@ final class VirusChallengeArt {
         else if(s.kind==VirusStageChallenge.SWITCH && s.choice==VirusStageChallenge.CHOICE_DEFENSE) label="后撤成功 · 无敌 2.2 秒";
         else if(s.kind==VirusStageChallenge.CATCH) label="避开扫描 · 无敌 1.5 秒";
         else label="无伤压制 · 火力×2（3秒）";
-        ink(INK); c.drawRoundRect(55,-42,305,-5,9,9,p);
-        text(c,label,180,-19,12,won?MINT:NEUTRAL,true);
+        signal.card(c,won?VirusSignalArt.SUCCESS:VirusSignalArt.MISSED,
+                won?"战术支援 · 已达成":"战术支援 · 未达成",label,0,false,motion,split);
     }
 }

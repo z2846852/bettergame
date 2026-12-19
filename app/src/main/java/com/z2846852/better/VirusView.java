@@ -26,7 +26,8 @@ final class VirusView extends View {
     private final VirusWeaponArt weaponArt;
     private final VirusRelayArt relayArt=new VirusRelayArt();
     private final VirusBossIntentArt bossIntent=new VirusBossIntentArt();
-    private final VirusChallengeArt challengeArt=new VirusChallengeArt();
+    private final VirusSignalArt signalArt=new VirusSignalArt();
+    private final VirusChallengeArt challengeArt=new VirusChallengeArt(signalArt);
     private int seenChallenge,seenCounter;
     private int seenRelay,seenStage,seenTask;
     private float lastHaptic=-1,downX,downY,strikeX,strikeY;
@@ -129,7 +130,10 @@ final class VirusView extends View {
         }
         c.drawColor(Ui.BG);c.save();c.translate(ox,oy);c.scale(scale,scale);
         drawRails(c);
-        if(!done&&model.mode==VirusBalance.NORMAL)challengeArt.drawCard(c,model.stageChallenge);
+        boolean tactic=!done&&model.mode==VirusBalance.NORMAL&&challengeArt.hasCard(model.stageChallenge);
+        int cue=signalKind(done);
+        if(tactic)challengeArt.drawCard(c,model.stageChallenge,motion,cue);
+        if(!tactic&&cue>=0)drawSignal(c,cue);
         c.clipRect(0,0,360,600);
         drawStage(c);
         if(done)c.saveLayerAlpha(0,0,360,600,(int)(Math.max(0,1-2*finishTime)*255));
@@ -173,33 +177,13 @@ final class VirusView extends View {
         relayArt.over(c,model,motion);
         for(VirusModel.Hazard h:model.hazards)if(h.pulse)VirusPulse.draw(c,h,paint,legible(12,12),legible(1.5f,2),legible(2.6f,2));
         if(done){c.restore();drawFinish(c,win);}else drawShip(c);
-        drawHud(c);
-        if(!done&&model.mode==VirusBalance.NORMAL){
-            if(model.counterGlow>0){
-                color(0xE7193B51);c.drawRoundRect(111,556,249,581,9,9,paint);
-                text(c,"干净闪避  ·  反击弹",180,573,13,0xFFB8F7FF,true);
-            }
-        }
-        if(!done&&model.bossAlert>0){
-            color(0xE3415534);
-            c.drawRoundRect(59,56,301,95,12,12,paint);
-            text(c,"首领来袭   /   "+VirusBoss.NAMES[VirusBoss.kind(model.level)],180,81,16,0xFFFFC487,true);
-        }
-        if(!done&&!suspended&&model.mode==VirusBalance.NORMAL&&model.state==VirusModel.RUNNING&&model.spawned==0){
-            // A stable, non-interactive status; the ship remains fully steerable while it is shown.
-            color(0xE8192944);c.drawRoundRect(97,53,263,83,10,10,paint);
-            text(c,"敌群入场  ·  "+Math.max(1,(int)Math.ceil(model.spawnClock)),180,73,14,0xFFCAF4FF,true);
-        }
+        drawHud(c,tactic?cue:-1);
         if(suspended&&model.state==VirusModel.RUNNING){
-            color(0xB8090F1B);c.drawRect(0,0,360,600,paint);color(Ui.PANEL);
-            c.drawRoundRect(66,244,294,344,12,12,paint);
-            text(c,"已暂停",180,283,26,Ui.INK,true);
-            text(c,"点击顶部继续战斗",180,311,13,Ui.MUTED,true);
+            color(0xB8090F1B);c.drawRect(0,0,360,600,paint);
+            signalArt.block(c,"已暂停","点击顶部继续战斗",VirusSignalArt.RECOVER);
         }
-        if(model.state==VirusModel.READY){
-            text(c,"病毒大作战",180,275,28,Color.WHITE,true);
-            text(c,"拖动飞船 · 自动射击",180,310,15,0xFFB8D5E9,true);
-        }
+        if(model.state==VirusModel.READY)
+            signalArt.block(c,"病毒大作战","拖动飞船 · 自动射击",VirusSignalArt.LAUNCH);
         if(done&&finishTime>=.95f&&!notified&&!suspended){
             notified=true;
             post(()->{if(!released){if(suspended)notified=false;else listener.finished(this);}});
@@ -270,6 +254,42 @@ final class VirusView extends View {
             feel(VirusFeedback.combat(damage,dodge,boss,reward,kill&&model.time-lastHaptic>.18f));
         }
     }
+    private VirusModel.Hazard imminentPulse(){
+        VirusModel.Hazard first=null;
+        for(VirusModel.Hazard h:model.hazards)
+            if(h.pulse&&h.delay>0&&(first==null||h.delay<first.delay))first=h;
+        return first;
+    }
+    private int signalKind(boolean done){
+        if(done||suspended||model.state!=VirusModel.RUNNING)return -1;
+        if(isPreparing())return VirusSignalArt.RECOVER;
+        if(imminentPulse()!=null)return VirusSignalArt.DANGER;
+        if(model.bossAlert>0)return VirusSignalArt.BOSS;
+        if(model.mode==VirusBalance.NORMAL&&model.spawned==0)return VirusSignalArt.LAUNCH;
+        if(model.mode==VirusBalance.NORMAL&&model.counterGlow>0)return VirusSignalArt.COUNTER;
+        return -1;
+    }
+    private void drawSignal(Canvas c,int cue){
+        switch(cue){
+            case VirusSignalArt.BOSS:
+                signalArt.card(c,cue,"首领来袭",VirusBoss.NAMES[VirusBoss.kind(model.level)]+" · 准备迎战",
+                        model.bossAlert/1.25f,true,motion);break;
+            case VirusSignalArt.DANGER:
+                VirusModel.Hazard hazard=imminentPulse();
+                if(hazard!=null)signalArt.card(c,cue,"红圈锁定","沿侧边拖动 · 离开红圈",
+                        hazard.delay/Math.max(.01f,hazard.lead),true,motion);
+                break;
+            case VirusSignalArt.RECOVER:
+                signalArt.card(c,cue,"继续作战","缓冲中 · 可以提前拖动避险",
+                        (prepareUntil-last)/(float)PREPARE_MS,true,motion);break;
+            case VirusSignalArt.COUNTER:
+                signalArt.card(c,cue,"干净闪避","寒霜反击弹已发射",model.counterGlow/1.05f,true,motion);break;
+            default:
+                signalArt.card(c,cue,"第 "+model.level+" 关 · "+VirusBalance.title(model.level),
+                        "敌群入场 · "+Math.max(1,(int)Math.ceil(model.spawnClock)),
+                        model.spawnClock/VirusBalance.launchDelay(model.level,model.mode),true,motion);
+        }
+    }
     private void drawRails(Canvas c){
         // Score band ends before the optional objective card at y=-42.
         float y=-50;
@@ -291,10 +311,7 @@ final class VirusView extends View {
             text(c,cue,11,base+size*.33f,size,0xFFCAF4FF,false);
             float fraction=VirusModel.clamp(remaining/(float)PREPARE_MS,0,1);
             float start=248,end=349,stroke=legible(3,2);
-            color(0xFF32435E);c.drawRoundRect(start,base-stroke,end,base+stroke,2,2,paint);
-            if(fraction>0){
-                color(0xFFCAF4FF);c.drawRoundRect(start,base-stroke,start+(end-start)*fraction,base+stroke,2,2,paint);
-            }
+            signalArt.meter(c,start,base,end,stroke,fraction,VirusSignalArt.VIOLET,motion);
             return;
         }
         int ticks=model.kills%12;
@@ -381,8 +398,8 @@ final class VirusView extends View {
         c.drawLine(12,589,28,589,paint);c.drawLine(12,589,12,574,paint);
         c.drawLine(348,589,332,589,paint);c.drawLine(348,589,348,574,paint);
     }
-    private void drawHud(Canvas c){
-        color(0xFF101729);c.drawRect(0,0,360,43,paint);
+    private void drawHud(Canvas c,int concurrentCue){
+        signalArt.hud(c);
         text(c,"第 "+model.level+" 关",10,16,13,Ui.INK,false);
         text(c,"金币 "+compact(model.coins),10,28,10,Ui.GOLD,false);
         VirusModel.Virus boss=null;
@@ -391,7 +408,15 @@ final class VirusView extends View {
         float progress=boss==null?(float)model.kills/Math.max(1,model.kills+left):(float)boss.hp/boss.maxHp;
         String title=boss==null?"第 "+model.wave()+" / 3 波   ·   剩余 "+left
                 :VirusBoss.NAMES[boss.bossKind]+"   "+Math.max(1,(int)(100*progress))+"%";
-        text(c,title,175,13,11,boss==null?Ui.INK:Ui.GOLD,true);
+        // A selected tactic must stay visible until Boss entry. Share its existing HUD header
+        // for urgent signals instead of replacing the card or covering enemies.
+        if(concurrentCue==VirusSignalArt.BOSS)
+            signalArt.secondary(c,"首领来袭 · "+VirusBoss.NAMES[VirusBoss.kind(model.level)],concurrentCue,106,13);
+        else if(concurrentCue==VirusSignalArt.DANGER)
+            signalArt.secondary(c,"红圈锁定 · 立即横移",concurrentCue,106,13);
+        else if(concurrentCue==VirusSignalArt.COUNTER)
+            signalArt.secondary(c,"干净闪避 · 寒霜反击",concurrentCue,106,13);
+        else text(c,title,175,13,11,boss==null?Ui.INK:Ui.GOLD,true);
         color(0xFF34405D);c.drawRoundRect(98,18,252,23,3,3,paint);
         if(progress>0){
             color(0xFFFF8763);
@@ -401,7 +426,6 @@ final class VirusView extends View {
         right(c,"护盾 "+model.shields+"   技能 "+model.skillCharges,351,15,11,model.shields<=0?0xFFFFAD90:Ui.ACCENT);
         right(c,"击破 "+model.kills,351,28,10,Ui.INK);
         drawActiveTimers(c);
-        color(0xFF435074);c.drawRect(0,42,360,43,paint);
     }
     private static void clock(StringBuilder into,String name,float remaining){
         if(remaining<=0)return;
