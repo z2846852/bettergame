@@ -68,6 +68,8 @@ final class VirusChallengeArt {
             rail(alpha(BLUE,179),1.7f,s.attemptChoice!=VirusStageChallenge.CHOICE_DEFENSE); c.drawLine(0,s.y2,360,s.y2,p);
             rail(alpha(AMBER,210),2f,false); verticalArrow(c,22,s.y1-9,-1);
             rail(alpha(BLUE,210),2f,false); verticalArrow(c,22,s.y2+9,1);
+            badge(c,"上攻 · 射速",57,s.y1-12,AMBER);
+            badge(c,"下撤 · 护身",57,s.y2+12,BLUE);
         }
         p.setPathEffect(null);
         c.restore();
@@ -83,36 +85,42 @@ final class VirusChallengeArt {
         c.drawLine(x+4,y-4*sign,x,y,p);
     }
 
-    void drawOver(Canvas c,VirusStageChallenge s,boolean motion) {
+    /** This card is outside the battle clip in the reserved top rail. */
+    void drawCard(Canvas c,VirusStageChallenge s) {
+        if(s.pendingBossReward){
+            // Keep the chosen tactic visible until the actual boss arrives,
+            // independently of the manual and relay timers.
+            ink(INK);c.drawRoundRect(55,-42,305,-5,9,9,p);
+            text(c,"战术已锁定 · 首领入场生效",180,-27,12,AMBER,true);
+            boolean attack=s.choice==VirusStageChallenge.CHOICE_ATTACK;
+            text(c,attack?"进攻 · 射速×2":"防守 · 无敌",180,-13,10.5f,attack?AMBER:BLUE,false);
+            return;
+        }
         if (!shown(s)) {
             if (s.phase==VirusStageChallenge.PHASE_REWARD || s.phase==VirusStageChallenge.PHASE_MISSED) result(c,s);
             return;
         }
         boolean active=s.phase==VirusStageChallenge.PHASE_ACTIVE;
         int col=s.kind==VirusStageChallenge.SWITCH?AMBER:MINT;
-        if(s.kind==VirusStageChallenge.SWITCH&&s.choiceArmed) {
-            badge(c,"上攻 · 射速",57,s.y1-12,AMBER);
-            badge(c,"下撤 · 护身",57,s.y2+12,BLUE);
-        }
-        ink(INK); c.drawRoundRect(71,99,289,active?145:138,9,9,p);
-        text(c,s.title(),180,113,12,col,true);
-        text(c,active?"可选挑战":"预告",258,113,9,NEUTRAL,false);
-        text(c,s.hint(),180,127,10.5f,PAPER,false);
+        ink(INK); c.drawRoundRect(55,-43,305,-4,9,9,p);
+        text(c,s.title(),116,-29,12,col,true);
+        text(c,active?"可选挑战":"预告",268,-29,9,NEUTRAL,false);
+        text(c,s.hint(),180,-17,10.5f,PAPER,false);
         float remain=s.duration>0?unit(s.remaining/s.duration):0;
-        float y=active?139:132;
+        float y=-10;
         ink(0xff34435a); c.drawRoundRect(86,y,274,y+3,1.5f,1.5f,p);
         if(remain>0) {
             ink(alpha(col,active?244:153)); c.drawRoundRect(86,y,86+188*remain,y+3,1.5f,1.5f,p);
         }
         if(active && s.kind==VirusStageChallenge.HOLD) {
             int n=Math.min(3,Math.round(3*unit(s.progress)));
-            for(int i=0;i<3;i++) pulseMark(c,164+i*16,134,i<n);
+            for(int i=0;i<3;i++) pulseMark(c,171+i*12,-33,i<n);
         } else if(active && s.kind==VirusStageChallenge.SWITCH&&s.attemptChoice!=0) {
             float chosen=unit(s.progress);
-            ink(0xff34435a); c.drawRoundRect(152,132,208,136,2,2,p);
+            ink(0xff34435a); c.drawRoundRect(169,-35,225,-31,2,2,p);
             if(chosen>0) {
                 ink(s.attemptChoice==VirusStageChallenge.CHOICE_ATTACK?AMBER:BLUE);
-                c.drawRoundRect(152,132,152+56*chosen,136,2,2,p);
+                c.drawRoundRect(169,-35,169+56*chosen,-31,2,2,p);
             }
         }
     }
@@ -129,12 +137,11 @@ final class VirusChallengeArt {
         boolean won=s.phase==VirusStageChallenge.PHASE_REWARD;
         String label;
         if(!won) label="支援未触发 · 继续战斗";
-        else if(s.pendingBossReward) label=s.choice==VirusStageChallenge.CHOICE_ATTACK?"进攻已锁定 · 首领入场生效":"防守已锁定 · 首领入场生效";
         else if(s.kind==VirusStageChallenge.SWITCH && s.choice==VirusStageChallenge.CHOICE_ATTACK) label="前压成功 · 射速×2（3.5秒）";
         else if(s.kind==VirusStageChallenge.SWITCH && s.choice==VirusStageChallenge.CHOICE_DEFENSE) label="后撤成功 · 无敌 2.2 秒";
         else if(s.kind==VirusStageChallenge.CATCH) label="避开扫描 · 无敌 1.5 秒";
         else label="无伤压制 · 火力×2（3秒）";
-        ink(INK); c.drawRoundRect(71,101,289,131,9,9,p);
-        text(c,label,180,120,12,won?MINT:NEUTRAL,true);
+        ink(INK); c.drawRoundRect(55,-42,305,-5,9,9,p);
+        text(c,label,180,-19,12,won?MINT:NEUTRAL,true);
     }
 }

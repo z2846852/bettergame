@@ -44,12 +44,15 @@ final class VirusView extends View {
     private Bitmap planet;
     private int zone=-1;
     private final float[] popupX=new float[14],popupY=new float[14];
+    private final VirusHealthLayout healthLayout=new VirusHealthLayout(VirusModel.MAX_VIRUSES);
     private static final String[] BOSS_CASTS={"直线冲锋","重铸护盾","释放幼体","扇形弹幕","毒圈扩散","引力牵引","细胞修复","镜像交叉"};
     private static final float STEP=1f/120f;
     void skipMotion(boolean skip){motion=!skip;}
     void relaunch(){closing=false;notified=false;finishTime=0;prepareUntil=0;clearGesture(false);last=0;accumulator=0;invalidate();}
     private long last;
-    private float accumulator,scale=1,ox,oy,lastX,lastY;
+    private float accumulator,scale=1,ox,oy,lastX,lastY,displayDensity=1;
+    // The top rail belongs to optional objectives; the bottom has a separate progress/status line.
+    private static final float TOP_RAIL=60,BOTTOM_RAIL=22,MIN_BOTTOM_DP=18;
     private int pointer=-1,seenKill,seenBoss,seenHit,seenFire,seenSplit,seenShield,seenSkill,seenDodge,seenArrival,seenCast,seenDamage,seenBoost,seenCrit,seenWave,shipSkin; private final int[] seenWeapons=new int[10]; private final VirusAudio audio; private final VirusArt art;
     private boolean suspended=true,notified=false,haptics=true;
     private static final long PREPARE_MS=1100;
@@ -74,8 +77,18 @@ final class VirusView extends View {
     boolean isPreparing(){return prepareUntil!=0;}
     void setHaptics(boolean value){haptics=value;}
     void release(){released=true;suspended=true;skillListener=null;relayListener=null;clearGesture(false);}
+    void setDisplayDensity(float density){if(density>0)displayDensity=density;}
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
-        scale=Math.max(.01f,Math.min(w/VirusModel.W,h/VirusModel.H));ox=(w-VirusModel.W*scale)*.5f;oy=(h-VirusModel.H*scale)*.5f;
+        float minimumBottom=Math.min(h*.08f,MIN_BOTTOM_DP*displayDensity);
+        scale=Math.max(.01f,Math.min(w/VirusModel.W,
+                Math.min(h/(VirusModel.H+TOP_RAIL+BOTTOM_RAIL),(h-minimumBottom)/(VirusModel.H+TOP_RAIL))));
+        float bottom=Math.max(BOTTOM_RAIL*scale,minimumBottom);
+        ox=(w-VirusModel.W*scale)*.5f;
+        oy=(h-(VirusModel.H+TOP_RAIL)*scale-bottom)*.5f+TOP_RAIL*scale;
+    }
+    private float legible(float logical,float dp){return Math.max(logical,dp*displayDensity/scale);}
+    private float labelWidth(String label,float size){
+        paint.setTypeface(hudFont);paint.setTextSize(size);return paint.measureText(label);
     }
     private void color(int c){paint.setColor(c);paint.setStyle(Paint.Style.FILL);paint.setShader(null);}
     private void text(Canvas c,String s,float x,float y,float size,int col,boolean center){
@@ -115,7 +128,8 @@ final class VirusView extends View {
             post(()->{if(isAttachedToWindow()&&skillListener!=null)skillListener.accept(charges);});
         }
         c.drawColor(Ui.BG);c.save();c.translate(ox,oy);c.scale(scale,scale);
-        if(oy/scale>=20)drawRails(c,oy/scale);
+        drawRails(c);
+        if(!done&&model.mode==VirusBalance.NORMAL)challengeArt.drawCard(c,model.stageChallenge);
         c.clipRect(0,0,360,600);
         drawStage(c);
         if(done)c.saveLayerAlpha(0,0,360,600,(int)(Math.max(0,1-2*finishTime)*255));
@@ -155,13 +169,12 @@ final class VirusView extends View {
         drawNumbers(c);
         for(VirusModel.Virus v:model.viruses)if(v.type==VirusModel.BOSS&&v.warning>0)drawBossWarning(c,v);
         // Place health and the lock-on hazard over the decorative layers.
-        for(VirusModel.Virus v:model.viruses)drawHealth(c,v);
+        drawHealth(c);
         relayArt.over(c,model,motion);
-        for(VirusModel.Hazard h:model.hazards)if(h.pulse)VirusPulse.draw(c,h,paint);
+        for(VirusModel.Hazard h:model.hazards)if(h.pulse)VirusPulse.draw(c,h,paint,legible(12,12),legible(1.5f,2),legible(2.6f,2));
         if(done){c.restore();drawFinish(c,win);}else drawShip(c);
         drawHud(c);
         if(!done&&model.mode==VirusBalance.NORMAL){
-            challengeArt.drawOver(c,model.stageChallenge,motion);
             if(model.counterGlow>0){
                 color(0xE7193B51);c.drawRoundRect(111,556,249,581,9,9,paint);
                 text(c,"干净闪避  ·  反击弹",180,573,13,0xFFB8F7FF,true);
@@ -176,11 +189,6 @@ final class VirusView extends View {
             // A stable, non-interactive status; the ship remains fully steerable while it is shown.
             color(0xE8192944);c.drawRoundRect(97,53,263,83,10,10,paint);
             text(c,"敌群入场  ·  "+Math.max(1,(int)Math.ceil(model.spawnClock)),180,73,14,0xFFCAF4FF,true);
-        }
-        if(isPreparing()){
-            color(0xEF192B47);
-            c.drawRoundRect(69,151,291,185,10,10,paint);
-            text(c,"准备继续 · 可先拖动避险",180,172,13,0xFFCAF4FF,true);
         }
         if(suspended&&model.state==VirusModel.RUNNING){
             color(0xB8090F1B);c.drawRect(0,0,360,600,paint);color(Ui.PANEL);
@@ -262,30 +270,48 @@ final class VirusView extends View {
             feel(VirusFeedback.combat(damage,dodge,boss,reward,kill&&model.time-lastHaptic>.18f));
         }
     }
-    private void drawRails(Canvas c,float gap){
-        float y=-gap*.5f;
+    private void drawRails(Canvas c){
+        // Score band ends before the optional objective card at y=-42.
+        float y=-50;
         boolean streak=model.combo>=3;
-        float pop=motion&&streak?Math.max(0,model.comboClock-1.2f)*10:0;
-        text(c,"积分 "+compact(model.score),11,y+4,11,Ui.MUTED,false);
-        text(c,streak?model.combo+" 连击":VirusBalance.MODES[model.mode],180,y+4,
-                streak?Math.min(.78f*gap,16+pop):11,streak?Ui.GOLD:Ui.MUTED,true);
-        right(c,"最高连击 "+model.peakCombo,349,y+4,11,Ui.MUTED);
-        if(streak){
-            float t=VirusModel.clamp(model.comboClock/1.5f,0,1);
-            color(Ui.GOLD);paint.setStrokeWidth(1.7f);
-            c.drawLine(138-t*42,y,138,y,paint);c.drawLine(222,y,222+t*42,y,paint);
+        text(c,"积分 "+compact(model.score),11,y,9,Ui.MUTED,false);
+        text(c,streak?model.combo+" 连击":VirusBalance.MODES[model.mode],180,y,
+                9,streak?Ui.GOLD:Ui.MUTED,true);
+        right(c,"最高连击 "+model.peakCombo,349,y,9,Ui.MUTED);
+
+        // Reserve room in physical dp as well as logical units on a short/split screen.
+        float available=(getHeight()-oy)/scale-VirusModel.H;
+        float base=VirusModel.H+Math.min(available*.53f,Math.max(11,9*displayDensity/scale));
+        if(isPreparing()){
+            long remaining=Math.max(0,prepareUntil-last);
+            int tenths=(int)((remaining+99)/100);
+            String cue="恢复 "+(tenths/10)+"."+(tenths%10)+"秒 · 可移动";
+            float size=legible(12,11);
+            size*=Math.min(1,226/Math.max(1,labelWidth(cue,size)));
+            text(c,cue,11,base+size*.33f,size,0xFFCAF4FF,false);
+            float fraction=VirusModel.clamp(remaining/(float)PREPARE_MS,0,1);
+            float start=248,end=349,stroke=legible(3,2);
+            color(0xFF32435E);c.drawRoundRect(start,base-stroke,end,base+stroke,2,2,paint);
+            if(fraction>0){
+                color(0xFFCAF4FF);c.drawRoundRect(start,base-stroke,start+(end-start)*fraction,base+stroke,2,2,paint);
+            }
+            return;
         }
         int ticks=model.kills%12;
         boolean power=(model.kills/12)%2==0;
         int ink=power?Ui.GOLD:Ui.ACCENT;
-        float base=600+gap*.5f;
-        text(c,"再击破 "+(12-ticks)+" 只",11,base+4,11,Ui.MUTED,false);
+        String left="再击破 "+(12-ticks)+" 只",right=power?"火力 ×2":"射速 ×2";
+        float size=legible(11,10),span=labelWidth(left,size)+labelWidth(right,size);
+        size*=Math.min(1,204/Math.max(1,span));
+        text(c,left,11,base+size*.33f,size,Ui.MUTED,false);
+        right(c,right,349,base+size*.33f,size,ink);
+        float start=11+labelWidth(left,size)+11,end=349-labelWidth(right,size)-11;
+        float step=(end-start)/12,stroke=legible(2,1.35f);
         for(int i=0;i<12;i++){
-            float x=91+i*14;
+            float x=start+i*step;
             color(i<ticks?ink:0xFF32435E);
-            c.drawRoundRect(x,base-3,x+11,base+3,2,2,paint);
+            c.drawRoundRect(x,base-stroke,x+step*.74f,base+stroke,2,2,paint);
         }
-        right(c,power?"火力 ×2":"射速 ×2",349,base+4,12,ink);
     }
     private void rememberPickup(){
         if(model.time-lastPickup<.21f)return;
@@ -355,7 +381,7 @@ final class VirusView extends View {
     private void drawHud(Canvas c){
         color(0xFF101729);c.drawRect(0,0,360,43,paint);
         text(c,"第 "+model.level+" 关",10,16,13,Ui.INK,false);
-        text(c,"金币 "+compact(model.coins),10,33,11,Ui.GOLD,false);
+        text(c,"金币 "+compact(model.coins),10,28,10,Ui.GOLD,false);
         VirusModel.Virus boss=null;
         for(VirusModel.Virus v:model.viruses)if(v.type==VirusModel.BOSS){boss=v;break;}
         int left=model.viruses.size()+Math.max(0,model.total-model.spawned);
@@ -369,27 +395,41 @@ final class VirusView extends View {
             if(boss==null)paint.setShader(progressInk);
             c.drawRoundRect(98,18,98+154*progress,23,3,3,paint);
         }
-        VirusRelay a=model.relay;
-        String status="支援 "+a.stageSuccess+" / 3    ·    回流 "+model.recycleCount;
-        boolean enhanced=model.boost>0||model.rateBoost>0||model.invulnerable>0;
-        if(a.scatter>0||a.laser>0||a.wing>0||a.bolt>0){
-            status=(a.scatter>0?"散射 "+(int)Math.ceil(a.scatter)+"s ":"")
-                    +(a.laser>0?"光棱 "+(int)Math.ceil(a.laser)+"s ":"")
-                    +(a.wing>0?"僚机 "+(int)Math.ceil(a.wing)+"s ":"")+(a.bolt>0?"雷暴":"");
-            enhanced=true;
-        }else if(enhanced){
-            status=(model.boost>0?"火力 "+(int)Math.ceil(model.boost)+"s  ":"")
-                    +(model.rateBoost>0?"射速 "+(int)Math.ceil(model.rateBoost)+"s  ":"")
-                    +(model.invulnerable>0?"无敌 "+(int)Math.ceil(model.invulnerable)+"s":"");
-        }else if(model.link!=0){status=VirusGear.EVOLUTIONS[model.link]+" · 回流 "+model.recycleCount;}
-        if(model.stageChallenge.pendingBossReward){
-            text(c,status,175,31,9,enhanced?Ui.ACCENT:Ui.MUTED,true);
-            text(c,"战术已锁定 · 首领入场生效",175,41,9,Ui.GOLD,true);
-        }else text(c,status,175,36,10,enhanced?Ui.ACCENT:Ui.MUTED,true);
         right(c,"护盾 "+model.shields+"   技能 "+model.skillCharges,351,15,11,model.shields<=0?0xFFFFAD90:Ui.ACCENT);
-        boolean streak=model.combo>=3&&oy/scale<20;
-        right(c,streak?model.combo+" 连击":"击破 "+model.kills,351,34,13,streak?Ui.GOLD:Ui.INK);
+        right(c,"击破 "+model.kills,351,28,10,Ui.INK);
+        drawActiveTimers(c);
         color(0xFF435074);c.drawRect(0,42,360,43,paint);
+    }
+    private static void clock(StringBuilder into,String name,float remaining){
+        if(remaining<=0)return;
+        if(into.length()>0)into.append("  ");
+        into.append(name).append(' ').append((int)Math.ceil(remaining)).append('s');
+    }
+    private void drawActiveTimers(Canvas c){
+        VirusRelay a=model.relay;
+        if(model.boost<=0&&model.rateBoost<=0&&model.invulnerable<=0
+                &&a.scatter<=0&&a.laser<=0&&a.wing<=0&&a.bolt<=0){
+            String status=(model.link!=0?VirusGear.EVOLUTIONS[model.link]:"支援 "+a.stageSuccess+" / 3")
+                    +"  ·  回流 "+model.recycleCount;
+            text(c,status,180,39,10,Ui.MUTED,true);
+            return;
+        }
+        StringBuilder manual=new StringBuilder(32),support=new StringBuilder(40);
+        clock(manual,"火力",model.boost);
+        clock(manual,"射速",model.rateBoost);
+        clock(manual,"无敌",model.invulnerable);
+        clock(support,"散射",a.scatter);
+        clock(support,"光棱",a.laser);
+        clock(support,"僚机",a.wing);
+        clock(support,"雷暴",a.bolt);
+        String left=manual.toString(),right=support.toString();
+        float gap=left.isEmpty()||right.isEmpty()?0:11, size=11;
+        float span=labelWidth(left,size)+labelWidth(right,size);
+        size*=Math.min(1,(338-gap)/Math.max(1,span));
+        float leftWidth=labelWidth(left,size),rightWidth=labelWidth(right,size);
+        float x=(360-leftWidth-rightWidth-gap)*.5f;
+        if(!left.isEmpty())text(c,left,x,39,size,Ui.ACCENT,false);
+        if(!right.isEmpty())text(c,right,x+leftWidth+gap,39,size,Ui.GOLD,false);
     }
     private void drawFx(Canvas c,VirusModel.Fx f){
         float p=1-f.life/f.full;
@@ -453,13 +493,33 @@ final class VirusView extends View {
         String cast=v.bossKind==6&&v.casts>=4?"定向抛射":BOSS_CASTS[v.bossKind];
         text(c,"!  "+cast,x,y+4,12,0xffffe6af,true);
     }
+    private void drawHealth(Canvas c){
+        healthLayout.clear();
+        // Keep the boss readable if its escort enters the same small region.
+        for(VirusModel.Virus v:model.viruses)if(v.type==VirusModel.BOSS)drawHealth(c,v);
+        for(VirusModel.Virus v:model.viruses)if(v.type!=VirusModel.BOSS)drawHealth(c,v);
+    }
     private void drawHealth(Canvas c,VirusModel.Virus v){
+        if(v.y<44||v.y>596)return;
         String health=Integer.toString(v.hp);
-        float r=v.r, size=Math.min(.74f*r,Math.max(8,1.74f*r/health.length()));
-        color(0xFF15172C);paint.setTypeface(hudFont);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);
+        float r=v.r,size=Math.min(.74f*r,Math.max(8,1.74f*r/health.length()));
+        paint.setTypeface(hudFont);paint.setTextSize(size);
+        if(!healthLayout.place(v.x,v.y,r,size,paint.measureText(health)))return;
+        float x=healthLayout.x,y=healthLayout.baseline;
+        if(healthLayout.compact){
+            color(0xF015172C);c.drawRoundRect(x-8,y-2,x+8,y+2,2,2,paint);
+            color(0xFFF0Faff);
+            c.drawRoundRect(x-7,y-1,x-7+14*VirusModel.clamp((float)v.hp/Math.max(1,v.maxHp),0,1),y+1,1,1,paint);
+            return;
+        }
+        if(Math.hypot(x-v.x,y-size*.32f-v.y)>7){
+            color(0xB8CDDEF4);paint.setStrokeWidth(1);
+            c.drawLine(v.x,v.y,x,y-size*.32f,paint);
+        }
+        color(0xFF15172C);paint.setTextAlign(Paint.Align.CENTER);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStrokeWidth(Math.max(1.1f,r*.08f));
-        c.drawText(health,v.x,v.y+size*.32f,paint);
-        text(c,health,v.x,v.y+size*.32f,size,0xFFFFFFFF,true);
+        c.drawText(health,x,y,paint);
+        text(c,health,x,y,size,0xFFFFFFFF,true);
     }
     private void drawShip(Canvas c){
         float x=model.shipX,y=model.shipY;

@@ -924,6 +924,7 @@ public final class VirusActivity extends Activity {
         top.addView(this.combatTitle, new LinearLayout.LayoutParams(0, -1, 2.0f));
         this.pause = btn(top, "暂停", () -> pauseMenu());
         this.game = new VirusView(this, (virusView) -> finished(virusView), this.audio, this.data.prefs.getBoolean("rasterPack", true));
+        this.game.setDisplayDensity(getResources().getDisplayMetrics().density);
         this.game.skipMotion(!motion());
         this.game.setHaptics(hapticsPreference());
         this.game.setShipSkin(this.data.prefs.getInt("shipSkin", 0));
