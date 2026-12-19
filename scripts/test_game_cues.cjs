@@ -12,27 +12,30 @@ const nativeDir=path.join(repo,"app/src/main/assets/virus/cues");
 const names=fs.readdirSync(nativeDir).filter(x=>x.endsWith(".wav"));
 assert.equal(names.length,11);
 const durations=new Map(), digests=new Set();
-function readWave(buf,label,{floor=11000,ceiling=20000}={}){
+function readWave(buf,label,{floor=11000,ceiling=20000,channels=1,rate=22050,minSeconds=.05,maxSeconds=.60}={}){
   assert.equal(buf.toString("ascii",0,4),"RIFF");
   assert.equal(buf.readUInt32LE(4)+8,buf.length);
   assert.equal(buf.toString("ascii",8,12),"WAVE");
   assert.equal(buf.toString("ascii",12,16),"fmt ");
   assert.equal(buf.readUInt16LE(20),1);
-  assert.equal(buf.readUInt16LE(22),1);
-  assert.equal(buf.readUInt32LE(24),22050);
+  assert.equal(buf.readUInt16LE(22),channels);
+  assert.equal(buf.readUInt32LE(24),rate);
   assert.equal(buf.readUInt16LE(34),16);
   assert.equal(buf.toString("ascii",36,40),"data");
   assert.equal(buf.readUInt32LE(40),buf.length-44);
-  assert.equal(buf.readInt16LE(44),0);
-  assert.equal(buf.readInt16LE(buf.length-2),0);
+  assert.equal((buf.length-44)%(2*channels),0);
+  for(let i=0;i<channels;i++){
+    assert.equal(buf.readInt16LE(44+i*2),0);
+    assert.equal(buf.readInt16LE(buf.length-2-i*2),0);
+  }
   let peak=0;
   for(let i=44;i<buf.length;i+=2)peak=Math.max(peak,Math.abs(buf.readInt16LE(i)));
   assert(peak>floor&&peak<=ceiling,"sensible sample peak");
   const sha=crypto.createHash("sha256").update(buf).digest("hex");
   assert(!digests.has(sha),"not another file with the same audio");
   digests.add(sha);
-  const dur=(buf.length-44)/44100;
-  assert(dur>.05&&dur<.60,"short game cue only");
+  const dur=(buf.length-44)/(2*channels*rate);
+  assert(dur>minSeconds&&dur<maxSeconds,"short game cue only");
   durations.set(label,dur);
   return sha;
 }
@@ -41,9 +44,25 @@ const java=fs.readFileSync(path.join(repo,"app/src/main/java/com/z2846852/better
 const array=(key)=>new RegExp(key+"\\s*=\\{([^}]*)\\}").exec(java)[1].split(",").map(x=>x.trim().replaceAll('"',''));
 assert.equal(array("BASE").length,25);
 assert.deepEqual(array("EVENTS").slice().sort(),names.slice().sort());
-assert.equal(array("LABELS").length,33);
-assert.equal(array("GAP").length,33);
-assert.equal(array("GAIN").length,33);
+const launchCue=33;
+const nativeLabelCount=launchCue+1;
+assert.equal(array("LABELS").length,nativeLabelCount);
+assert.equal(array("GAP").length,nativeLabelCount);
+assert.equal(array("GAIN").length,nativeLabelCount);
+assert.match(java,/LAUNCH\s*=\s*33/);
+assert.equal(array("LABELS")[launchCue],"\u51fa\u51fb");
+assert(Number(array("GAP")[launchCue])>=500,"launch cue is throttled");
+assert(parseFloat(array("GAIN")[launchCue])>0&&parseFloat(array("GAIN")[launchCue])<1,"launch cue is audible without clipping");
+const campaignCues=["launch.wav",
+  ...Array.from({length:8},(_,i)=>"boss_"+String(i+1).padStart(2,"0")+"_arrive.wav"),
+  "chain_reward.wav"];
+assert.deepEqual(array("CAMPAIGN"),campaignCues);
+const campaignDir=path.join(nativeDir,"../campaign/audio");
+assert.deepEqual(fs.readdirSync(campaignDir).filter(x=>x.endsWith(".wav")).sort(),campaignCues.slice().sort());
+for(const name of campaignCues)
+  readWave(fs.readFileSync(path.join(campaignDir,name)),name,{
+    channels:2,rate:44100,minSeconds:.25,maxSeconds:.80,floor:13000,ceiling:23000
+  });
 assert.deepEqual(array("EVENTS").slice(8),["dodge_warning.wav","boss_arrival.wav","shield_break.wav"]);
 assert.match(java,/DODGE_WARNING\s*=\s*30/);
 assert.match(java,/BOSS_ARRIVAL\s*=\s*31/);
@@ -144,7 +163,7 @@ const fx=context.PulseAudio;
   await fx.unlock();
   assert.equal(resumeCount,1);
   assert.equal(decoded,16);
-  assert.equal(digests.size,names.length+combatWavs.size+16);
+  assert.equal(digests.size,names.length+campaignCues.length+combatWavs.size+16);
   assert.equal(fx.play("warn"),true);
   assert.equal(fx.play("click"),false,"key cue takes priority over menu chatter");
   clock+=121;
@@ -170,5 +189,5 @@ const fx=context.PulseAudio;
   assert.equal(voices.at(-1).stopped,true);
   assert.equal(fx.play("lifE"),false);
   assert.equal(fx.play("life"),false);
-  console.log("25 native combat WAV, 11 native event WAV and 16 Pulse WAV buffers: valid, unique and bounded; Pulse offline unlock, cue priority, hit textures, mute and visibility passed.");
+  console.log("25 native combat WAV, 11 native event WAV, 10 campaign WAV and 16 Pulse WAV buffers: valid, unique and bounded; Pulse offline unlock, cue priority, hit textures, mute and visibility passed.");
 })().catch(e=>{console.error(e);process.exitCode=1;});
