@@ -241,7 +241,7 @@ final class VirusView extends View {
         if(kill){if(motion)rememberPickup();seenKill=model.killSerial;if(!settles)audio.play(VirusAudio.POP);}
         if(seenSplit!=model.splitSerial){seenSplit=model.splitSerial;if(!settles)audio.play(VirusAudio.SPLIT);}
         if(seenCrit!=model.critSerial){seenCrit=model.critSerial;if(!settles)audio.play(VirusAudio.CRIT);}
-        if(seenShield!=model.shieldSerial){seenShield=model.shieldSerial;if(!settles)audio.play(VirusAudio.SHIELD);}
+        if(seenShield!=model.shieldSerial){seenShield=model.shieldSerial;if(!settles)audio.play(damage?VirusAudio.SHIELD_BREAK:VirusAudio.SHIELD);}
         if(seenSkill!=model.skillSerial){seenSkill=model.skillSerial;if(!settles)audio.play(VirusAudio.SKILL);}
         if(seenBoost!=model.boostSerial){seenBoost=model.boostSerial;if(!settles)audio.play(VirusAudio.BOOST);}
         if(seenWave!=model.endlessCleared){seenWave=model.endlessCleared;if(!settles)audio.play(VirusAudio.WAVE);}

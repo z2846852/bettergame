@@ -13,15 +13,15 @@ import java.util.zip.ZipInputStream;
 
 final class VirusAudio {
     static final int SHOT=0,HIT=1,POP=2,SPLIT=3,CRIT=4,SHIELD=5,WARNING=6,BOSS=7,SPREAD=8,MISSILE=9,LASER=10,CHAIN=11,GRAVITY=12,FROST=13,FISSION=14,TURRET=15,BLADE=16,SKILL=17,BOOST=18,UPGRADE=19,REWARD=20,WIN=21,LOSE=22,WAVE=23,CLICK=24;
-    static final int EVENT_READY=25, EVENT_SUCCESS=26, EVENT_MISSED=27, EVENT_CHECKPOINT=28, EVENT_COUNTER=29, DODGE_WARNING=30, BOSS_ARRIVAL=31;
+    static final int EVENT_READY=25, EVENT_SUCCESS=26, EVENT_MISSED=27, EVENT_CHECKPOINT=28, EVENT_COUNTER=29, DODGE_WARNING=30, BOSS_ARRIVAL=31, SHIELD_BREAK=32;
     static final String[] LABELS={"主炮射击","命中","击破","分裂","暴击","护盾","Boss预警","Boss击破","散射炮","导弹","激光","电弧","黑洞","冰冻炮","裂变炮","炮台","飞刀","主动技能","连击强化","升级","补给到账","胜利","失败","下一波","点击",
-        "关卡挑战开始","挑战完成","挑战结束","挑战进度","闪避反击","红圈闪避","Boss入场"};
+        "关卡挑战开始","挑战完成","挑战结束","挑战进度","闪避反击","红圈闪避","Boss入场","护盾破裂"};
     private static final String[] BASE={"shot.wav","hit.wav","pop.wav","split.wav","crit.wav","shield.wav","warning.wav","boss.wav","spread.wav","missile.wav","laser.wav","chain.wav","gravity.wav","frost.wav","fission.wav","turret.wav","blade.wav","skill.wav","boost.wav","upgrade.wav","reward.wav","win.wav","lose.wav","wave.wav","click.wav"};
-    private static final String[] EVENTS={"route_ready.wav","route_success.wav","route_missed.wav","route_checkpoint.wav","counter.wav","route_ready_alt.wav","route_success_alt.wav","route_missed_alt.wav","dodge_warning.wav","boss_arrival.wav"};
+    private static final String[] EVENTS={"route_ready.wav","route_success.wav","route_missed.wav","route_checkpoint.wav","counter.wav","route_ready_alt.wav","route_success_alt.wav","route_missed_alt.wav","dodge_warning.wav","boss_arrival.wav","shield_break.wav"};
     private static final int[] GAP={125,100,75,100,160,250,300,450,250,250,250,250,300,250,250,250,250,250,300,300,300,450,450,300,80,
-        350,420,360,330,240,270,430};
+        350,420,360,330,240,270,430,360};
     private static final float[] GAIN={.20f,.23f,.53f,.58f,.45f,.75f,.65f,.85f,.34f,.48f,.44f,.40f,.46f,.40f,.45f,.31f,.35f,.65f,.72f,.70f,.75f,.78f,.68f,.65f,.35f,
-        .79f,.85f,.56f,.58f,.79f,.77f,.69f};
+        .79f,.85f,.56f,.58f,.79f,.77f,.69f,.84f};
     private final int[] ids=new int[BASE.length+EVENTS.length];
     private final boolean[] ready=new boolean[ids.length];
     private final long[] last=new long[LABELS.length];
@@ -87,8 +87,9 @@ final class VirusAudio {
     }
 
     void play(int cue) {
-        int slot=cue==DODGE_WARNING?BASE.length+8:cue==BOSS_ARRIVAL?BASE.length+9:cue;
-        if((cue==DODGE_WARNING||cue==BOSS_ARRIVAL)&&!ready[slot])slot=WARNING;
+        if(cue<0||cue>=LABELS.length)return;
+        int slot=cue>=DODGE_WARNING?BASE.length+8+cue-DODGE_WARNING:cue;
+        if(cue>=DODGE_WARNING&&!ready[slot])slot=cue==SHIELD_BREAK?SHIELD:WARNING;
         emit(cue,slot);
     }
 
@@ -107,8 +108,9 @@ final class VirusAudio {
         if(last[cue]!=0&&now-last[cue]<GAP[cue])return;
         boolean danger=cue==WARNING||cue==DODGE_WARNING||cue==BOSS_ARRIVAL;
         boolean finish=cue==WIN||cue==LOSE;
+        boolean armorImpact=cue==SHIELD_BREAK;
         boolean routine=cue==SHOT||cue==HIT||cue==POP||cue==SPLIT;
-        boolean critical=danger||finish||cue==BOSS
+        boolean critical=danger||finish||armorImpact||cue==BOSS
                 ||(cue>=EVENT_READY&&cue<=EVENT_COUNTER&&cue!=EVENT_CHECKPOINT);
         if((!danger&&!finish&&now<dangerUntil)||(routine&&now<cueUntil))return;
         // Skip same-frame overlap between lesser contract cues, but never suppress
@@ -122,7 +124,11 @@ final class VirusAudio {
             texture=(texture+1)%3;
             rate=texture==0?.97f:texture==1?1.03f:1f;
         }
-        if(danger||finish)stopMixed(p);
+        // Protect the first attack of consequential cues, not their volume alone.
+        // A terminal cue supersedes every previous cue; armor damage may duck
+        // routine shots, but doesn't interrupt the already announced warning.
+        if(danger||finish||armorImpact)stopMixed(p);
+        if(finish)stopPriority(p);
         int stream=p.play(ids[slot],v,v,priority,0,rate);
         if(stream!=0) {
             last[cue]=now;
@@ -158,13 +164,14 @@ final class VirusAudio {
         play(cue);
         if(last[cue]!=before){lastWeapon=last[cue];recentWeapon=id;}
     }
-    void pause(){
-        if(pool!=null){
-            stopMixed(pool);
-            for(int i=0;i<priorityStreams.length;i++)if(priorityStreams[i]!=0){
-                pool.stop(priorityStreams[i]);priorityStreams[i]=0;
-            }
+    private void stopPriority(SoundPool p){
+        for(int i=0;i<priorityStreams.length;i++)if(priorityStreams[i]!=0){
+            p.stop(priorityStreams[i]);priorityStreams[i]=0;
         }
+    }
+
+    void pause(){
+        if(pool!=null){stopMixed(pool);stopPriority(pool);}
         cueUntil=dangerUntil=0;
     }
     void release(){if(pool!=null){pool.release();pool=null;}}

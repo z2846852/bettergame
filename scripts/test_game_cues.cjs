@@ -10,9 +10,9 @@ const repo=path.resolve(__dirname,"..");
 const audio=fs.readFileSync(path.join(repo,"app/src/main/assets/puzzles/pulse/audio.js"),"utf8");
 const nativeDir=path.join(repo,"app/src/main/assets/virus/cues");
 const names=fs.readdirSync(nativeDir).filter(x=>x.endsWith(".wav"));
-assert.equal(names.length,10);
+assert.equal(names.length,11);
 const durations=new Map(), digests=new Set();
-function readWave(buf,label){
+function readWave(buf,label,{floor=11000,ceiling=20000}={}){
   assert.equal(buf.toString("ascii",0,4),"RIFF");
   assert.equal(buf.readUInt32LE(4)+8,buf.length);
   assert.equal(buf.toString("ascii",8,12),"WAVE");
@@ -27,7 +27,7 @@ function readWave(buf,label){
   assert.equal(buf.readInt16LE(buf.length-2),0);
   let peak=0;
   for(let i=44;i<buf.length;i+=2)peak=Math.max(peak,Math.abs(buf.readInt16LE(i)));
-  assert(peak>11000&&peak<=20000,"sensible sample peak");
+  assert(peak>floor&&peak<=ceiling,"sensible sample peak");
   const sha=crypto.createHash("sha256").update(buf).digest("hex");
   assert(!digests.has(sha),"not another file with the same audio");
   digests.add(sha);
@@ -41,12 +41,13 @@ const java=fs.readFileSync(path.join(repo,"app/src/main/java/com/z2846852/better
 const array=(key)=>new RegExp(key+"\\s*=\\{([^}]*)\\}").exec(java)[1].split(",").map(x=>x.trim().replaceAll('"',''));
 assert.equal(array("BASE").length,25);
 assert.deepEqual(array("EVENTS").slice().sort(),names.slice().sort());
-assert.equal(array("LABELS").length,32);
-assert.equal(array("GAP").length,32);
-assert.equal(array("GAIN").length,32);
-assert.deepEqual(array("EVENTS").slice(8),["dodge_warning.wav","boss_arrival.wav"]);
+assert.equal(array("LABELS").length,33);
+assert.equal(array("GAP").length,33);
+assert.equal(array("GAIN").length,33);
+assert.deepEqual(array("EVENTS").slice(8),["dodge_warning.wav","boss_arrival.wav","shield_break.wav"]);
 assert.match(java,/DODGE_WARNING\s*=\s*30/);
 assert.match(java,/BOSS_ARRIVAL\s*=\s*31/);
+assert.match(java,/SHIELD_BREAK\s*=\s*32/);
 assert(durations.get("dodge_warning.wav")<.30,"urgent cue does not linger");
 assert(durations.get("boss_arrival.wav")>durations.get("dodge_warning.wav"),"arrival and immediate danger have different timing");
 for(const [i,label] of ["READY","SUCCESS","MISSED","CHECKPOINT","COUNTER"].entries())
@@ -54,6 +55,53 @@ for(const [i,label] of ["READY","SUCCESS","MISSED","CHECKPOINT","COUNTER"].entri
 assert.match(java,/if\(!enabled\|\|volume<=0\|\|p==null/);
 assert.match(java,/event\(int cue,int family\)/);
 assert.match(java,/now<cueUntil/);
+
+
+const readNativeZip=()=>{
+  const bytes=fs.readFileSync(path.join(nativeDir,"..","audio.zip"));
+  const wavs=new Map();
+  let off=0;
+  for(;off+30<=bytes.length&&bytes.readUInt32LE(off)===0x04034b50;){
+    const flags=bytes.readUInt16LE(off+6);
+    const method=bytes.readUInt16LE(off+8);
+    const stored=bytes.readUInt32LE(off+18);
+    const decoded=bytes.readUInt32LE(off+22);
+    const nameBytes=bytes.readUInt16LE(off+26);
+    const extraBytes=bytes.readUInt16LE(off+28);
+    const name=bytes.toString("ascii",off+30,off+30+nameBytes);
+    const data=off+30+nameBytes+extraBytes;
+    assert.equal(flags&9,0,"native bank is not encrypted or streamed");
+    assert.equal(method,8,"native bank uses reproducible deflate");
+    assert(data+stored<=bytes.length);
+    assert(!wavs.has(name));
+    const wav=require("node:zlib").inflateRawSync(bytes.subarray(data,data+stored));
+    assert.equal(wav.length,decoded);
+    readWave(wav,name,{floor:8000,ceiling:22000});
+    wavs.set(name,wav);
+    off=data+stored;
+  }
+  assert.equal(bytes.readUInt32LE(off),0x02014b50,"valid central directory");
+  return wavs;
+};
+const combatWavs=readNativeZip();
+assert.deepEqual([...combatWavs.keys()].sort(),array("BASE").slice().sort());
+const samplePeak=(name)=>{
+  const b=combatWavs.get(name+".wav");
+  let max=0;
+  for(let i=44;i<b.length;i+=2)max=Math.max(max,Math.abs(b.readInt16LE(i)));
+  return max;
+};
+for(const important of ["warning","shield","boss","skill","reward","win"]){
+  assert(samplePeak(important)>samplePeak("shot")*1.6,important+" retains relative headroom vs routine");
+}
+assert(durations.get("shot.wav")<.07,"routine shot doesn't contribute a tail");
+assert(durations.get("win.wav")>.5,"win uses more than a short click");
+assert(durations.get("shield_break.wav")<.3,"damage feedback shouldn't linger");
+assert.notEqual(
+  fs.readFileSync(path.join(nativeDir,"shield_break.wav")).toString("hex"),
+  combatWavs.get("shield.wav").toString("hex"),
+  "breaking shield never plays the same sample as activating it"
+);
 
 let clock=0, resumeCount=0;
 const raw=new Map(), voices=[], handlers={};
@@ -96,7 +144,7 @@ const fx=context.PulseAudio;
   await fx.unlock();
   assert.equal(resumeCount,1);
   assert.equal(decoded,16);
-  assert.equal(digests.size,names.length+16);
+  assert.equal(digests.size,names.length+combatWavs.size+16);
   assert.equal(fx.play("warn"),true);
   assert.equal(fx.play("click"),false,"key cue takes priority over menu chatter");
   clock+=121;
@@ -122,5 +170,5 @@ const fx=context.PulseAudio;
   assert.equal(voices.at(-1).stopped,true);
   assert.equal(fx.play("lifE"),false);
   assert.equal(fx.play("life"),false);
-  console.log("10 native WAV and 16 Pulse WAV buffers: valid, unique and bounded; Pulse offline unlock, cue priority, hit textures, mute and visibility passed.");
+  console.log("25 native combat WAV, 11 native event WAV and 16 Pulse WAV buffers: valid, unique and bounded; Pulse offline unlock, cue priority, hit textures, mute and visibility passed.");
 })().catch(e=>{console.error(e);process.exitCode=1;});
