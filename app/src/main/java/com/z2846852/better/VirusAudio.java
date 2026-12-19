@@ -29,7 +29,7 @@ final class VirusAudio {
     private boolean enabled=true;
     private float volume=.75f;
     private long cueUntil=0;
-    private long lastAttention=-1000;
+    private long lastAttention=-1000, lastWeapon=-1000;
     private int texture=0;
 
     VirusAudio(Context c) {
@@ -122,7 +122,16 @@ final class VirusAudio {
         }
     }
 
-    void weapon(int id){if(id>=1&&id<=9)play(SPREAD+id-1);}
+    void weapon(int id){
+        if(id<1||id>9)return;
+        int cue=SPREAD+id-1;
+        long now=SystemClock.uptimeMillis(),before=last[cue];
+        // Several automatic weapons may fire in the same frame. Preserve a single
+        // distinct launch cue and leave room for a warning, rather than stacking both.
+        if(now<cueUntil||now-lastWeapon<160)return;
+        play(cue);
+        if(last[cue]!=before)lastWeapon=last[cue];
+    }
     void pause(){if(pool!=null)pool.autoPause();}
     void release(){if(pool!=null){pool.release();pool=null;}}
 }

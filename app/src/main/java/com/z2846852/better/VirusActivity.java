@@ -33,6 +33,8 @@ public final class VirusActivity extends Activity {
     private VirusAudio audio;
     private TextView combatTitle;
     private VirusProfile data;
+    private android.content.SharedPreferences guidePrefs;
+    private VirusView briefingTitleOwner;
     private boolean expanded;
     private VirusView game;
     private LinearLayout menu;
@@ -116,6 +118,7 @@ public final class VirusActivity extends Activity {
         super.onCreate(state);
         this.sandbox = state != null && state.getBoolean("sandbox");
         load();
+        guidePrefs = getSharedPreferences("virus_guide_v1", MODE_PRIVATE);
         this.audio = new VirusAudio(this);
         applyAudio();
         getWindow().setStatusBarColor(-16052195);
@@ -205,6 +208,7 @@ public final class VirusActivity extends Activity {
         }
         this.paused = false;
         this.playing = false;
+        this.briefingTitleOwner = null;
         this.skills = null;
         this.root = col();
         setContentView(this.root);
@@ -213,7 +217,8 @@ public final class VirusActivity extends Activity {
         TextView title = text("病毒大作战", 18, -854529, true);
         title.setGravity(17);
         top2.addView(title, new LinearLayout.LayoutParams(0, -1, 2.0f));
-        btn(top2, "设置", () -> settings());
+        btn(top2, "玩法", this::showGuideCenter);
+        btn(top2, "设置", this::settings);
         final ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         this.root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1.0f));
@@ -253,7 +258,8 @@ public final class VirusActivity extends Activity {
         track.setBackground(Ui.ripple(this,0xff121f39,0xff283c60,12));
         track.setFocusable(true);
         mission.addView(track,new LinearLayout.LayoutParams(-1,dp(48)));
-        Button guide=btn(row(mission),VirusRelay.HINTS[VirusRelay.task(selectedStage,1)]+"    ›",this::showRelayGuide);
+        Button guide=btn(row(mission),guideHints() ? VirusRelay.HINTS[VirusRelay.task(selectedStage,1)]+"    ›"
+                : "本关支援说明  ›",this::showRelayGuide);
         guide.setBackground(Ui.ripple(this,Color.TRANSPARENT,Color.TRANSPARENT,8));
         guide.setTextColor(ICE);
         LinearLayout nodes = row(mission);
@@ -485,6 +491,7 @@ public final class VirusActivity extends Activity {
         load();
         this.mode = 0;
         applyAudio();
+        showMenu(); // Release any paused old run before launching the new slot.
         begin();
     }
 
@@ -812,7 +819,79 @@ public final class VirusActivity extends Activity {
         begin(false);
     }
 
+    private int guideStatus() {
+        return VirusGuide.status(guidePrefs.getInt("status", VirusGuide.NEW));
+    }
+
+    private void setGuideStatus(int value) {
+        guidePrefs.edit().putInt("status", VirusGuide.status(value)).apply();
+    }
+
+    private boolean guideHints() {
+        return VirusGuide.hintsEnabled(guideStatus());
+    }
+
+    private void showGuideCenter() {
+        if (overlay != null || playing) return;
+        LinearLayout content = sheet(CYAN, true);
+        Dialog dialog = overlay;
+        label(content, "玩法与提示", 22, Ui.INK);
+        addGuideBasics(content);
+        label(content, guideHints()
+                ? "自动教程提示已开启。关卡目标和危险预警始终保留。"
+                : "已跳过全部自动教程提示。关卡目标和危险预警仍会显示。", 13, Ui.MUTED);
+        btn(row(content), guideHints() ? "跳过全部提示" : "恢复自动提示", () -> {
+            setGuideStatus(VirusGuide.setHints(guideStatus(), !guideHints()));
+            dialog.dismiss();
+        });
+        LinearLayout actions = row(content);
+        btn(actions, "关闭", dialog::dismiss);
+        Ui.primary(btn(actions, "重置教程", () -> {
+            setGuideStatus(VirusGuide.REPLAY_PENDING);
+            dialog.dismiss();
+            toast("下次出战重新显示教程，关卡与装备不变");
+        }));
+    }
+
+    private void addGuideBasics(LinearLayout content) {
+        label(content, "01  拖动躲避", 15, CYAN);
+        label(content, "手指按住战斗区拖动，战机会跟着移动并自动射击。红圈或警戒线出现时，先移出危险区。", 15, Ui.INK);
+        label(content, "02  留一手保命", 15, ICE);
+        label(content, "底部三键共用支援次数；护盾击退适合来不及躲的时候。", 15, Ui.INK);
+        label(content, "03  解锁再试副炮", 15, GOLD);
+        label(content, "过关会逐步解锁副炮；装上就会自动开火，不需要另按键。回工坊可以换装。", 15, Ui.INK);
+    }
+
+    private void showFirstBriefing(boolean boost) {
+        if (overlay != null && overlay.isShowing()) return;
+        LinearLayout content = sheet(CYAN, true);
+        Dialog dialog = overlay;
+        label(content, "第 " + selectedStage + " 关  /  " + VirusBalance.MODES[mode], 13, CYAN);
+        label(content, VirusBalance.title(selectedStage), 24, Ui.INK);
+        addGuideBasics(content);
+        Ui.primary(btn(row(content), "开始战斗", () -> {
+            setGuideStatus(VirusGuide.SEEN);
+            dialog.dismiss();
+            beginRun(boost);
+        }));
+        btn(row(content), "跳过全部提示", () -> {
+            setGuideStatus(VirusGuide.SKIPPED);
+            dialog.dismiss();
+            beginRun(boost);
+        });
+    }
+
     private void begin(boolean boost) {
+        if (playing || (overlay != null && overlay.isShowing())) return;
+        if (VirusGuide.shouldBriefBeforeLaunch(guideStatus(), sandbox, data.stage, data.clears)) {
+            showFirstBriefing(boost);
+            return;
+        }
+        beginRun(boost);
+    }
+
+    private void beginRun(boolean boost) {
+        if (playing || isFinishing() || isDestroyed()) return;
         if (this.game != null) {
             this.game.release();
         }
@@ -851,7 +930,7 @@ public final class VirusActivity extends Activity {
         this.game.model.configure(this.mode, this.data.side2, this.data.weapon[this.data.side2], this.data.bonus(), this.data.assist && this.data.failures >= 3);
         this.game.model.equip(this.data.stats());
         this.run = new VirusRun(this.game.model);
-        updateRelayTitle();
+        showEntryTitle();
         if (boost) {
             this.game.model.boost = 8.0f;
             this.game.model.effect(1, 180.0f, 535.0f, 210.0f, 0.72f, CYAN);
@@ -861,8 +940,36 @@ public final class VirusActivity extends Activity {
         refreshSkills();
     }
 
+    /** The title uses the existing header, so no overlay can steal touches or cover warnings. */
+    private void showEntryTitle() {
+        final VirusView owner = game;
+        final TextView title = combatTitle;
+        briefingTitleOwner = owner;
+        title.setText("第 " + selectedStage + " 关  /  " + VirusBalance.title(selectedStage));
+        title.setTextColor(selectedStage % 5 == 0 ? GOLD : CYAN);
+        if (motion()) {
+            title.setAlpha(.35f);
+            title.setTranslationX(dp(-10));
+            title.animate().alpha(1f).translationX(0).setDuration(235).start();
+        }
+        title.postDelayed(() -> {
+            if (game != owner || combatTitle != title || briefingTitleOwner != owner) return;
+            briefingTitleOwner = null;
+            updateRelayTitle();
+        }, 1150);
+    }
+
     private void updateRelayTitle() {
         if(game==null||combatTitle==null)return;
+        if (briefingTitleOwner == game) {
+            // Let the nonblocking title breathe during the safe Normal launch.
+            // In other modes live objectives still get priority.
+            if (!game.model.relay.open || (game.model.mode==VirusBalance.NORMAL && game.model.spawned==0)) return;
+            briefingTitleOwner = null;
+            combatTitle.animate().cancel();
+            combatTitle.setAlpha(1f);
+            combatTitle.setTranslationX(0);
+        }
         VirusModel m=game.model;
         VirusRelay relay=m.relay;
         int kind=VirusRelay.task(m.level,m.wave());
@@ -871,6 +978,10 @@ public final class VirusActivity extends Activity {
         if(relay.wave==m.wave()&&!relay.open&&relay.lastReward>=0){
             message=VirusRelay.REWARDS[relay.lastReward]+" · 支援 "+relay.stageSuccess+"/3";
             ink=CYAN;
+        }
+        if (!guideHints() && !relay.open && !(relay.wave == m.wave() && relay.lastReward >= 0)) {
+            message = "第 " + m.level + " 关  /  " + VirusBalance.title(m.level);
+            ink = Ui.INK;
         }
         combatTitle.setText(message);
         combatTitle.setTextColor(ink);
@@ -947,9 +1058,9 @@ public final class VirusActivity extends Activity {
         LinearLayout content = sheet(ICE, false);
         final Dialog dialog = this.overlay;
         label(content, "第 " + this.game.model.level + " 关  ·  " + VirusBalance.title(this.game.model.level), 22, -854529);
-        label(content, VirusBalance.hint(this.game.model.level), 14, ICE);
+        if (guideHints()) label(content, VirusBalance.hint(this.game.model.level), 14, ICE);
         label(content, "每波一次支援，错过不影响通关", 13, GOLD);
-        for(int wave=1;wave<=3;wave++){
+        for(int wave=1;guideHints() && wave<=3;wave++){
             int kind=VirusRelay.task(game.model.level,wave);
             boolean done=(game.model.relay.mask&(1<<(wave-1)))!=0;
             label(content,(done?"✓ ":"第 "+wave+" 波 · ")+VirusRelay.HINTS[kind],13,VirusRelay.COLORS[kind]);
@@ -1075,6 +1186,7 @@ public final class VirusActivity extends Activity {
                     if (data.side == 0) data.side = w;
                     else if (data.side2 == 0) data.side2 = w;
                     loot += (loot.isEmpty() ? "" : "\n") + VirusBalance.WEAPONS[w] + (fitted ? " 已自动装配" : " 已解锁");
+                    if (guideHints()) loot += "\n" + VirusGuide.detailForWeapon(w);
                 }
             }
         } else {
@@ -1104,7 +1216,10 @@ public final class VirusActivity extends Activity {
         if (mode == VirusBalance.ENDLESS) label(content, "完成 " + m.endlessCleared + " 波", 12, Ui.MUTED);
         if (!loot.isEmpty()) label(content, loot, 14, CYAN);
         if (win) label(content, cleared % 5 == 0 ? "晶体 +3   ·   核心 +1" : "晶体 +1", 13, ICE);
-        else label(content, VirusBalance.hint(m.level), 14, ICE);
+        else if (guideHints()) label(content, VirusBalance.hint(m.level), 14, ICE);
+        if (win && mode != VirusBalance.ENDLESS && selectedStage > cleared) {
+            addNextStageCard(content, selectedStage);
+        }
         VirusRewardView anim = new VirusRewardView(this, reward, data.coins);
         anim.setStars(ticket.stars());
         LinearLayout.LayoutParams panel = new LinearLayout.LayoutParams(-1, dp(win ? 123 : 102));
@@ -1133,6 +1248,24 @@ public final class VirusActivity extends Activity {
         if (motion()) anim.play(); else anim.finishReveal();
     }
 
+    private void addNextStageCard(LinearLayout content, int level) {
+        LinearLayout card = col();
+        card.setPadding(dp(12), dp(5), dp(12), dp(7));
+        int accent = level % 5 == 0 ? GOLD : CYAN;
+        card.setBackground(Ui.gradient(this, 0xff152744, 0xff111a30, accent, 12));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(8);
+        content.addView(card, p);
+        label(card, "下一关  ·  " + level, 12, accent);
+        label(card, VirusBalance.title(level), 17, Ui.INK);
+        if (guideHints()) label(card, VirusBalance.hint(level), 14, Ui.MUTED);
+        if (motion()) {
+            card.setTranslationX(dp(13));
+            card.setAlpha(0f);
+            card.animate().alpha(1f).translationX(0).setDuration(260).start();
+        }
+    }
+
     private void claimExtra(Dialog dialog, VirusRun ticket, int choice, LinearLayout options, String[] names,
                             TextView note, VirusRewardView anim, LinearLayout content, int reward, LinearLayout.LayoutParams panel) {
         if (!dialog.isShowing() || run != ticket || playing || !ticket.claim(choice, data)) return;
@@ -1159,12 +1292,16 @@ public final class VirusActivity extends Activity {
     }
 
     public void settings() {
-        String[] labels = {"击破振动", "游戏音效", "随机补给箱（关闭后固定奖励）", "连续失败辅助护盾", "极光机体与矢量特效", "简化动效"};
-        boolean[] checked = {this.data.prefs.getBoolean("haptics", true), this.data.prefs.getBoolean("sound", true), this.data.randomRewards, this.data.assist, this.data.prefs.getBoolean("rasterPack", true), this.data.prefs.getBoolean("lessMotion", false)};
+        String[] labels = {"击破振动", "游戏音效", "随机补给箱（关闭后固定奖励）", "连续失败辅助护盾", "极光机体与矢量特效", "简化动效", "跳过全部自动教程提示"};
+        boolean[] checked = {this.data.prefs.getBoolean("haptics", true), this.data.prefs.getBoolean("sound", true), this.data.randomRewards, this.data.assist, this.data.prefs.getBoolean("rasterPack", true), this.data.prefs.getBoolean("lessMotion", false), !guideHints()};
         new AlertDialog.Builder(this).setTitle("游戏设置").setMultiChoiceItems(labels, checked, (dialogInterface, i, z) -> toggleSetting(dialogInterface, i, z)).setNeutralButton("音量与试听", (dialogInterface, i) -> openVolumeSetting(dialogInterface, i)).setPositiveButton("关闭", (dialogInterface, i) -> saveSettings(dialogInterface, i)).show();
     }
 
     private void toggleSetting(DialogInterface d, int i, boolean on) {
+        if (i == 6) {
+            setGuideStatus(VirusGuide.setHints(guideStatus(), !on));
+            return; // Tutorial preferences must not write campaign data.
+        }
         if (i == 0) {
             this.data.prefs.edit().putBoolean("haptics", on).apply();
         }

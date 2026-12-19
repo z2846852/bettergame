@@ -25,8 +25,8 @@ public class VirusModelTest {
     v.y=VirusModel.H+21;m.step(.01f);assertEquals(2,m.recycleCount);assertEquals(29,v.hp);
  }
  @Test public void denseOpeningAndCapacity(){
-    VirusModel m=new VirusModel();m.start(1,1,1,0,1);m.spawnBatch();assertEquals(6,m.spawned);assertEquals(24,m.total);
-    m.spawnBatch();assertEquals(9,m.spawned);assertEquals(3,VirusBalance.lanes(1));
+    VirusModel m=new VirusModel();m.start(1,1,1,0,1);m.spawnBatch();assertEquals(3,m.spawned);assertEquals(24,m.total);
+    m.spawnBatch();assertEquals(6,m.spawned);m.spawnBatch();assertEquals(9,m.spawned);assertEquals(3,VirusBalance.lanes(1));
     m.start(150,100,100,3,100);for(int i=0;i<100;i++)m.spawnBatch();assertTrue(m.populationBudget()<=VirusModel.MAX_VIRUSES);assertTrue(m.viruses.size()<=76);
     int index=-1;for(int i=0;i<m.viruses.size();i++)if(m.viruses.get(i).depth>0){index=i;break;}if(index>=0){int before=m.populationBudget();m.hit(index,Integer.MAX_VALUE);assertEquals(before,m.populationBudget());}
     for(int i=0;i<300;i++){m.effect(VirusModel.FX_BLAST,10,10,20,.4f,0xff00ff00);m.explode(20,20,0xffffffff,20);}assertTrue(m.fx.size()<=VirusModel.MAX_FX);assertTrue(m.bursts.size()<=VirusModel.MAX_PARTICLES);

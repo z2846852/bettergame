@@ -23,14 +23,18 @@ final class VirusView extends View {
     private final Listener listener;
     private boolean motion=android.os.Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();
     private final VirusSky vista=new VirusSky();
+    private final VirusWeaponArt weaponArt=new VirusWeaponArt();
     private final VirusRelayArt relayArt=new VirusRelayArt();
     private final VirusBossIntentArt bossIntent=new VirusBossIntentArt();
     private final VirusChallengeArt challengeArt=new VirusChallengeArt();
     private int seenChallenge,seenCounter;
     private int seenRelay,seenStage,seenTask;
-    private float lastHaptic=-1,downX,downY;
-    private boolean tap;
-    private long downTime;
+    private float lastHaptic=-1,downX,downY,strikeX,strikeY;
+    private boolean dragging;
+    private long strikeTime;
+    private int strikePointer=-1;
+    private static final float STEER_SLOP=4f, STRIKE_SLOP=9f;
+    private static final long STRIKE_TAP_MS=330;
     private Runnable relayListener;
     void setRelayListener(Runnable r){relayListener=r;}
     private final Shader progressInk=new LinearGradient(108,0,252,0,0xFF9B9EF9,Ui.ACCENT,Shader.TileMode.CLAMP);
@@ -42,7 +46,7 @@ final class VirusView extends View {
     private static final String[] BOSS_CASTS={"直线冲锋","重铸护盾","释放幼体","扇形弹幕","毒圈扩散","引力牵引","细胞修复","镜像交叉"};
     private static final float STEP=1f/120f;
     void skipMotion(boolean skip){motion=!skip;}
-    void relaunch(){closing=false;notified=false;finishTime=0;pointer=-1;last=0;accumulator=0;invalidate();}
+    void relaunch(){closing=false;notified=false;finishTime=0;clearGesture(false);last=0;accumulator=0;invalidate();}
     private long last;
     private float accumulator,scale=1,ox,oy,lastX,lastY;
     private int pointer=-1,seenKill,seenBoss,seenHit,seenFire,seenSplit,seenShield,seenSkill,seenWarning,seenBoost,seenCrit,seenWave,shipSkin; private final int[] seenWeapons=new int[10]; private final VirusAudio audio; private final VirusArt art;
@@ -58,9 +62,9 @@ final class VirusView extends View {
         model.start(level,power,rate,side,sideLevel);seenRelay=seenStage=seenTask=seenChallenge=seenCounter=0;lastHaptic=-1;relaunch();zone=VirusOrbit.chapter(level);planet=VirusOrbit.planet(zone);seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenWarning=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
         accumulator=0;last=0;pointer=-1;shipTilt=0;suspended=false;invalidate();
     }
-    void suspend(boolean value){suspended=value;tap=false;pointer=-1;last=0;accumulator=0;invalidate();}
+    void suspend(boolean value){suspended=value;clearGesture(value);last=0;accumulator=0;invalidate();}
     void setHaptics(boolean value){haptics=value;}
-    void release(){released=true;suspended=true;skillListener=null;relayListener=null;pointer=-1;}
+    void release(){released=true;suspended=true;skillListener=null;relayListener=null;clearGesture(false);}
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
         scale=Math.max(.01f,Math.min(w/VirusModel.W,h/VirusModel.H));ox=(w-VirusModel.W*scale)*.5f;oy=(h-VirusModel.H*scale)*.5f;
     }
@@ -108,15 +112,15 @@ final class VirusView extends View {
             if(seenWarning!=model.warningSerial){seenWarning=model.warningSerial;audio.play(VirusAudio.WARNING);}
             if(seenBoost!=model.boostSerial){seenBoost=model.boostSerial;audio.play(VirusAudio.BOOST);}
             if(seenWave!=model.endlessCleared){seenWave=model.endlessCleared;audio.play(VirusAudio.WAVE);}
-            for(int i=1;i<seenWeapons.length;i++)if(seenWeapons[i]!=model.weaponSerial[i]){seenWeapons[i]=model.weaponSerial[i];audio.weapon(i);}
             if(seenBoss!=model.bossSerial){seenBoss=model.bossSerial;audio.play(VirusAudio.BOSS);if(haptics)performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);}
+            for(int i=1;i<seenWeapons.length;i++)if(seenWeapons[i]!=model.weaponSerial[i]){seenWeapons[i]=model.weaponSerial[i];audio.weapon(i);}
         }
         boolean win=model.state==VirusModel.WON;
         boolean done=win||model.state==VirusModel.LOST;
         if(done&&!suspended){
             if(!closing){
                 closing=true;
-                pointer=-1;
+                clearGesture(false);
                 audio.play(win?VirusAudio.WIN:VirusAudio.LOSE);
                 if(haptics)performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             }else if(last!=0){
@@ -132,6 +136,12 @@ final class VirusView extends View {
         drawStage(c);
         if(done)c.saveLayerAlpha(0,0,360,600,(int)(Math.max(0,1-2*finishTime)*255));
         for(VirusModel.Fx f:model.fx)if(f.kind==VirusModel.FX_GRAVITY||f.kind==VirusModel.FX_FROST||f.kind==VirusModel.FX_ENTRY||f.kind==VirusModel.FX_RING)drawFx(c,f);
+        // Keep the flashiest weapon layers behind warnings, health and enemy silhouettes.
+        int weaponLayers=0;
+        for(int i=model.fx.size()-1;i>=0&&weaponLayers<14;i--){
+            VirusModel.Fx f=model.fx.get(i);
+            if(VirusWeaponArt.owns(f.kind)){weaponArt.draw(c,f,motion);weaponLayers++;}
+        }
         if(!done){
             for(VirusModel.Virus v:model.viruses)
                 if(v.type==VirusModel.BOSS&&v.warning>0)bossIntent.drawBossIntent(c,v,motion);
@@ -141,19 +151,21 @@ final class VirusView extends View {
         if(motion&&model.time-lastPickup<.5f)drawPickup(c);
         for(VirusModel.Shot s:model.shots){
             boolean charged=s.kind==VirusModel.NONE&&model.boost>0;
-            int col=charged?0xFFFFD569:s.kind==VirusModel.MISSILE?0xFFFFBB65:s.kind==VirusModel.SPREAD?0xFFC8A1FF:s.kind==VirusModel.FISSION?0xFFFF9D63:0xFF79FAE1;
-            float speed=Math.max(1,(float)Math.hypot(s.vx,s.vy)),dx=s.vx/speed,dy=s.vy/speed,tail=s.kind==VirusModel.MISSILE?33:charged?29:19;
-            color((col&0xffffff)|0x44000000);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(s.kind==VirusModel.MISSILE?7:5);c.drawLine(s.x,s.y,s.x-dx*tail,s.y-dy*tail,paint);
-            color((col&0xffffff)|0xA0000000);paint.setStrokeWidth(2);c.drawLine(s.x,s.y,s.x-dx*tail*.66f,s.y-dy*tail*.66f,paint);
+            int col=charged?0xFFFFD569:0xFF79FAE1;
+            float speed=Math.max(1,(float)Math.hypot(s.vx,s.vy)),dx=s.vx/speed,dy=s.vy/speed;
+            if(s.kind==VirusModel.NONE){
+                float tail=(charged?29:19)*(motion?1:.55f);
+                color((col&0xffffff)|0x44000000);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(5);c.drawLine(s.x,s.y,s.x-dx*tail,s.y-dy*tail,paint);
+                color((col&0xffffff)|0xA0000000);paint.setStrokeWidth(2);c.drawLine(s.x,s.y,s.x-dx*tail*.66f,s.y-dy*tail*.66f,paint);
+            }else weaponArt.trail(c,s,dx,dy,motion);
             float w=s.kind==VirusModel.MISSILE?12:charged?10:8,h=s.kind==VirusModel.MISSILE?24:19;
             float angle=(float)Math.toDegrees(Math.atan2(s.vx,-s.vy));art.drawAlpha(c,art.projectile(s.kind),s.x,s.y,w,h,angle,255);
         }
-        if(model.laserFlash>0){float p=model.laserFlash/.23f;float w=16+10*p;color(0x2841D9FF);c.drawRect(model.laserX-w-13,44,model.laserX+w+13,model.shipY,paint);color(0x8841D9FF);c.drawRect(model.laserX-w,44,model.laserX+w,model.shipY,paint);color(0xD0A2F6FF);c.drawRect(model.laserX-7,44,model.laserX+7,model.shipY,paint);color(0xFFFFFFFF);c.drawRect(model.laserX-2,44,model.laserX+2,model.shipY,paint);}
         c.save();if(motion&&model.shake>0)c.translate((float)Math.sin(model.time*100)*Math.min(4,model.shake*12),0);
         for(VirusModel.Hazard h:model.hazards){if(h.pulse)continue;color((h.color&0xffffff)|(h.delay>0?0x35000000:0x99000000));c.drawCircle(h.x,h.y,h.r,paint);color(h.color);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);c.drawCircle(h.x,h.y,h.r,paint);}
         for(VirusModel.Virus v:model.viruses)drawVirus(c,v);
         c.restore();
-        for(VirusModel.Fx f:model.fx)if(f.kind!=VirusModel.FX_GRAVITY&&f.kind!=VirusModel.FX_FROST&&f.kind!=VirusModel.FX_ENTRY&&f.kind!=VirusModel.FX_RING)drawFx(c,f);
+        for(VirusModel.Fx f:model.fx)if(!VirusWeaponArt.owns(f.kind)&&f.kind!=VirusModel.FX_GRAVITY&&f.kind!=VirusModel.FX_FROST&&f.kind!=VirusModel.FX_ENTRY&&f.kind!=VirusModel.FX_RING)drawFx(c,f);
         for(VirusModel.Burst b:model.bursts){float life=b.life/b.full;color(b.color);paint.setAlpha((int)(230*life));paint.setStrokeWidth(Math.max(1,b.r*.7f*life));c.drawLine(b.x,b.y,b.x-b.vx*.040f,b.y-b.vy*.040f,paint);c.drawCircle(b.x,b.y,b.r*life,paint);paint.setAlpha(255);}
         if(motion&&model.screenFlash>0){color(((int)(23*model.screenFlash/.24f)<<24)|0x00FFF1C2);c.drawRect(0,44,360,600,paint);}
         drawNumbers(c);
@@ -175,6 +187,11 @@ final class VirusView extends View {
             color(0xE3415534);
             c.drawRoundRect(59,56,301,95,12,12,paint);
             text(c,"首领来袭   /   "+VirusBoss.NAMES[VirusBoss.kind(model.level)],180,81,16,0xFFFFC487,true);
+        }
+        if(!done&&!suspended&&model.mode==VirusBalance.NORMAL&&model.state==VirusModel.RUNNING&&model.spawned==0){
+            // A stable, non-interactive status; the ship remains fully steerable while it is shown.
+            color(0xE8192944);c.drawRoundRect(97,53,263,83,10,10,paint);
+            text(c,"敌群入场  ·  "+Math.max(1,(int)Math.ceil(model.spawnClock)),180,73,14,0xFFCAF4FF,true);
         }
         if(suspended&&model.state==VirusModel.RUNNING){
             color(0xB8090F1B);c.drawRect(0,0,360,600,paint);color(Ui.PANEL);
@@ -408,41 +425,87 @@ final class VirusView extends View {
         art.drawAlpha(c,art.fx(VirusModel.FX_FIRE),x,y+22,model.boost>0?32:19,model.boost>0?48:31,180,(int)(185+43*pulse));
         art.draw(c,art.ship(shipSkin),x,y,49,49);c.restore();
     }
+    private void clearGesture(boolean stopSteering){
+        if(stopSteering&&pointer>=0)model.aim(model.shipX,model.shipY);
+        pointer=strikePointer=-1;
+        dragging=false;
+    }
+    private void trackSteering(float x,float y){
+        if(!dragging){
+            if(Math.hypot(x-downX,y-downY)<STEER_SLOP*scale)return;
+            dragging=true;
+            if(strikePointer==pointer)strikePointer=-1;
+        }
+        model.aim(model.targetX+(x-lastX)/scale,model.targetY+(y-lastY)/scale);
+        lastX=x;lastY=y;
+    }
+    private boolean insideField(float x,float y){
+        return x>=ox&&x<=ox+VirusModel.W*scale&&y>=oy+44*scale&&y<=oy+VirusModel.H*scale;
+    }
+    private void armStrike(MotionEvent e,int index){
+        strikePointer=-1;
+        float x=e.getX(index),y=e.getY(index);
+        if(model.relay.open&&model.relay.kind==VirusRelay.STRIKE&&insideField(x,y)){
+            strikePointer=e.getPointerId(index);strikeX=x;strikeY=y;strikeTime=e.getEventTime();
+        }
+    }
+    private void trackStrike(MotionEvent e){
+        if(strikePointer<0)return;
+        int i=e.findPointerIndex(strikePointer);
+        if(i<0||Math.hypot(e.getX(i)-strikeX,e.getY(i)-strikeY)>STRIKE_SLOP*scale)strikePointer=-1;
+    }
+    private void commitStrike(MotionEvent e,int index){
+        if(e.getPointerId(index)!=strikePointer)return;
+        strikePointer=-1;
+        float x=e.getX(index),y=e.getY(index);
+        if(e.getEventTime()-strikeTime<=STRIKE_TAP_MS&&Math.hypot(x-strikeX,y-strikeY)<=STRIKE_SLOP*scale&&insideField(x,y)){
+            model.relay.tap(model,(x-ox)/scale,(y-oy)/scale);
+        }
+    }
     @Override public boolean onTouchEvent(MotionEvent e){
-        if(suspended||model.state!=VirusModel.RUNNING)return true;
+        if(released||suspended||model.state!=VirusModel.RUNNING)return true;
         int action=e.getActionMasked(),index=e.getActionIndex();
-        if(action==MotionEvent.ACTION_DOWN){
-            pointer=e.getPointerId(0);
-            downX=lastX=e.getX();downY=lastY=e.getY();downTime=e.getEventTime();
-            tap=model.relay.open&&model.relay.kind==VirusRelay.STRIKE;
-            return true;
+        switch(action){
+            case MotionEvent.ACTION_DOWN:
+                clearGesture(false);
+                pointer=e.getPointerId(index);
+                downX=lastX=e.getX(index);downY=lastY=e.getY(index);
+                armStrike(e,index);
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                // An intentional second-thumb tap fires on release; resting a thumb isn't a strike.
+                if(e.getPointerCount()==2)armStrike(e,index);
+                break;
+            case MotionEvent.ACTION_MOVE:
+                trackStrike(e);
+                int i=e.findPointerIndex(pointer);
+                if(i>=0)trackSteering(e.getX(i),e.getY(i));
+                break;
+            case MotionEvent.ACTION_POINTER_UP:
+                if(e.getPointerId(index)==pointer){
+                    trackSteering(e.getX(index),e.getY(index));
+                    commitStrike(e,index);
+                    // Transfer steering relative to the remaining thumb, without warping to it.
+                    clearGesture(false);
+                    int next=index==0?1:0;
+                    if(next<e.getPointerCount()){
+                        pointer=e.getPointerId(next);
+                        downX=lastX=e.getX(next);downY=lastY=e.getY(next);
+                    }
+                }else commitStrike(e,index);
+                break;
+            case MotionEvent.ACTION_UP:
+                if(e.getPointerId(index)==pointer)trackSteering(e.getX(index),e.getY(index));
+                commitStrike(e,index);
+                boolean click=!dragging;
+                clearGesture(false);
+                if(click)performClick();
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                clearGesture(true);
+                break;
+            default:break;
         }
-        if(action==MotionEvent.ACTION_POINTER_DOWN){
-            tap=false;
-            // Target an orbital strike with the other thumb without dropping steering.
-            model.relay.tap(model,(e.getX(index)-ox)/scale,(e.getY(index)-oy)/scale);
-            return true;
-        }
-        if(action==MotionEvent.ACTION_MOVE){
-            int i=e.findPointerIndex(pointer);
-            if(i>=0){
-                float x=e.getX(i),y=e.getY(i);
-                if(Math.hypot(x-downX,y-downY)>10*scale)tap=false;
-                model.aim(model.targetX+(x-lastX)/scale,model.targetY+(y-lastY)/scale);
-                lastX=x;lastY=y;
-            }
-            return true;
-        }
-        if(action==MotionEvent.ACTION_POINTER_UP&&e.getPointerId(index)==pointer){
-            int next=index==0?1:0;
-            pointer=e.getPointerId(next);lastX=e.getX(next);lastY=e.getY(next);tap=false;
-        }
-        if(action==MotionEvent.ACTION_UP){
-            if(tap&&e.getEventTime()-downTime<300&&Math.hypot(e.getX()-downX,e.getY()-downY)<=10*scale)
-                model.relay.tap(model,(e.getX()-ox)/scale,(e.getY()-oy)/scale);
-            tap=false;pointer=-1;performClick();
-        }
-        if(action==MotionEvent.ACTION_CANCEL){pointer=-1;tap=false;}
         return true;
     }
     @Override public boolean performClick(){super.performClick();return true;}

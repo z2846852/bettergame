@@ -8,6 +8,8 @@ final class VirusModel {
     static final float W=360, H=600, SHIP_R=11;
     static final int MAX_VIRUSES=120,MAX_SHOTS=520,MAX_PARTICLES=520,MAX_FX=96;
     static final int FX_BLAST=0,FX_RING=1,FX_STAR=2,FX_MUZZLE=3,FX_ARC=4,FX_GRAVITY=5,FX_FROST=6,FX_FIRE=7,FX_SHIELD=8,FX_ENTRY=9,FX_WING=10,FX_COMBO=11;
+    // Separate passive side-weapon signatures from the effects shared by skill and relay.
+    static final int FX_SIDE=12,FX_MISSILE_POP=21,FX_FISSION_POP=22;
     static final int NONE=0, SPREAD=1, MISSILE=2, LASER=3, CHAIN=4, GRAVITY=5, FROST=6, FISSION=7, TURRET=8, BLADE=9;
     static final int BASIC=0,FAST=1,HEAVY=2,SPLIT=3,HEALER=4,SHIELD=5,EXPLOSIVE=6,BOSS=7,SUMMONER=8;
     static final int READY=0, RUNNING=1, WON=2, LOST=3;
@@ -79,7 +81,7 @@ final class VirusModel {
     int endlessCleared,link,critSerial,gearCrit,gearRate,gearCooldown,gearLife,maxShields,maxSkills;
     int fireSerial,splitSerial,shieldSerial,skillSerial,warningSerial,boostSerial; final int[] weaponSerial=new int[10]; long endlessGold;
     float shipX=W/2,shipY=H-65,targetX=shipX,targetY=shipY;
-    float spawnClock,shotClock,sideClock,time,comboClock,laserFlash,laserX;
+    float spawnClock,shotClock,sideClock,time,comboClock;
     static int cost(int upgradeLevel){return VirusBalance.cost(upgradeLevel);}
     static int unlock(int type){return VirusBalance.unlock(type);}
     static int reward(int level,boolean win,int coins){return VirusBalance.reward(level,win,coins,VirusBalance.NORMAL);}
@@ -90,14 +92,18 @@ final class VirusModel {
         this.rate=VirusBalance.limit(rate,1,VirusBalance.MAX_UPGRADE);this.side=side>=0&&side<VirusBalance.WEAPONS.length&&this.level>=unlock(side)?side:NONE;
         this.sideLevel=VirusBalance.limit(sideLevel,1,VirusBalance.MAX_UPGRADE);side2=NONE;side2Level=1;mode=0;coreBonus=0;shields=1;skillCharges=3;peakCombo=0;bossSerial=0;side2Clock=boost=rateBoost=invulnerable=shake=0;
         random.setSeed(81731L*this.level+91);
-        detonations.clear();viruses.clear();shots.clear();bursts.clear();hazards.clear();numbers.clear();fx.clear();bossAlert=0;pulseClock=3.3f;bossAnnounced=false;volley=0;recycleCount=0;screenFlash=0;endlessCleared=link=critSerial=gearCrit=gearRate=gearCooldown=gearLife=0;endlessGold=0;linkClock=0;maxShields=1;maxSkills=3;
+        detonations.clear();viruses.clear();shots.clear();bursts.clear();hazards.clear();numbers.clear();fx.clear();bossAlert=0;pulseClock=VirusBalance.firstPulse(this.level,mode);bossAnnounced=false;volley=0;recycleCount=0;screenFlash=0;endlessCleared=link=critSerial=gearCrit=gearRate=gearCooldown=gearLife=0;endlessGold=0;linkClock=0;maxShields=1;maxSkills=3;
         coins=score=kills=spawned=combo=0;hitSerial=killSerial=0;fireSerial=splitSerial=shieldSerial=skillSerial=warningSerial=boostSerial=0;java.util.Arrays.fill(weaponSerial,0);
-        total=VirusBalance.count(this.level);spawnClock=.1f;shotClock=sideClock=time=comboClock=laserFlash=0;
+        total=VirusBalance.count(this.level);spawnClock=VirusBalance.launchDelay(this.level,mode);shotClock=sideClock=time=comboClock=0;
         shipX=targetX=W/2;shipY=targetY=H-65;state=RUNNING;relay.start();stageChallenge.reset(this.level);
         damageSerial=counterSerial=0;counterGlow=0;
     }
     void configure(int mode,int side2,int lv2,int coreBonus,boolean assist){
         this.mode=VirusBalance.limit(mode,0,4);this.side2=side2!=side&&unlock(side2)<=level?side2:NONE;side2Level=VirusBalance.limit(lv2,1,VirusBalance.MAX_UPGRADE);this.coreBonus=VirusBalance.limit(coreBonus,0,45);this.assist=assist;shields=assist?2:1;
+        if(time==0f&&spawned==0){
+            spawnClock=VirusBalance.launchDelay(level,this.mode);
+            pulseClock=VirusBalance.firstPulse(level,this.mode);
+        }
         if(mode==VirusBalance.ENDLESS)total=VirusBalance.count(level);maxShields=shields;maxSkills=skillCharges;}
     void equip(VirusGear.Stats s){coreBonus=Math.min(150,coreBonus+s.damage);gearCrit=Math.min(75,s.crit);gearRate=s.rate;gearCooldown=Math.min(55,s.cooldown);gearLife=s.life;shields+=s.shield;skillCharges+=s.skills;maxShields=shields;maxSkills=skillCharges;link=VirusGear.evolution(side,side2,sideLevel,side2Level);}
     int damageRoll(int damage){if(gearCrit>0&&random.nextInt(100)<gearCrit){critSerial++;return damage*2;}return damage;}
@@ -131,7 +137,7 @@ final class VirusModel {
         int depth=type==SPLIT?(level>=12&&spawned%11==3?2:1):0;
         float r=type==BOSS?43:type==HEAVY?27:type==SPLIT?(depth==2?30:23):type==FAST?12:15;
         float speed=type==FAST?1.6f:type==HEAVY?.66f:type==BOSS?.55f:1;
-        speed*=mode==VirusBalance.HARD?1.12f:mode==VirusBalance.NIGHTMARE?1.22f:1;
+        speed*=mode==VirusBalance.HARD?1.12f:mode==VirusBalance.NIGHTMARE?1.22f:VirusBalance.fallSpeed(level,mode);
         float vy=(76+random.nextFloat()*30+Math.min(level,60)*.55f)*speed;
         int slot=row%2==0?col:n-col-1;
         float u=(slot+.5f)/n-.5f;
@@ -168,13 +174,13 @@ final class VirusModel {
         }
         int waveBefore=wave(),end=Math.min(total,(spawned/waveSize()+1)*waveSize());
         if(level%5==0)end=Math.min(total-1,end);
-        int n=spawned==0?VirusBalance.opening(level):VirusBalance.batch(level,mode);
+        int n=spawned==0?VirusBalance.opening(level,mode):VirusBalance.batch(level,mode);
         n=Math.min(n,Math.min(end-spawned,VirusBalance.pressure(level,mode)-viruses.size()));
         if(n<=0||populationBudget()>MAX_VIRUSES-4){spawnClock=.24f;return;}
         for(int i=0;i<n&&populationBudget()<=MAX_VIRUSES-4;i++)spawn(i,n);
         volley++;
         spawnClock=VirusBalance.interval(level,wave(),mode);
-        if(spawned==end&&end<total)spawnClock+=.72f;
+        if(spawned==end&&end<total)spawnClock+=VirusBalance.waveBreath(level,mode);
         if(waveBefore!=wave())effect(FX_ENTRY,W/2,62,116,.48f,TYPE_COLORS[wave()]);
     }
     void effect(int kind,float x,float y,float size,float life,int color){effect(kind,x,y,x,y,size,life,color);}
@@ -195,26 +201,32 @@ final class VirusModel {
     }
     int scaled(int damage){return Math.max(1,(int)(damage*(1+coreBonus/100.0)*(boost>0?2:1)));}
     void fireSide(){fireWeapon(side,sideLevel);}
+    private void weaponEffect(int side,float x,float y,float size,float life,int color){
+        weaponSerial[side]++;
+        effect(FX_SIDE+side-1,x,y,size,life,color);
+    }
     void fireWeapon(int side,int sideLevel){
-        if(side>0&&side<weaponSerial.length)weaponSerial[side]++;
         int damage=scaled(VirusBalance.damage(sideLevel));
-        if(side==SPREAD){int n=sideLevel>=20?5:3;for(int i=-n;i<=n;i++)shoot(shipX,shipY-13,i*59,-470,damage,SPREAD);effect(FX_WING,shipX,shipY-20,72,.24f,0xFFC8A1FF);}
-        else if(side==MISSILE){int n=sideLevel>=20?6:4;for(int i=0;i<n;i++){float q=i-(n-1)*.5f;shoot(shipX+q*9,shipY-9,q*42,-330,damage*2,MISSILE);}effect(FX_FIRE,shipX,shipY-10,48,.21f,0xFFFFB45C);}
+        if(side==SPREAD){int n=sideLevel>=20?5:3;for(int i=-n;i<=n;i++)shoot(shipX,shipY-13,i*59,-470,damage,SPREAD);weaponEffect(side,shipX,shipY-13,72,.29f,0xFFC8A1FF);}
+        else if(side==MISSILE){int n=sideLevel>=20?6:4;for(int i=0;i<n;i++){float q=i-(n-1)*.5f;shoot(shipX+q*9,shipY-9,q*42,-330,damage*2,MISSILE);}weaponEffect(side,shipX,shipY-9,48,.24f,0xFFFFB45C);}
         else if(side==LASER){
-            laserX=shipX;laserFlash=.23f;effect(FX_MUZZLE,shipX,shipY-18,64,.24f,0xFF59E6FF);
+            weaponSerial[side]++;
+            // Freeze the rendered beam's endpoints at the instant damage is resolved.
+            effect(FX_SIDE+side-1,shipX,shipY,shipX,44,15,.31f,0xFF59E6FF);
             for(int i=viruses.size()-1;i>=0;i--){
                 Virus v=viruses.get(i);
                 if(v.y+v.r>=44&&v.y<shipY&&Math.abs(v.x-shipX)<v.r+15)hit(i,damage*3);
             }
         }else if(side==CHAIN||side==GRAVITY||side==FROST||side==FISSION||side==TURRET||side==BLADE){
-            if(side==TURRET){for(int i=-2;i<=2;i++)if(i!=0)shoot(shipX+i*13,shipY-10,i*17,-460,damage*2,TURRET);effect(FX_WING,shipX,shipY,88,.30f,0xFF7BFFAA);return;}
-            if(side==FISSION){for(int i=-3;i<=3;i++)shoot(shipX,shipY-12,i*68,-440,damage,FISSION);effect(FX_FIRE,shipX,shipY-20,76,.32f,0xFFFF8A69);return;}
+            if(side==TURRET){for(int i=-2;i<=2;i++)if(i!=0)shoot(shipX+i*13,shipY-10,i*17,-460,damage*2,TURRET);weaponEffect(side,shipX,shipY-10,88,.30f,0xFF7BFFAA);return;}
+            if(side==FISSION){for(int i=-3;i<=3;i++)shoot(shipX,shipY-12,i*68,-440,damage,FISSION);weaponEffect(side,shipX,shipY-12,76,.32f,0xFFFF8A69);return;}
             Virus target=null;float nearest=Float.MAX_VALUE;for(Virus v:viruses){if(v.y+v.r<44)continue;float d=(float)Math.hypot(v.x-shipX,v.y-shipY);if(d<nearest){target=v;nearest=d;}}
             if(target==null)return;float x=target.x,y=target.y;
             if(side==BLADE){x=shipX;y=shipY;}
-            if(side!=CHAIN)effect(side==GRAVITY?FX_GRAVITY:side==FROST?FX_FROST:FX_WING,x,y,side==GRAVITY?210:side==FROST?156:130,.58f,side==FROST?0xFF83DEFF:0xFFC8A1FF);
             int max=side==CHAIN?(sideLevel>=25?7:sideLevel>=10?5:3):70;float radius=side==GRAVITY?105:side==FROST?78:side==BLADE?65:95;
-            for(int i=viruses.size()-1;i>=0&&max>0;i--){Virus v=viruses.get(i);if(v.y+v.r<44||Math.hypot(v.x-x,v.y-y)>radius)continue;max--;if(side==CHAIN)effect(FX_ARC,shipX,shipY,v.x,v.y,12,.23f,0xFFFFE480);if(side==GRAVITY){v.vx+=(x-v.x)*1.4f;v.vy+=(y-v.y)*1.4f;}if(side==FROST)v.slow=2.8f;explode(v.x,v.y,side==FROST?0xFF83DEFF:0xFFC8A1FF,4);hit(i,side==CHAIN?damage*2:damage);}
+            if(side!=CHAIN)weaponEffect(side,x,y,radius*2,side==BLADE?.41f:.58f,side==FROST?0xFF83DEFF:0xFFC8A1FF);
+            else weaponSerial[side]++;
+            for(int i=viruses.size()-1;i>=0&&max>0;i--){Virus v=viruses.get(i);if(v.y+v.r<44||Math.hypot(v.x-x,v.y-y)>radius)continue;max--;if(side==CHAIN)effect(FX_SIDE+side-1,shipX,shipY-10,v.x,v.y,12,.27f,0xFFFFE480);if(side==GRAVITY){v.vx+=(x-v.x)*1.4f;v.vy+=(y-v.y)*1.4f;}if(side==FROST)v.slow=2.8f;explode(v.x,v.y,side==FROST?0xFF83DEFF:0xFFC8A1FF,4);hit(i,side==CHAIN?damage*2:damage);}
         }
     }
     void hit(int index,int damage){
@@ -254,7 +266,7 @@ final class VirusModel {
         pulseClock-=dt;
         if(pulseClock>0)return;
         boolean hard=mode==VirusBalance.HARD||mode==VirusBalance.NIGHTMARE;
-        float lead=level<=5?1.65f:hard?1.1f:1.45f;
+        float lead=VirusBalance.pulseLead(level,mode);
         float radius=level<=5?31:hard?44:37;
         placePulse(shipX,shipY,radius,lead,mode==VirusBalance.NORMAL);
         if(mode==VirusBalance.NIGHTMARE&&level>=6)
@@ -347,7 +359,12 @@ final class VirusModel {
     void step(float dt){
         if(state!=RUNNING)return;
         dt=clamp(dt,0,.034f);time+=dt;counterGlow=Math.max(0,counterGlow-dt);
-        comboClock-=dt;if(comboClock<=0)combo=0;boost=Math.max(0,boost-dt);rateBoost=Math.max(0,rateBoost-dt);invulnerable=Math.max(0,invulnerable-dt);shake=Math.max(0,shake-dt);laserFlash=Math.max(0,laserFlash-dt);screenFlash=Math.max(0,screenFlash-dt);
+        comboClock-=dt;if(comboClock<=0)combo=0;
+        // Preparation is safe: don't spend the user's boost, shield, or fire-rate timer here.
+        if(mode!=VirusBalance.NORMAL||spawned>0){
+            boost=Math.max(0,boost-dt);rateBoost=Math.max(0,rateBoost-dt);invulnerable=Math.max(0,invulnerable-dt);
+        }
+        shake=Math.max(0,shake-dt);screenFlash=Math.max(0,screenFlash-dt);
         float follow=Math.min(1,dt*25);
         shipX+=(targetX-shipX)*follow;shipY+=(targetY-shipY)*follow;
         pulseTick(dt);
@@ -407,7 +424,7 @@ final class VirusModel {
                 Virus v=viruses.get(j);
                 if(v.y+v.r<44||Math.abs(s.x-v.x)>s.r+v.r||Math.abs(s.y-v.y)>s.r+v.r)continue;
                 if(overlap(s.x,s.y,s.r,v.x,v.y,v.r)){
-                    if(s.kind==MISSILE||s.kind==FISSION){effect(s.kind==MISSILE?FX_BLAST:FX_FIRE,s.x,s.y,54,.27f,0xFFFFA45F);effect(FX_RING,s.x,s.y,70,.30f,0xFFFFC26F);}
+                    if(s.kind==MISSILE||s.kind==FISSION)effect(s.kind==MISSILE?FX_MISSILE_POP:FX_FISSION_POP,s.x,s.y,54,.31f,0xFFFFA45F);
                     if(s.kind==FISSION){float x=v.x,y=v.y;for(Virus o:viruses)if(o!=v&&Math.hypot(o.x-x,o.y-y)<65)o.slow=1.5f;}
                     hit(j,s.damage);shots.remove(i);break;
                 }

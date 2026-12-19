@@ -48,11 +48,23 @@ final class VirusBalance {
         if(wave==2)beat*=1.12f;
         if(wave==3)beat*=.83f;
         if(route(level)==RUSH)beat*=.91f;
-        return beat*(mode==NIGHTMARE?.88f:mode==HARD?.94f:1);
+        return beat*(mode==NIGHTMARE?.88f:mode==HARD?.94f:mode==NORMAL?(level<=5?1.17f:1.08f):1);
     }
     static int count(int stage){int old=stage<=30?COUNT[Math.max(1,stage)-1]:Math.min(70,22+(int)(Math.min(stage,150)*.55));return Math.min(180,old*3);}
     static int batch(int stage,int mode){return Math.min(7,3+Math.min(3,Math.max(0,stage-1)/12)+(mode==HARD||mode==NIGHTMARE||mode==CHALLENGE?1:0));}
-    static int opening(int stage){return Math.min(12,6+Math.max(0,stage-1)/8);}
+    static int opening(int stage,int mode){
+        if(mode==NORMAL&&stage<=5)return stage<=2?3:4;
+        return Math.min(mode==NORMAL?10:12,6+Math.max(0,stage-1)/8);
+    }
+    // Ordinary campaign: an actual safe start and predictable pauses, not a slower input clock.
+    static float launchDelay(int stage,int mode){return mode==NORMAL?(stage==1?2.5f:stage<=5?2f:1.35f):.1f;}
+    static float waveBreath(int stage,int mode){return mode==NORMAL?(stage<=5?1.55f:1.1f):.72f;}
+    static float fallSpeed(int stage,int mode){return mode==NORMAL?(stage<=2?.82f:stage<=5?.88f:.95f):1f;}
+    static float firstPulse(int stage,int mode){return mode==NORMAL?(stage<=5?7.8f:5.4f):3.3f;}
+    static float pulseLead(int stage,int mode){
+        boolean hard=mode==HARD||mode==NIGHTMARE;
+        return stage<=5?(mode==NORMAL?1.84f:1.65f):hard?1.1f:mode==NORMAL?1.60f:1.45f;
+    }
     static int lanes(int power){return power>=80?11:power>=50?9:power>=25?7:power>=10?5:3;}
     static double endlessScale(int stage){return stage<=MAX_STAGE?1:1+2*Math.log1p((stage-MAX_STAGE)/50.0);}
     static int seconds(int stage){return stage<=30?SECONDS[Math.max(1,stage)-1]:stage%5==0?130:100;}
