@@ -1,0 +1,7 @@
+#shift-status{font-size:.85rem;padding:7px 9px;border-left:3px solid #e4b976;color:#ffd8a2;background:#372c22}
+#shift[aria-pressed=true]{outline:2px solid #ffd8a2;outline-offset:2px}
+#shift-job[hidden],#shift-status[hidden]{display:none}
+#shift-job{max-width:10rem;color:#f4dcc4;background:#3d3025}
+
+/* A swipe on the board is a move, not page scroll. Outside the canvas the page still pans. */
+#game-canvas{touch-action:none}

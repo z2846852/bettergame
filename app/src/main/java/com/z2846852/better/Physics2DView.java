@@ -18,11 +18,14 @@ public final class Physics2DView extends View {
     public interface MergeListener {
         void onMerge(int mergedValue,int combo);
         default void onSpecial(int kind){}
+        default void onTrialChanged(){}
+        default void onTrialFinished(int mode,boolean won,int shots){}
     }
     private MergeListener mergeListener;
     public void setMergeListener(MergeListener listener){mergeListener=listener;}
     private static final int MAX_BALLS=74;
     private final MergeDangerTimer dangerTimer=new MergeDangerTimer();
+    private final MergeTrial trial=new MergeTrial();
     private static final class Ball {
         float x,y,vx,vy,r;int value;float age;
         boolean pinned=false;float pinX,pinY;Rack rack;
@@ -78,16 +81,31 @@ public final class Physics2DView extends View {
         balls.clear();racks.clear();labels.clear();sparks.clear();score=0;highest=2;combo=0;
         dropCadence.cancel();
         dangerTimer.reset();mergeFlash=0;chainWindow=0;
-        over=false;endReason="";aimX=(left+right)*.5f;next=pick();last=0;accumulator=0;
+        trial.reset(trial.mode);
+        if(getHeight()>0)bottom=getHeight()-d(trial.enabled()?205:155);
+        if(trial.enabled())random.setSeed(2781+trial.mode);
+        over=false;endReason="";aimX=(left+right)*.5f;next=trial.enabled()?trial.current():pick();last=0;accumulator=0;
         if(right-left>d(140)){
             // A small initial stack makes the first second playable.
+            int[] preset=trial.starts();
             for(int i=0;i<4;i++){
-                int v=i%2==0?2:4;float r=radius(v);
-                balls.add(new Ball(left+d(56+i*52),bottom-r-d(2),0,0,r,v));
+                int v=trial.enabled()?preset[i]:i%2==0?2:4;float r=radius(v);
+                float x=trial.enabled()?left+(right-left)*(.16f+.225f*i):left+d(56+i*52);
+                balls.add(new Ball(x,bottom-r-d(2),0,0,r,v));
+                if(trial.enabled())highest=Math.max(highest,v);
             }
         }
-        invalidate();
+        trialChanged();invalidate();
     }
+    public void startTrial(int mode){trial.reset(mode);reset();}
+    public int trialMode(){return trial.mode;}
+    public boolean trialFinished(){return trial.finished();}
+    public boolean trialSwapUsed(){return trial.swapUsed();}
+    public boolean tryTrialSwap(){
+        if(paused||over||!trial.swap())return false;
+        next=trial.current();trialChanged();invalidate();return true;
+    }
+    private void trialChanged(){if(mergeListener!=null)mergeListener.onTrialChanged();}
     public void setObstacles(boolean inertBalls,boolean hexRack){
         if(blockersOn==inertBalls&&rackOn==hexRack)return;
         blockersOn=inertBalls;rackOn=hexRack;reset();
@@ -140,10 +158,10 @@ public final class Physics2DView extends View {
         if(blockersOn&&random.nextInt(6)==0)return 0;
         return MergeRules.SPAWN[random.nextInt(MergeRules.SPAWN.length)];
     }
-    public void setPaused(boolean x){paused=x;last=0;invalidate();}
+    public void setPaused(boolean x){paused=x;if(x){aiming=false;dropCadence.cancel();}last=0;accumulator=0;invalidate();}
     public boolean toggleGravity(){tiltEnabled=!tiltEnabled;invalidate();return tiltEnabled;}
     public void setTilt(float value){tilt=clamp(value,-1,1);}
-    public String gameStatus(){return over?"游戏结束 · "+endReason:"正在合成";}
+    public String gameStatus(){return over?(trial.phase==MergeTrial.WON?"试炼达成":"游戏结束")+" · "+endReason:"正在合成";}
     public int score(){return score;}
     public int highest(){return highest;}
     public float dangerRemaining(){return dangerTimer.remaining();}
@@ -159,12 +177,14 @@ public final class Physics2DView extends View {
         // Rapid taps are legal, even when the spawn location overlaps
         // another ball. The physics/merge solver resolves the contact.
         // The capacity is a performance limit, NOT an instant-loss rule.
-        if(balls.size()>=MAX_BALLS)return;
+        if(balls.size()>=MAX_BALLS||(trial.enabled()&&!trial.canDrop()))return;
         int type=next;
         float r=radius(type),x=clamp(aimX,left+r+1,right-r-1),y=top+d(45);
         if(type==-1)dropRack(x);
         else balls.add(new Ball(x,y,(random.nextFloat()-.5f)*d(20),0,r,type));
-        next=pick();invalidate();
+        if(trial.enabled()){trial.consume();next=trial.current();trialChanged();}
+        else next=pick();
+        invalidate();
     }
     private static float clamp(float v,float a,float b){return Math.max(a,Math.min(b,v));}
     private void sparkle(float x,float y,int color){
@@ -307,7 +327,22 @@ public final class Physics2DView extends View {
             if(b.y-b.r<warningLine&&b.age>1.1f){high=true;break;}
         }
         dangerTimer.update(high,dt);
-        if(dangerTimer.expired()){
+        if(trial.enabled()){
+            boolean quiet=true;
+            if(trial.phase==MergeTrial.SETTLING){
+                for(Ball b:balls)if(!b.pinned&&(b.age<.95f||Math.abs(b.vy)>d(42)||Math.abs(b.vx)>d(42))){quiet=false;break;}
+            }
+            trial.tick(highest,quiet,dt);
+            if(dangerTimer.expired())trial.danger();
+            if(trial.finished()){
+                over=true;dropCadence.cancel();
+                boolean won=trial.phase==MergeTrial.WON;
+                endReason=won?"用 "+trial.used+" 球合成 "+MergeTrial.objective(trial.mode):
+                        dangerTimer.expired()?"越过危险线":"投球用完，目标未达";
+                if(mergeListener!=null)mergeListener.onTrialFinished(trial.mode,won,trial.used);
+                trialChanged();
+            }
+        }else if(dangerTimer.expired()){
             over=true;endReason="危险线连续超限 5 秒";
         }
         for(int i=sparks.size()-1;i>=0;i--){
@@ -321,7 +356,7 @@ public final class Physics2DView extends View {
         long now=SystemClock.uptimeMillis();
         float dt=last==0?0:Math.min(.060f,(now-last)/1000f);last=now;
         if(!paused&&!over){accumulator+=dt;int steps=0;
-            while(accumulator>=1f/120&&steps++<9){tick(1f/120);accumulator-=1f/120;}
+            while(!over&&accumulator>=1f/120&&steps++<9){tick(1f/120);accumulator-=1f/120;}
         }
         canvas.drawColor(Ui.BG);
         paint.setStyle(Paint.Style.FILL);
@@ -337,9 +372,12 @@ public final class Physics2DView extends View {
         for(float x=left;x<right;x+=d(12))canvas.drawLine(x,warningLine,Math.min(x+d(6),right),warningLine,paint);
         paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         paint.setTextAlign(Paint.Align.LEFT);paint.setTextSize(d(14));
-        paint.setColor(Color.WHITE);canvas.drawText("分数  "+score,left+d(8),top-d(44),paint);
+        paint.setColor(Color.WHITE);
+        String header=trial.enabled()?MergeTrial.name(trial.mode)+" · 目标 "+MergeTrial.objective(trial.mode)+" · 剩 "+(MergeTrial.budget(trial.mode)-trial.used)+" 球":"分数  "+score;
+        canvas.drawText(header,left+d(8),top-d(41),paint);
         paint.setTextSize(d(12));paint.setColor(0xFFB3D7DF);
-        canvas.drawText("最大 "+highest+"   ·   下一个 "+(next==-1?"六角架":next==0?"无数字":next),left+d(9),top-d(21),paint);
+        String queue=trial.enabled()?(trial.finished()?"本局结束":trial.canDrop()?"将投 "+next+(trial.queued()>0?" → "+trial.queued():""):"等待落稳"):"下一个 "+(next==-1?"六角架":next==0?"无数字":next);
+        canvas.drawText("最大 "+highest+"   ·   "+queue,left+d(9),top-d(21),paint);
         paint.setTextAlign(Paint.Align.RIGHT);paint.setColor(0xFF7EE6CF);
         canvas.drawText("倾斜 "+(tiltEnabled?String.format(java.util.Locale.US,"%+.0f%%",tilt*100):"关"),right-d(6),top-d(21),paint);
         paint.setTextAlign(Paint.Align.LEFT);
@@ -404,7 +442,7 @@ public final class Physics2DView extends View {
             paint.setColor(((int)(alpha*255)<<24)|(tag.color&0xFFFFFF));
             canvas.drawText(tag.text,tag.x,tag.y+easeY,paint);
         }
-        if(!over){
+        if(!over&&(!trial.enabled()||trial.canDrop())){
             float rad=radius(next);
             paint.setColor(0x55FFFFFF);paint.setStrokeWidth(d(1));
             for(float y=top+d(50);y<bottom;y+=d(18))canvas.drawLine(aimX,y,aimX,Math.min(y+d(8),bottom),paint);
@@ -438,7 +476,7 @@ public final class Physics2DView extends View {
                     right-d(15),getHeight()*.61f,d(18),d(18),paint);
             paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             paint.setColor(0xFFFFC58E);paint.setTextSize(d(27));
-            canvas.drawText("游戏结束",getWidth()*.5f,getHeight()*.43f,paint);
+            canvas.drawText(trial.phase==MergeTrial.WON?"试炼达成":trial.enabled()?"再试一局":"游戏结束",getWidth()*.5f,getHeight()*.43f,paint);
             paint.setColor(Color.WHITE);paint.setTextSize(d(18));
             canvas.drawText("最终积分  "+score,getWidth()*.5f,getHeight()*.49f,paint);
             paint.setColor(0xFFABC8DA);paint.setTextSize(d(12));
@@ -450,7 +488,7 @@ public final class Physics2DView extends View {
     @Override public boolean onTouchEvent(MotionEvent event){
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
-            if(event.getY()>=top-d(12)&&event.getY()<=bottom){
+            if(!over&&(!trial.enabled()||trial.canDrop())&&event.getY()>=top-d(12)&&event.getY()<=bottom){
                 aimX=clamp(event.getX(),left+radius(next),right-radius(next));
                 aiming=true;beginAutoDrop();
             }

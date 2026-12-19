@@ -1,0 +1,8 @@
+.scout-read{display:block;margin:3px 0 0;font-size:clamp(10px,2.8vw,13px);line-height:1.2;text-align:center;
+ color:#554039;background:#fff4db;border-radius:8px;padding:4px 1px}
+.scout-read.direct{color:#22472f;background:#d5eedc}
+.slot.recallable{outline:2px dashed #722f21;outline-offset:-4px;cursor:pointer}
+#slots .slot:disabled{opacity:1;cursor:default}
+.dispatch-copy{font-size:.72rem;margin:4px 0 0;color:#594038}
+#dispatch-report{color:#39583c}
+.top-controls #ant-audio{font-size:.68rem;padding-inline:5px}

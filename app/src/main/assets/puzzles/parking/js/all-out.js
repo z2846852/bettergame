@@ -56,6 +56,40 @@
     return { cars:exited ? cars.filter((_,i) => i !== idx) : cars, exited, gap,
       travel:exited ? (forward ? SIZE - pos : pos + car.len) * car.dir : 0 };
   }
+  // A vehicle's prerequisites are exactly the vehicles intersecting its fixed
+  // forward ray, including prerequisites of those vehicles. Deletions alone
+  // monotonically open lanes, so clearing this closure is an attainable par.
+  function blockers(cars, idx) {
+    const v=cars[idx]; if(!v) return [];
+    const horizontal=v.orient==='H', lane=horizontal?v.row:v.col, start=position(v);
+    const hits=[];
+    for(let i=0;i<cars.length;i++){
+      if(i===idx)continue;
+      const w=cars[i],same=w.orient===v.orient;
+      let distance=Infinity;
+      for(let k=0;k<w.len;k++){
+        const r=w.row+(w.orient==='V'?k:0), c=w.col+(w.orient==='H'?k:0);
+        if((horizontal?r:c)!==lane)continue;
+        const axis=horizontal?c:r;
+        const d=v.dir>0?axis-start-v.len+1:start-axis;
+        if(d>0)distance=Math.min(distance,d);
+      }
+      if(Number.isFinite(distance))hits.push({i,distance});
+    }
+    return hits.sort((x,y)=>x.distance-y.distance||x.i-y.i).map(x=>x.i);
+  }
+  function rescueContract(cars,variant=0){
+    const pathFor=(i,set)=>{
+      if(set.has(i))return;
+      set.add(i);for(const b of blockers(cars,i))pathFor(b,set);
+    };
+    const choices=cars.map((car,i)=>{
+      const path=new Set();pathFor(i,path);
+      return {index:i,number:car.number,id:car.id,par:path.size};
+    }).filter(x=>x.par>1&&x.par<cars.length);
+    choices.sort((a,b)=>b.par-a.par||a.index-b.index);
+    return choices.length?choices[variant%Math.min(2,choices.length)]:null;
+  }
   const won = cars => cars.length === 0;
   function vehicleSvg(car) {
     const vertical = car.orient === 'V';
@@ -76,6 +110,7 @@
     const $ = id => document.getElementById(id), board = $('allout-board');
     const palette = ['#64d3c2','#efae71','#8faaf5','#dda9ed','#d9d286','#ed90a1','#98c8eb','#a6d48d'];
     let index = 0, cars = [], undo = [], active = null, initialized = false;
+    let rescueOn=false, rescue=null, rescueMove=0, obstacle=null;
     try {
       const saved = Number(localStorage.getItem('better-parking-allout-stage-v1'));
       if (Number.isInteger(saved) && saved >= 0 && saved < levels.length) index = saved;
@@ -92,17 +127,26 @@
       $('allout-count').textContent = msg('剩余 '+cars.length+' 辆',cars.length+' left');
       $('allout-next').hidden = !clear || index+1>=levels.length;
       $('allout-undo').disabled = !undo.length;
+      const opt=$('allout-rescue'), brief=$('allout-contract');
+      opt.textContent=rescueOn?msg('救援任务 开','Rescue on'):msg('救援任务 关','Rescue off');
+      opt.setAttribute('aria-pressed', String(rescueOn));
+      opt.disabled=!!undo.length;
+      brief.hidden=!rescueOn;
+      if(rescueOn)brief.textContent=!rescue?msg('此关没有合适的救援目标，仍可清场。','No optional rescue in this lot.'):
+        rescueMove?msg('救援车已出：第 '+rescueMove+' 辆 · '+(rescueMove<=rescue.par?'达标':'超限'),'Rescue exited '+rescueMove+' · '+(rescueMove<=rescue.par?'on target':'over target')):
+        msg('优先放行 '+rescue.number+' 号车：第 '+rescue.par+' 辆之内 · 当前已开出 '+undo.length+' 辆',
+          'Rescue #'+rescue.number+' within '+rescue.par+' exits · '+undo.length+' cleared');
       board.classList.toggle('cleared', clear);
       board.replaceChildren(...cars.map(car => {
         const b = document.createElement('button');
-        b.type='button'; b.className='allout-car';
+        b.type='button'; b.className='allout-car'+(rescue?.id===car.id?' rescue-car':'');
         b.style.setProperty('--x',car.col); b.style.setProperty('--y',car.row);
         b.style.setProperty('--w',car.orient==='H'?car.len:1);
         b.style.setProperty('--h',car.orient==='V'?car.len:1);
         b.style.setProperty('--car',car.color);
         const [cn,en]=cardinal[directions[car.orient][car.dir>0?1:0]];
         b.setAttribute('aria-label',msg('车辆 '+car.number+'，向'+cn+'开','Vehicle '+car.number+', heads '+en));
-        b.innerHTML=vehicleSvg(car);
+        b.innerHTML=vehicleSvg(car)+(rescue?.id===car.id?'<span class="rescue-marker">★</span>':'');
         b.onclick=()=>attempt(car.id,b);
         return b;
       }));
@@ -118,14 +162,29 @@
       if(!car)return;
       const r=tryExit(cars,idx), reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
       const focused=document.activeElement===b;
-      if(!r.exited)status('前面有车，先移开它','Another car is in the way',true);
+      obstacle?.classList.remove('blocks-route');obstacle=null;
+      globalThis.Sfx?.unlock();
+      if(!r.exited){
+        const stop=blockers(cars,idx)[0], other=cars[stop];
+        obstacle=board.children[stop]??null;obstacle?.classList.add('blocks-route');
+        status('前面有车：'+(other?other.number+' 号挡住出口':'先移开路障'),
+          'Another car is in the way'+(other?' · #'+other.number:''),true);
+        globalThis.Sfx?.blocked();
+      }else globalThis.Sfx?.engineOut();
       const token={animation:null};active=token;
       const finish=()=>{
         if(active!==token)return;
         active=null;
         if(!r.exited){b.classList.remove('bump');return;}
-        undo.push(cars);cars=r.cars;repaint();
-        status(won(cars)?'全部开出，过关！':'已驶出一辆',won(cars)?'Lot cleared!':'Vehicle exited');
+        undo.push({cars,rescueMove});cars=r.cars;
+        const rescued=rescue?.id===id;
+        if(rescued)rescueMove=undo.length;
+        repaint();
+        if(won(cars)){status('全部开出，过关！','Lot cleared!');globalThis.Sfx?.win();}
+        else if(rescued){status(rescueMove<=rescue.par?'救援到位，继续清场！':'救援车已出，继续清场',
+          rescueMove<=rescue.par?'Rescue on target · keep clearing':'Rescue is out · keep clearing');
+          if(rescueMove<=rescue.par)globalThis.Sfx?.star(1);
+        }else status('已驶出一辆','Vehicle exited');
         if(focused)(won(cars)?($('allout-next').hidden?$('allout-reset'):$('allout-next')):board.querySelector('button'))?.focus();
       };
       if(reduced||typeof b.animate!=='function'){finish();return;}
@@ -145,18 +204,20 @@
     }
     function start() {
       if(!levels.length)return;
-      stopAnimation();undo=[];
+      stopAnimation();undo=[];rescue=null;rescueMove=0;obstacle=null;
       const setup=face(levels[index].vehicles,index);
       if(!setup){cars=[];repaint();$('allout-next').hidden=true;status('这一关无法载入','Level unavailable',true);return;}
       cars=setup.map((v,i)=>({...v,id:'v'+i,number:i+1,color:v.target?'#ef8588':palette[i%palette.length]}));
+      rescue=rescueOn?rescueContract(cars,index):null;
       initialized=true;
       try { localStorage.setItem('better-parking-allout-stage-v1',String(index)); } catch (_) {}
       repaint();status('点车，沿车头方向驶出','Tap a car to drive it forward');
     }
     $('allout-undo').onclick=()=>{
-      const prev=undo.pop();if(!prev)return;stopAnimation();cars=prev;repaint();status('已恢复上一辆','Last vehicle restored');
+      const prev=undo.pop();if(!prev)return;stopAnimation();cars=prev.cars;rescueMove=prev.rescueMove;repaint();status('已恢复上一辆','Last vehicle restored');
     };
     $('allout-reset').onclick=start;
+    $('allout-rescue').onclick=()=>{if(active||undo.length)return;rescueOn=!rescueOn;start();};
     $('allout-next').onclick=()=>{if(won(cars)&&index+1<levels.length){index++;start();}};
     $('allout-back').onclick=()=>{stopAnimation();host.back();};
     function localize(){
@@ -172,5 +233,5 @@
     localize();
     return {open(){localize();if(!initialized)start();else{repaint();if(won(cars))status('全部开出，过关！','Lot cleared!');}},localize};
   }
-  return { face, tryExit, won, mount };
+  return { face, tryExit, blockers, rescueContract, won, mount };
 });

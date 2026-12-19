@@ -59,6 +59,25 @@
    if(!Number.isInteger(col)||!s.queues[col]?.length||slot<0||s.left===0)return false;
    const box=s.queues[col].shift();s.slots[slot]={...box,left:box.count};return true;
   }
+  function scout(s,options={}){
+   const edge=reachable(s,options).order, bins=Array(COLORS.length).fill(0);
+   for(const i of edge)bins[s.board[i]]++;
+   return s.queues.map(q=>q.length?{color:q[0].color,count:q[0].count,
+    open:Math.min(q[0].count,bins[q[0].color])}:null);
+  }
+  function canRecall(s,slot,edge=reachable(s).order){
+   return !s.recallUsed&&Number.isInteger(slot)&&!!s.slots[slot]&&s.left>0&&
+     !edge.some(i=>s.board[i]===s.slots[slot].color);
+  }
+  // Single optional recovery per board: keep all remaining tile quota and send
+  // the waiting team to the shortest column's tail; do not reset the puzzle.
+  function recall(s,slot){
+   if(!canRecall(s,slot))return null;
+   let col=0;for(let i=1;i<COLS;i++)if(s.queues[i].length<s.queues[col].length)col=i;
+   const {color,left}=s.slots[slot];
+   s.queues[col].push({color,count:left});s.slots[slot]=null;s.recallUsed=true;
+   return {col,color,count:left};
+  }
   function reachable(s,options={}){
    const guard=s.lockLeft||options.holdGate?new Set(s.gate):new Set();
    for(const i of options.blocked??[])guard.add(i);
@@ -236,5 +255,5 @@
    // A single color per shell is independently clearable in canonical order.
    return {...levelCandidate(n,0,true),fallback:true};
   }
-  return {COUNT,COLORS,SLOTS,COLS,frontier,newState,clone,dispatch,reachable,settle,status,generate,verify};
+  return {COUNT,COLORS,SLOTS,COLS,frontier,newState,clone,dispatch,scout,canRecall,recall,reachable,settle,status,generate,verify};
 });

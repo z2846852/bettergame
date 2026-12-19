@@ -27,7 +27,10 @@ public final class DemoActivity extends Activity implements SensorEventListener 
     private Physics2DView physics;
     private Arcade2DView arcade;
     private BackroomsAudio audio;
+    private ExplorationCueAudio explorationAudio;
     private MergeAudio mergeAudio;
+    private Button mergeAction;
+    private boolean mergeTrialDialog;
     private boolean mergeSoundEnabled=true;
     private SensorManager sensors;
     private Sensor tiltSensor,gyroSensor;
@@ -70,6 +73,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
             arcade=new Arcade2DView(this);
             root.addView(arcade,new FrameLayout.LayoutParams(-1,-1));
         }else{
+            mergeSoundEnabled=getPreferences(0).getBoolean("merge_sounds",true);
             physics=new Physics2DView(this);
             root.addView(physics,new FrameLayout.LayoutParams(-1,-1));
         }
@@ -94,6 +98,11 @@ public final class DemoActivity extends Activity implements SensorEventListener 
                     Ui.dp(this,54),Ui.dp(this,43)));
             mapButton.setOnClickListener(v->toggleMap());
         }
+        if(physics!=null){
+            Button trials=Ui.button(this,"玩法",0xFF285F66);
+            top.addView(trials,new LinearLayout.LayoutParams(Ui.dp(this,61),Ui.dp(this,43)));
+            trials.setOnClickListener(v->showMergeTrials());
+        }
         pauseButton=Ui.button(this,"暂停",0xFF25495C);
         top.addView(pauseButton,new LinearLayout.LayoutParams(Ui.dp(this,65),Ui.dp(this,43)));
         pauseButton.setOnClickListener(v->togglePause());
@@ -104,7 +113,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         bottom.setPadding(Ui.dp(this,8),Ui.dp(this,7),Ui.dp(this,8),Ui.dp(this,7));
         Ui.chrome(bottom);
         // Two 114dp joysticks plus 33dp hint + 55dp buttons + padding need 216dp.
-        int height=mode.equals("maze")?228:mode.equals("physics")?185:128;
+        int height=mode.equals("maze")?228:mode.equals("physics")?185:mode.equals("orbit")?165:128;
         FrameLayout.LayoutParams ctl=new FrameLayout.LayoutParams(-1,Ui.dp(this,height),Gravity.BOTTOM);
         ctl.setMargins(Ui.dp(this,10),0,Ui.dp(this,10),Ui.dp(this,12));
         root.addView(bottom,ctl);
@@ -122,7 +131,6 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         }
         if(physics!=null){
             mergeAudio=new MergeAudio(this);
-            mergeSoundEnabled=getPreferences(0).getBoolean("merge_sounds",true);
             mergeAudio.setEnabled(mergeSoundEnabled);
             physics.setMergeListener(new Physics2DView.MergeListener(){
                 @Override public void onMerge(int value,int combo){
@@ -133,6 +141,16 @@ public final class DemoActivity extends Activity implements SensorEventListener 
                 @Override public void onSpecial(int kind){
                     vibrateFeedback(kind==2?100:43,210,false);
                     if(mergeAudio!=null)mergeAudio.special();
+                }
+                @Override public void onTrialChanged(){syncMergeControls();}
+                @Override public void onTrialFinished(int id,boolean won,int shots){
+                    if(won){
+                        String key="merge_trial_best_"+id;
+                        int old=getPreferences(0).getInt(key,Integer.MAX_VALUE);
+                        if(shots<old)getPreferences(0).edit().putInt(key,shots).apply();
+                    }
+                    if(mergeAudio!=null)mergeAudio.trialFinished(won);
+                    if(won)vibrateFeedback(45,138,false);
                 }
             });
         }
@@ -165,6 +183,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         Button reset=Ui.button(this,"重置",0xFF365774);
         Button haptic=hapticButton();
         Button obstacles=Ui.button(this,"障碍设置",0xFF644E77);
+        mergeAction=obstacles;
         sensor.setEnabled(tiltSensor!=null);
         Button sound=Ui.button(this,
                 mergeSoundEnabled?"音效：开":"音效：关",0xFF516473);
@@ -176,7 +195,8 @@ public final class DemoActivity extends Activity implements SensorEventListener 
             if(mergeAudio!=null)mergeAudio.setEnabled(mergeSoundEnabled);
             sound.setText(mergeSoundEnabled?"音效：开":"音效：关");
         });
-        drop.setOnClickListener(v->{});
+        final boolean[] fingerReleased={false};
+        drop.setOnClickListener(v->{if(!fingerReleased[0])physics.drop();});
         // Press/release are handled here, without delaying rapid taps.
         // Holding triggers a fixed-rate repeat clock inside the game.
         drop.setOnTouchListener((view,event)->{
@@ -185,20 +205,58 @@ public final class DemoActivity extends Activity implements SensorEventListener 
                 physics.beginAutoDrop();return true;
             }
             if(action==MotionEvent.ACTION_UP){
-                physics.endAutoDrop();view.performClick();return true;
+                physics.endAutoDrop();fingerReleased[0]=true;
+                try{view.performClick();}finally{fingerReleased[0]=false;}
+                return true;
             }
             if(action==MotionEvent.ACTION_CANCEL){
                 physics.cancelAutoDrop();return true;
             }
             return true;
         });
-        obstacles.setOnClickListener(v->showObstacleChoices());
+        obstacles.setOnClickListener(v->{
+            if(physics.trialMode()==MergeTrial.CLASSIC){showObstacleChoices();return;}
+            if(physics.tryTrialSwap()){
+                if(mergeAudio!=null)mergeAudio.swap();
+                syncMergeControls();
+            }else if(detail!=null&&!physics.trialFinished()&&!physics.trialSwapUsed()){
+                detail.setText("有两颗不同的候选球时，才可交换顺序");
+            }
+        });
         sensor.setOnClickListener(v->{
             orientationEnabled=physics.toggleGravity();
             sensor.setText(orientationEnabled?"倾斜：开":"倾斜：关");
             if(!orientationEnabled)physics.setTilt(0);
         });
         reset.setOnClickListener(v->physics.reset());
+    }
+    private void syncMergeControls(){
+        if(physics==null||mergeAction==null||detail==null)return;
+        if(physics.trialMode()==MergeTrial.CLASSIC){
+            mergeAction.setText("障碍设置");mergeAction.setEnabled(true);
+            detail.setText("短按一球、长按连投 · 连续越界 5 秒失败");
+        }else{
+            mergeAction.setText(physics.trialSwapUsed()?"已交换":"交换一次");
+            mergeAction.setEnabled(!physics.trialSwapUsed()&&!physics.trialFinished());
+            detail.setText(physics.trialFinished()?physics.gameStatus():
+                    "上方可看两球顺序 · 先摆位再投，不急着长按");
+        }
+    }
+    private void showMergeTrials(){
+        String[] items=new String[4];items[0]="经典自由局 · 保留障碍选项";
+        for(int i=1;i<items.length;i++){
+            int best=getPreferences(0).getInt("merge_trial_best_"+i,0);
+            items[i]=MergeTrial.name(i)+" · "+MergeTrial.budget(i)+" 球内合成 "+MergeTrial.objective(i)
+                    +(best>0?" · 最少 "+best+" 球":"");
+        }
+        mergeTrialDialog=true;
+        physics.setPaused(true);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("更换玩法会重新开局")
+                .setSingleChoiceItems(items,physics.trialMode(),(d,which)->{
+                    d.dismiss();if(which!=physics.trialMode()){physics.startTrial(which);syncMergeControls();}
+                }).setNegativeButton("取消",null).create();
+        dialog.setOnDismissListener(d->{mergeTrialDialog=false;physics.setPaused(paused);});
+        dialog.show();
     }
     private void arcadeControls(LinearLayout p){
         instructions(p,"连击奖励 · 升级火力 · 限量清屏脉冲 · 每 5 波首领");
@@ -212,9 +270,22 @@ public final class DemoActivity extends Activity implements SensorEventListener 
             else if(detail!=null)detail.setText("清屏脉冲次数不足");
         });
     }
+    private Button explorationSound(){
+        explorationAudio=new ExplorationCueAudio(this,gl);
+        boolean enabled=getPreferences(0).getBoolean("exploration_cues",true);
+        explorationAudio.setEnabled(enabled);
+        gl.setExplorationCue(kind->{if(!paused&&explorationAudio!=null)explorationAudio.play(kind);});
+        Button toggle=Ui.button(this,enabled?"提示音开":"提示音关",0xFF315E65);
+        toggle.setOnClickListener(v->{
+            boolean on=explorationAudio.toggle();
+            getPreferences(0).edit().putBoolean("exploration_cues",on).apply();
+            toggle.setText(on?"提示音开":"提示音关");
+        });
+        return toggle;
+    }
     private void mazeControls(LinearLayout p){
-        instructions(p,"标准双摇杆：左侧移动、右侧视角 · 广角第三人称");
-        gl.setWinListener(()->detail.setText("✓ 找到出口！点下方『重来』探索新路线"));
+        instructions(p,gl.mazeStatus());
+        gl.setStatusListener(msg->{if(detail!=null)detail.setText(msg);});
         LinearLayout sticks=new LinearLayout(this);
         sticks.setGravity(Gravity.CENTER);
         p.addView(sticks,new LinearLayout.LayoutParams(-1,Ui.dp(this,114)));
@@ -228,8 +299,9 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         Button music=Ui.button(this,"♪ 音乐：开",0xFF315E65);
         Button gyro=Ui.button(this,gyroSensor!=null?"方向微调：开":"无方向传感器",0xFF315E65);
         gyro.setEnabled(gyroSensor!=null);
-        controls(p,reset,music,gyro);
-        reset.setOnClickListener(v->{gl.resetMaze();detail.setText("第三人称探索 · 左摇杆移动、右摇杆视角");});
+        controls(p,reset,music,gyro,explorationSound());
+        gl.setWinListener(()->reset.setText(gl.mazeRun().floor+1<MazeExpedition.FLOOR_COUNT?"下一层":"重开远征"));
+        reset.setOnClickListener(v->{gl.nextMazeOrRetry();reset.setText("重来");});
         music.setOnClickListener(v->{
             if(audio==null)return;
             boolean enable=!audio.enabled();audio.setEnabled(enable);
@@ -239,7 +311,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
             gyro.setText(orientationEnabled?"方向微调：开":"方向微调：关");});
     }
     private void orbitControls(LinearLayout p){
-        instructions(p,"单指拖动平移 · 点击星体选中 · 双指缩放，收藏可跨尺度保留");
+        instructions(p,gl.surveyStatus()+" · 可自由漫游");
         gl.setStatusListener(msg->{
             if(detail!=null&&!gl.hasSelection())detail.setText(msg);
         });
@@ -251,7 +323,12 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         Button saved=Ui.button(this,"★ 列表",0xFF315E65);
         Button auto=Ui.button(this,"开始漫游",0xFF305A72);
         Button reset=Ui.button(this,"重置",0xFF305A72);
-        controls(p,orbit,favorite,saved,auto,reset);
+        Button locate=Ui.button(this,"目标层",0xFF305A72);
+        Button scan=Ui.button(this,"测绘",0xFF326D64);
+        controls(p,orbit,favorite,saved,auto);
+        controls(p,locate,scan,reset,explorationSound());
+        locate.setOnClickListener(v->gl.focusSurveyLayer());
+        scan.setOnClickListener(v->detail.setText(gl.scanSelected()));
         orbit.setOnClickListener(v->{
             boolean rot=gl.setOrbitGesture(!gl.orbitGesture());
             orbit.setText(rot?"旋转模式":"平移模式");
@@ -383,6 +460,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
     @Override protected void onResume(){
         super.onResume();
         if(gl!=null)gl.onResume();
+        if(physics!=null)physics.setPaused(paused||mergeTrialDialog);
         if(sensors!=null){
             if(mode.equals("physics")&&tiltSensor!=null)
                 sensors.registerListener(this,tiltSensor,SensorManager.SENSOR_DELAY_GAME);
@@ -396,6 +474,7 @@ public final class DemoActivity extends Activity implements SensorEventListener 
         if(sensors!=null)sensors.unregisterListener(this);
         if(audio!=null)audio.stop();
         if(gl!=null)gl.onPause();
+        if(physics!=null)physics.setPaused(true);
         super.onPause();
     }
     @Override protected void onDestroy(){

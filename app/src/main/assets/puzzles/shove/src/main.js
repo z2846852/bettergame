@@ -14,6 +14,7 @@ import { createAudio } from './game/audio.js';
 import { BUMP_MS, MOVE_MS, POP_MS, bumpOffset, popScale, slidePosition } from './game/motion.js';
 import { spawnConfetti, stepConfetti } from './game/confetti.js';
 import { TILE } from './game/grid.js';
+import { SHIFT_JOBS, loadJob, deadSquares, gradeShift } from './game/shift.js';
 
 // Below this many reachable board cells, plain BFS explores the state
 // space fast enough; larger boards switch to A* so the heuristic keeps
@@ -46,6 +47,28 @@ const winOverlay = document.getElementById('win-overlay');
 const winMoves = document.getElementById('win-moves');
 const winNextButton = document.getElementById('win-next');
 const winReplayButton = document.getElementById('win-replay');
+const shiftButton=document.getElementById('shift');
+const shiftPicker=document.getElementById('shift-job');
+const shiftLine=document.getElementById('shift-status');
+let job=-1, normal=null, traps=new Set(), usedSolver=false, moveInfo='';
+const shiftKey=i=>'better-shove-shift-v1-'+i;
+function showBest(i){
+ try{const n=Number(localStorage.getItem(shiftKey(i)));return Number.isInteger(n)&&n>0?' · 纪录 '+n+' 推':'';}catch(_){return '';}
+}
+function loadShift(i){
+ const board=loadJob(i);if(!board)return;
+ if(job<0)normal={level:currentLevel,history};
+ job=i;shiftPicker.value=String(i);shiftPicker.hidden=false;
+ shiftButton.textContent='回到随机关';shiftButton.setAttribute('aria-pressed','true');
+ currentLevel=board;history=new MoveHistory(createGameState(board));traps=deadSquares(board.grid);
+ usedSolver=false;moveInfo='';clearSolution();clearCelebration();fitCanvas();render();
+}
+function leaveShift(){
+ if(job<0)return;
+ job=-1;shiftPicker.hidden=true;shiftButton.textContent='仓库考核';shiftButton.setAttribute('aria-pressed','false');
+ currentLevel=normal.level;history=normal.history;normal=null;traps=deadSquares(currentLevel.grid);
+ clearSolution();clearCelebration();moveInfo='';fitCanvas();render();
+}
 
 // Keys are lowercase because the lookup below lowercases event.key first
 // (see the keydown listener for why).
@@ -153,8 +176,10 @@ function fitCanvas() {
 }
 
 function newLevel(seed = Date.now()) {
+  if(job>=0)leaveShift();
   currentLevel = generateLevel({ ...DIFFICULTY_PRESETS[difficultySelect.value], seed });
   history = new MoveHistory(createGameState(currentLevel));
+  traps=deadSquares(currentLevel.grid);moveInfo='';
   clearSolution();
   clearCelebration();
   fitCanvas();
@@ -166,7 +191,7 @@ function newLevel(seed = Date.now()) {
 }
 
 function resetLevel() {
-  history.reset(createGameState(currentLevel));
+  history.reset(createGameState(currentLevel));usedSolver=false;moveInfo='';
   clearSolution();
   clearCelebration();
   render();
@@ -192,9 +217,14 @@ function clearCelebration() {
 
 function celebrateWin() {
   audio.play('win');
-  winMoves.textContent = `All crates home in ${history.state.moves} move${
-    history.state.moves === 1 ? '' : 's'
-  }.`;
+  if(job>=0){
+    const n=history.state.pushes, prize=gradeShift(n,SHIFT_JOBS[job].goal,usedSolver);
+    if(prize==='达标'&&n>0)try{
+      const old=Number(localStorage.getItem(shiftKey(job)));
+      if(!old||n<old)localStorage.setItem(shiftKey(job),String(n));
+    }catch(_){}
+    winMoves.textContent=prize+' · '+n+' 推 / '+SHIFT_JOBS[job].goal+' 推'+(usedSolver?' · 看了解法，不记纪录':'');
+  }else winMoves.textContent='箱子全部归位 · '+history.state.moves+' 步，'+history.state.pushes+' 推';
   winOverlay.hidden = false;
   if (canAnimate()) {
     confetti = spawnConfetti(currentLevel.grid[0].length);
@@ -233,7 +263,15 @@ function render(now = 0) {
   targetCounter.textContent = `就位：${countBoxesOnTarget(state)}/${findTargets(state.grid).length}`;
   undoButton.disabled = !history.canUndo();
   redoButton.disabled = !history.canRedo();
-  statusLine.textContent = isWon(state) ? '过关！🎉' : '';
+  const dead=state.boxes.filter(b=>traps.has(b.y*state.grid[0].length+b.x));
+  ctx.save();ctx.strokeStyle='#ffb669';ctx.lineWidth=Math.max(2,tileSize*.06);ctx.setLineDash([tileSize*.11,tileSize*.075]);
+  for(const b of dead)ctx.strokeRect((b.x+.12)*tileSize,(b.y+.12)*tileSize,tileSize*.76,tileSize*.76);
+  ctx.restore();
+  statusLine.textContent = isWon(state) ? '过关！' : dead.length ?
+    '橙框箱子已进死角，推不回目标格，可撤销。' : moveInfo;
+  const activeJob=SHIFT_JOBS[job];
+  shiftLine.hidden=!activeJob;
+  if(activeJob)shiftLine.textContent=activeJob.name+' · '+state.pushes+' / '+activeJob.goal+' 推'+showBest(job)+' · '+activeJob.tip;
 
   const hasSolution = Boolean(solution);
   const solutionExhausted = hasSolution && solutionIndex >= solution.length;
@@ -252,6 +290,8 @@ function applyMove(direction) {
   const moved = history.move(direction);
 
   if (!moved) {
+    moveInfo='挡住了，换个方向试试。';
+    statusLine.textContent=moveInfo;
     audio.play('bump');
     if (canAnimate()) {
       bumpAnim = { direction, start: performance.now() };
@@ -268,10 +308,10 @@ function applyMove(direction) {
     pushedIndex !== -1 &&
     state.grid[state.boxes[pushedIndex].y][state.boxes[pushedIndex].x] === TILE.TARGET;
 
-  audio.play(pushedIndex !== -1 ? 'push' : 'step');
-  if (pushedOntoTarget) {
-    audio.play('target');
-  }
+  const p=pushedIndex<0?null:state.boxes[pushedIndex];
+  const corner=p&&traps.has(p.y*state.grid[0].length+p.x);
+  moveInfo=pushedOntoTarget?'一个箱子已归位。':'';
+  audio.play(corner?'bump':pushedOntoTarget?'target':p?'push':'step');
 
   if (canAnimate()) {
     const start = performance.now();
@@ -303,6 +343,7 @@ function stepSolution() {
     stopPlayback();
     return;
   }
+  usedSolver=true;
   applyMove(solution[solutionIndex]);
   solutionIndex += 1;
   render();
@@ -324,9 +365,10 @@ solveButton.addEventListener('click', () => {
   const path = (usingBfs ? bfsSolve : aStarSolve)(grid, player, boxes);
 
   if (!path) {
-    statusLine.textContent = 'No solution found from the current position.';
+    statusLine.textContent = '从当前位置还没找到解，试试撤销最近的推箱。';
     return;
   }
+  if(job>=0)usedSolver=true;
   solution = path;
   solutionIndex = 0;
   render();
@@ -337,8 +379,8 @@ solveButton.addEventListener('click', () => {
   const algorithm = usingBfs ? 'BFS' : 'A*';
   statusLine.textContent =
     path.length === 0
-      ? 'Already solved!'
-      : `Solution found via ${algorithm}: ${path.length} move${path.length === 1 ? '' : 's'}.`;
+      ? '已过关！'
+      : '找到解法（'+algorithm+'）· '+path.length+' 步'+(job>=0?'，本次不计考核纪录':'');
 });
 
 solveStepButton.addEventListener('click', stepSolution);
@@ -445,11 +487,17 @@ canvas.addEventListener('click', (event) => {
 // the dominant axis of the gesture. Uses pointer events so mouse drags and
 // touch swipes share one code path.
 canvas.addEventListener('pointerdown', (event) => {
-  swipeStart = { x: event.clientX, y: event.clientY };
+  if (!event.isPrimary || event.button!==0) return;
+  suppressNextClick=false; // a new real gesture, not the click after a swipe
+  swipeStart = { x: event.clientX, y: event.clientY, id:event.pointerId };
+  canvas.setPointerCapture?.(event.pointerId);
+});
+canvas.addEventListener('pointercancel', (event) => {
+  if(swipeStart?.id===event.pointerId){swipeStart=null;suppressNextClick=false;}
 });
 
 canvas.addEventListener('pointerup', (event) => {
-  if (!swipeStart) {
+  if (!swipeStart || swipeStart.id!==event.pointerId) {
     return;
   }
   const dx = event.clientX - swipeStart.x;
@@ -467,9 +515,11 @@ canvas.addEventListener('pointerup', (event) => {
 });
 
 difficultySelect.addEventListener('change', () => newLevel());
-newLevelButton.addEventListener('click', () => newLevel());
+newLevelButton.addEventListener('click', () => job<0?newLevel():loadShift((job+1)%SHIFT_JOBS.length));
+shiftButton.addEventListener('click',()=>job<0?loadShift(0):leaveShift());
+shiftPicker.addEventListener('change',()=>loadShift(Number(shiftPicker.value)));
 resetButton.addEventListener('click', () => resetLevel());
-winNextButton.addEventListener('click', () => newLevel());
+winNextButton.addEventListener('click', () => job<0?newLevel():loadShift((job+1)%SHIFT_JOBS.length));
 winReplayButton.addEventListener('click', () => resetLevel());
 
 function undoMove() {
@@ -478,7 +528,7 @@ function undoMove() {
     // keep stepping through moves computed for a board state that no
     // longer exists.
     clearSolution();
-    clearCelebration();
+    clearCelebration();moveInfo='';
     render();
   }
 }
@@ -487,13 +537,38 @@ function redoMove() {
   if (history.redo()) {
     // Same reasoning as undo: redo also lands on a board a stale solution
     // wasn't computed for.
-    clearSolution();
+    clearSolution();moveInfo='';
     render();
+    if(isWon(history.state))celebrateWin();
   }
 }
 
-undoButton.addEventListener('click', undoMove);
-redoButton.addEventListener('click', redoMove);
+// WebView/Chromium can suppress the first synthesized click after a board
+// swipe. Honor a genuine, stationary touch release on these history controls;
+// a follow-up touch click is then a duplicate, never a second undo/redo.
+function historyControl(button, action){
+  let touch=null, handled=null;
+  button.addEventListener('pointerdown', e=>{
+    handled=null;
+    touch=e.pointerType==='touch'&&e.isPrimary&&!button.disabled?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;
+  });
+  button.addEventListener('pointercancel',()=>{touch=null;});
+  button.addEventListener('pointerup',e=>{
+    const t=touch;touch=null;
+    if(!t||e.pointerId!==t.id||button.disabled||
+      Math.hypot(e.clientX-t.x,e.clientY-t.y)>10||
+      !button.contains(document.elementFromPoint(e.clientX,e.clientY)))return;
+    handled={x:e.clientX,y:e.clientY,at:performance.now()};
+    action();
+  });
+  button.addEventListener('click',e=>{
+    if(handled&&performance.now()-handled.at<500&&e.detail>0&&e.pointerType!=='mouse'&&
+      Math.hypot(e.clientX-handled.x,e.clientY-handled.y)<=10){handled=null;return;}
+    handled=null;action();
+  });
+}
+historyControl(undoButton,undoMove);
+historyControl(redoButton,redoMove);
 
 function syncMuteButton() {
   muteButton.setAttribute('aria-pressed', String(audio.muted));

@@ -34,13 +34,19 @@ public final class Game3DView extends GLSurfaceView {
     private volatile int selectedIndex=-1;
     private volatile boolean orbitGesture=false;
     private volatile float panDeltaX=0,panDeltaZ=0;
-    private boolean signaledWin=false;
+    private final SharedPreferences expeditionPrefs;
+    private final UniverseSurvey survey;
+    private volatile java.util.function.IntConsumer explorationCue;
+    private final boolean reducedMotion=android.os.Build.VERSION.SDK_INT>=26
+            && !android.animation.ValueAnimator.areAnimatorsEnabled();
     private float lastX,lastY,lastPinch=0,lastTwoX,lastTwoY;
     private float touchStartX,touchStartY;private boolean dragged=false;
     public Game3DView(Context context,boolean mazeMode){
         super(context);maze=mazeMode;
         bookmarkPrefs=context.getSharedPreferences("better_universe_favorites",0);
         bookmarks=UniverseBookmarks.parse(bookmarkPrefs.getString("stars",""));
+        expeditionPrefs=context.getSharedPreferences("better_exploration",0);
+        survey=new UniverseSurvey(expeditionPrefs.getInt("survey_samples",0));
         setEGLContextClientVersion(2);
         setPreserveEGLContextOnPause(true);
         setEGLConfigChooser(8,8,8,8,16,0);
@@ -52,6 +58,37 @@ public final class Game3DView extends GLSurfaceView {
     public void setWinListener(Runnable action){winListener=action;}
     public void setStatusListener(StatusListener status){statusListener=status;}
     public void setSelectionListener(SelectionListener listener){selectionListener=listener;}
+    public void setExplorationCue(java.util.function.IntConsumer listener){explorationCue=listener;}
+    private void cue(int value){java.util.function.IntConsumer l=explorationCue;if(l!=null)post(()->l.accept(value));}
+    MazeExpedition mazeRun(){return renderer.expedition;}
+    String mazeStatus(){MazeExpedition r=mazeRun();return "第 "+(r.floor+1)+" 层 · 继电器 "+r.powered()+"/2 · "+(r.open()?"出口已开启":"靠近任意两台");}
+    String surveyStatus(){return survey.taskText();}
+    private void status(String value){StatusListener l=statusListener;if(l!=null)post(()->l.onStatus(value));}
+    void nextMazeOrRetry(){
+        MazeExpedition old=mazeRun();
+        if(old!=null&&old.escaped()&&old.floor<MazeExpedition.FLOOR_COUNT-1) loadMaze(old.floor+1);
+        else if(old!=null&&old.escaped()) loadMaze(0);
+        else if(old!=null) loadMaze(old.floor);
+    }
+    void focusSurveyLayer(){
+        if(maze||paused)return;
+        long target=survey.layer();
+        queueEvent(()->{renderer.logZoom=target*UniverseMath.OCTAVES+.68;
+            renderer.panX=renderer.panY=renderer.panZ=0;
+            renderer.azimuth=.70f; renderer.elevation=.30f;
+            selectedIndex=-1; notifySelection();status(surveyStatus()+" · 点发光标记");
+        });
+    }
+    String scanSelected(){
+        if(maze||paused)return "请先继续漫游";
+        int index=selectedIndex; long level=selectedLevel;
+        if(index<0)return "先点一颗有发光标记的星体";
+        if(!survey.record(level,index))return surveyStatus()+" · 选对应层的标记";
+        int count=survey.completed();
+        expeditionPrefs.edit().putInt("survey_samples", count).apply();
+        cue(count%3==0?2:1);
+        return (count%3==0?"测绘航程完成":"样本已登记")+" · "+surveyStatus();
+    }
     public float playerX(){return renderer.playerX;}
     public float playerZ(){return renderer.playerZ;}
     public float playerYaw(){return renderer.yaw;}
@@ -62,10 +99,11 @@ public final class Game3DView extends GLSurfaceView {
     public String selectedName(){return !hasSelection()?"未选中天体":
             "星体 "+selectedLevel+"/"+selectedIndex;}
     public String selectedDescription(){
-        return !hasSelection()?"单击星体选中 · 可长期收藏":
+        return !hasSelection()?(maze?"左摇杆移动，右摇杆转向":surveyStatus()):
           "星体 "+selectedLevel+"/"+selectedIndex+
           " · 当前层 "+UniverseMath.levelName(selectedLevel)+
-          (isSelectedFavorite()?" · ★ 已收藏":" · ☆ 未收藏");
+          (isSelectedFavorite()?" · ★":"")+
+          (UniverseSurvey.eligible(survey.completed(),selectedLevel,selectedIndex)?" · 可测绘":"");
     }
     public boolean isSelectedFavorite(){
         synchronized(bookmarks){
@@ -102,9 +140,13 @@ public final class Game3DView extends GLSurfaceView {
         SelectionListener l=selectionListener;
         if(l!=null)post(()->l.onSelection(selectedDescription()));
     }
-    public void resetMaze(){
+    public void resetMaze(){if(maze)loadMaze(mazeRun().floor);}
+    private void loadMaze(int floor){
         queueEvent(()->{renderer.playerX=1.5f;renderer.playerZ=1.5f;
-            renderer.yaw=(float)Math.PI;renderer.pitch=0;signaledWin=false;});
+            renderer.yaw=(float)Math.PI;renderer.pitch=0;renderer.time=0;
+            renderer.expedition=new MazeExpedition(floor);
+            expeditionPrefs.edit().putInt("maze_current_floor",floor).apply();
+            status(mazeStatus());});
     }
     public void resetUniverse(){queueEvent(()->{
         renderer.logZoom=0;renderer.azimuth=.70f;renderer.elevation=.30f;
@@ -191,6 +233,8 @@ public final class Game3DView extends GLSurfaceView {
         return true;
     }
     private final class Scene implements Renderer {
+        private volatile MazeExpedition expedition = maze
+                ?new MazeExpedition(expeditionPrefs.getInt("maze_current_floor",0)):null;
         private int program,posAttr,normalAttr,mvpUni,modelUni,colorUni,patternUni,eyeUni,fogUni,timeUni;
         private FloatBuffer cube,sphere;
         private int cubeVertices,sphereVertices;
@@ -300,8 +344,8 @@ public final class Game3DView extends GLSurfaceView {
             deltaYaw=0;deltaPitch=0;deltaOctaves=0;
             if(!paused)time+=dt;
             if(maze){
-                yaw+=dYaw;
-                if(!paused){
+                if(!paused&&!expedition.escaped()){
+                    yaw+=dYaw;
                     // Previous sign inverted both horizontal look directions.
                     yaw+=lookX*dt*2.1f;
                     pitch=Math.max(-.30f,Math.min(.35f,pitch-lookY*dt*.65f));
@@ -311,18 +355,25 @@ public final class Game3DView extends GLSurfaceView {
                             (float)Math.cos(yaw)*side)*amount;
                     float dz=(-(float)Math.cos(yaw)*forward+
                             (float)Math.sin(yaw)*side)*amount;
-                    if(MazeModel.canStand(playerX+dx,playerZ,.18))playerX+=dx;
-                    if(MazeModel.canStand(playerX,playerZ+dz,.18))playerZ+=dz;
-                    if(!signaledWin&&MazeModel.reachedExit(playerX,playerZ)){
-                        signaledWin=true;Runnable win=winListener;
-                        if(win!=null)post(win);
+                    if(MazeModel.canStand(expedition.walls,playerX+dx,playerZ,.18))playerX+=dx;
+                    if(MazeModel.canStand(expedition.walls,playerX,playerZ+dz,.18))playerZ+=dz;
+                    int event=expedition.step(playerX,playerZ,dt);
+                    if(event==MazeExpedition.RELAY){cue(1);status(mazeStatus());}
+                    else if(event==MazeExpedition.OPEN){cue(2);status(mazeStatus());}
+                    else if(event==MazeExpedition.LOCKED)status("出口未通电 · 去地图上的方形继电器");
+                    else if(event==MazeExpedition.EXIT){
+                        int elapsed=(int)Math.ceil(expedition.runSeconds),floor=expedition.floor;
+                        int old=expeditionPrefs.getInt("maze_best_"+floor,Integer.MAX_VALUE);
+                        if(elapsed<old)expeditionPrefs.edit().putInt("maze_best_"+floor,elapsed).apply();
+                        cue(2); status("已逃脱 · "+elapsed+" 秒 · 最佳 "+Math.min(old,elapsed)+" 秒");
+                        Runnable win=winListener;if(win!=null)post(win);
                     }
                 }
                 // Third-person wide-angle follow camera. Retreat behind the
                 // avatar along a collision-tested ray. This keeps the lens
                 // from moving into solid geometry near a wall.
                 float fx=(float)Math.sin(yaw),fz=-(float)Math.cos(yaw);
-                float follow=MazeModel.followDistance(playerX,playerZ,yaw);
+                float follow=MazeModel.followDistance(expedition.walls,playerX,playerZ,yaw);
                 float cameraX=playerX-fx*follow;
                 float cameraZ=playerZ-fz*follow;
                 Matrix.setLookAtM(view,0,cameraX,1.38f,cameraZ,
@@ -351,15 +402,14 @@ public final class Game3DView extends GLSurfaceView {
                 lastStatus=now;StatusListener l=statusListener;
                 if(l!=null){
                     long level=UniverseMath.level(logZoom);
-                    String label=UniverseMath.levelName(level)+"  ·  尺度 2^"+
-                            String.format(java.util.Locale.US,"%.1f",logZoom);
+                    String label="当前 "+level+" 层 · "+surveyStatus();
                     post(()->l.onStatus(label));
                 }
             }
         }
         private void drawMaze(){
             for(int z=0;z<MazeModel.height();z++)for(int x=0;x<MazeModel.width();x++){
-                boolean wall=MazeModel.wall(x,z);
+                boolean wall=MazeModel.wall(expedition.walls,x,z);
                 if(!wall){
                     float v=(x+z)%3==0?.97f:1.0f;
                     drawCube(x+.5f,-.055f,z+.5f,.999f,.11f,.999f,
@@ -367,7 +417,7 @@ public final class Game3DView extends GLSurfaceView {
                     drawCube(x+.5f,2.01f,z+.5f,.999f,.12f,.999f,
                             .68f,.69f,.48f,0,0);
                     if((x+z)%3==0){
-                        float flicker=0.84f+.11f*(float)Math.sin(time*7+x*1.4);
+                        float flicker=reducedMotion?.88f:.84f+.11f*(float)Math.sin(time*7+x*1.4);
                         drawCube(x+.5f,1.945f,z+.5f,.55f,.025f,.15f,
                                 .96f*flicker,.97f*flicker,.75f*flicker,0,0);
                     }
@@ -388,20 +438,25 @@ public final class Game3DView extends GLSurfaceView {
             drawCube(playerX,.56f,playerZ,.31f,.10f,.31f,
                     .13f,.28f,.42f,yaw*57.29578f,0);
             int[] goal=MazeModel.exit();float gx=goal[0]+.5f,gz=goal[1]+.5f;
-            drawCube(gx,.18f,gz,.58f,.18f,.58f,.42f,.84f,.65f,time*.5f,0);
-            drawSphere(gx,.98f,gz,.44f,.44f,.44f,
-                    .28f,.96f,.74f,time*45,0);
+            boolean open=expedition.open();
+            float gateR=open?.25f:1f,gateG=open?.92f:.54f,gateB=open?.73f:.22f;
+            for(int dir=-1;dir<=1;dir+=2)
+                drawCube(gx+dir*.32f,.57f,gz,.085f,1.07f,.12f,gateR,gateG,gateB,0,0);
+            drawCube(gx,1.10f,gz,.74f,.10f,.12f,gateR,gateG,gateB,0,0);
+            if(!open)drawCube(gx,.62f,gz,.54f,.075f,.12f,gateR,gateG,gateB,0,0);
+            else drawSphere(gx,.47f,gz,.28f,.28f,.28f,gateR,gateG,gateB,0,0);
             for(int i=0;i<3;i++){
-                float t=time*1.7f+i*2.1f;
-                drawSphere(gx+(float)Math.sin(t)*.38f,.55f+i*.29f,
-                        gz+(float)Math.cos(t)*.38f,.095f,.095f,.095f,
-                        .62f,.99f,.72f,0,0);
+                boolean powered=expedition.has(i);
+                float x=expedition.cols[i]+.5f,z=expedition.rows[i]+.5f;
+                drawCube(x,.18f,z,.42f,.26f,.42f,.16f,.24f,.27f,0,0);
+                for(int j=0;j<=i;j++)drawCube(x+(j-i*.5f)*.105f,.41f,z,
+                        .07f,.19f,.10f,powered?.31f:.96f,powered?.96f:.68f,.53f,0,0);
             }
         }
         private void drawUniverse(){
             final double absolute=logZoom/UniverseMath.OCTAVES;
             final long stage=(long)Math.floor(absolute);
-            final int density=objectDensity;
+            final int density=objectDensity,task=survey.completed();
             // Each absolute-level population follows the same continuous
             // world scale 2^(zoom - 3*level), with a smooth visibility window.
             // No abrupt random population replacement at integer boundaries.
@@ -433,6 +488,13 @@ public final class Game3DView extends GLSurfaceView {
                                     size*1.24f,1.0f,.91f,.30f,0,0);
                             drawOpacity=fade;
                         }else drawSphere(x,y,z,size,size,size,r,g,b,0,0);
+                        if (fade > .12f && UniverseSurvey.eligible(task,level,i)) {
+                            drawOpacity=Math.max(.62f,fade);
+                            int lines=UniverseSurvey.signature(task)+1;
+                            for(int k=0;k<lines;k++)drawCube(x+(k-(lines-1)*.5f)*size*.56f,
+                                    y+size*1.30f,z,.075f+size*.14f,.07f+size*.18f,.08f,1f,.77f,.31f,0,0);
+                            drawOpacity=fade;
+                        }
                     }
                 }
             }
@@ -449,7 +511,7 @@ public final class Game3DView extends GLSurfaceView {
                 long level=stage+offset;
                 if(UniverseMath.visibility(logZoom,level)<.12)continue;
                 float scale=(float)UniverseMath.absoluteScale(logZoom,level);
-                int n=offset>=2?objectDensity/2:objectDensity;
+                int n=offset>=2?Math.max(20,objectDensity/2):objectDensity;
                 for(int i=0;i<n;i++){
                     float x=(float)UniverseMath.displayCoordinate(
                             logZoom,level,i,0)-panX;

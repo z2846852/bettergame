@@ -64,6 +64,7 @@ export function createGameState({ grid, player, boxes }) {
     player: { ...player },
     boxes: boxes.map((box) => ({ ...box })),
     moves: 0,
+    pushes: 0,
   };
 }
 
@@ -104,5 +105,6 @@ export function move(state, direction) {
     player: { x: nx, y: ny },
     boxes,
     moves: state.moves + 1,
+    pushes: (state.pushes||0) + Number(pushedIdx!==-1),
   };
 }

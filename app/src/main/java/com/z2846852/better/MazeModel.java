@@ -10,7 +10,7 @@ public final class MazeModel {
     public static final int SIZE=15;
     private static final boolean[][] WALLS=create(4157);
     private MazeModel(){}
-    private static boolean[][] create(long seed){
+    static boolean[][] create(long seed){
         boolean[][] map=new boolean[SIZE][SIZE];
         for(int y=0;y<SIZE;y++)for(int x=0;x<SIZE;x++)map[y][x]=true;
         Random rng=new Random(seed);
@@ -42,23 +42,32 @@ public final class MazeModel {
     public static int width(){return SIZE;}
     public static int height(){return SIZE;}
     public static boolean wall(int col,int row){
-        return col<0||row<0||col>=SIZE||row>=SIZE||WALLS[row][col];
+        return wall(WALLS,col,row);
+    }
+    static boolean wall(boolean[][] walls,int col,int row){
+        return col<0||row<0||col>=SIZE||row>=SIZE||walls[row][col];
     }
     public static boolean canStand(double x,double z,double r){
-        return !wall((int)Math.floor(x-r),(int)Math.floor(z-r)) &&
-                !wall((int)Math.floor(x+r),(int)Math.floor(z-r)) &&
-                !wall((int)Math.floor(x-r),(int)Math.floor(z+r)) &&
-                !wall((int)Math.floor(x+r),(int)Math.floor(z+r));
+        return canStand(WALLS,x,z,r);
+    }
+    static boolean canStand(boolean[][] walls,double x,double z,double r){
+        return !wall(walls,(int)Math.floor(x-r),(int)Math.floor(z-r)) &&
+                !wall(walls,(int)Math.floor(x+r),(int)Math.floor(z-r)) &&
+                !wall(walls,(int)Math.floor(x-r),(int)Math.floor(z+r)) &&
+                !wall(walls,(int)Math.floor(x+r),(int)Math.floor(z+r));
     }
     public static boolean reachedExit(double x,double z){
         return (int)Math.floor(x)==SIZE-2&&(int)Math.floor(z)==SIZE-2;
     }
     /** Largest collision-safe third-person camera retreat from the avatar. */
     public static float followDistance(double playerX,double playerZ,double yaw){
+        return followDistance(WALLS,playerX,playerZ,yaw);
+    }
+    static float followDistance(boolean[][] walls,double playerX,double playerZ,double yaw){
         double fx=Math.sin(yaw),fz=-Math.cos(yaw);
         float safe=.06f;
         for(float dist=.12f;dist<=1.55f;dist+=.07f){
-            if(!canStand(playerX-fx*dist,playerZ-fz*dist,.075))break;
+            if(!canStand(walls,playerX-fx*dist,playerZ-fz*dist,.075))break;
             safe=dist;
         }
         return safe;

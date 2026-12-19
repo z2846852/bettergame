@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const dir = path.join(root, 'app/src/main/assets/puzzles/parking');
-const { face, tryExit, won, mount } = require(path.join(dir, 'js/all-out.js'));
+const { face, tryExit, blockers, rescueContract, won, mount } = require(path.join(dir, 'js/all-out.js'));
 const box = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(dir, 'js/puzzles-data.js'), 'utf8'), box);
 const levels = JSON.parse(JSON.stringify(box.window.PARKPLATZ_PUZZLES));
@@ -70,3 +70,28 @@ assert.ok(!html.includes('id="allout-prev-move"'),'No reverse control');
 assert.ok(original.includes("if (v.target && v.col === goalCol) startWin()"),'Classic goal stays untouched');
 assert.ok(original.includes("setScreen('allout'); allOut.open()"));
 console.log('Parking: 100 directional solutions; mounted collision, drive-out, undo and reduced motion; classic preserved.');
+
+let rescueReady=0;
+for(const [index,level] of levels.entries()){
+ const lot=face(level.vehicles,index).map((c,i)=>({...c,id:'r'+i,number:i+1}));
+ const goal=rescueContract(lot,index);
+ if(!goal)continue;
+ rescueReady++;
+ assert.deepEqual(rescueContract(lot,index),goal);
+ const map=new Set();
+ function visit(i){if(map.has(i))return;map.add(i);blockers(lot,i).forEach(visit);}
+ visit(goal.index);assert.equal(map.size,goal.par);
+ let queue=lot.slice(), count=0;
+ while(queue.some(v=>v.id===goal.id)){
+  const i=queue.findIndex(v=>map.has(lot.indexOf(v))&&tryExit(queue,queue.indexOf(v)).exited);
+  assert.ok(i>=0);
+  queue=tryExit(queue,i).cars;count++;
+ }
+ assert.equal(count,goal.par,'exact minimum in level '+(index+1));
+}
+assert.ok(rescueReady>=80,'Optional rescue available on most lots');
+const reset=element('allout-reset');reset.onclick();element('allout-rescue').onclick();
+assert.match(element('allout-contract').textContent,/优先放行/);
+assert.ok(board.children.some(car=>car.className.includes('rescue-car')));
+console.log('Parking: '+rescueReady+' independently solvable rescue targets with exact placement dependencies.');
+import('./test_shove_shift.mjs').catch(error=>{console.error(error);process.exitCode=1;});

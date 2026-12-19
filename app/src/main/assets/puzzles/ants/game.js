@@ -3,6 +3,7 @@
  const api=window.AntNest,$=id=>document.getElementById(id),N='http://www.w3.org/2000/svg';
  const svg=$('board'),overlay=$('ant-overlay'), KEY='better-ant-nest-v1',W=360,H=288,hole=[180,264];
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+ const wordsWon='全部搬进蚁穴，过关！';
  const MAX_TRAIL=7,MAX_PER_PAD=4,SPACING_MS=560,FAST_MODE=20;
  const fastFinish=new Set();
  const pendingTiles=new Set(),slotInFlight=Array(api.SLOTS).fill(0),notDeparted=Array(api.SLOTS).fill(0);
@@ -10,6 +11,17 @@
  let nextPad=0;
  let level,state,history=[],timer=0,generation=0,flights=0,gateInFlight=0,gateShown=null,reserved=new Map(),speed=1,geom,tiles=[],actors,slotNodes=[],cols=[],liveText='';
  const S=(tag,values={})=>{const e=document.createElementNS(N,tag);for(const [k,v] of Object.entries(values))e.setAttribute(k,String(v));return e;};
+ const audio=window.PulseAudio,MUTE=KEY+'.audio';
+ let sound=true,scoutText='',latestCue=0;
+ try{sound=localStorage.getItem(MUTE)!=='0';}catch(_){}
+ audio?.configure(sound);
+ function cue(key,quiet=false){
+  if(!sound||document.hidden)return;
+  const t=performance.now();
+  if(quiet&&t-latestCue<320)return;
+  if(audio?.play(key))latestCue=t;
+ }
+ function userSound(){if(sound)audio?.unlock();}
  function save(){
   if(flights)return;
   try{const packet=JSON.stringify({index:level.index,speed,state,paceVersion:2});localStorage.setItem(KEY,packet);localStorage.setItem(KEY+'-level-'+level.index,packet);}catch(_){}
@@ -26,13 +38,15 @@
  }
  function loadButtons(){
   for(let i=0;i<api.SLOTS;i++){
-   const el=document.createElement('div');slotNodes.push(el);$('slots').append(el);
+   const el=document.createElement('button');el.type='button';
+    el.onclick=()=>recall(i);slotNodes.push(el);$('slots').append(el);
   }
   for(let k=0;k<api.COLS;k++){
    const wrap=document.createElement('div');wrap.className='column';
    const button=document.createElement('button');button.type='button';button.onclick=()=>tap(k);
    const preview=document.createElement('span');preview.className='preview';preview.setAttribute('aria-hidden','true');
-   wrap.append(button,preview);$('queues').append(wrap);cols.push({button,preview});
+   const outlook=document.createElement('small');outlook.className='scout-read';
+   wrap.append(button,preview,outlook);$('queues').append(wrap);cols.push({button,preview,outlook});
   }
  }
  function xy(i){return [geom.x+(i%state.w+.5)*geom.cell,geom.y+((i/state.w|0)+.5)*geom.cell];}
@@ -183,7 +197,13 @@
  }
  function ui(){
   const phase=api.status(state),shown=flights?'working':phase;
-  const exposed=new Set(api.reachable(state,{blocked:pendingTiles,holdGate:gateInFlight>0}).order.map(i=>state.board[i]));
+  const opts={blocked:pendingTiles,holdGate:gateInFlight>0};
+  const edge=api.reachable(state,opts).order,exposed=new Set(edge.map(i=>state.board[i]));
+  const outlook=api.scout(state,opts);
+  $('recall-help').textContent=state.recallUsed?'本关调度已用':'一次调度 · 可召回等待中的队伍';
+  if(shown==='won'&&liveText!==wordsWon)cue('victory');
+  if(shown==='stuck'&&$('status').className!=='stuck')cue('warn');
+  const info=$('dispatch-report');info.hidden=!scoutText;info.textContent=scoutText;
   $('picture').textContent=level.name;$('level').textContent='第 '+level.index+' / '+api.COUNT+' 关';
   $('count').textContent='还剩 '+(state.left+flights)+' 块';
   const percent=Math.round(100*(state.total-state.left-flights)/state.total);
@@ -191,21 +211,24 @@
   $('capacity').textContent=(state.slots.filter(Boolean).length+reserved.size)+' / '+api.SLOTS;
   $('undo').disabled=!history.length;$('next').hidden=shown!=='won'||level.index>=api.COUNT;
   $('speed').textContent='速度 '+speed+'×';
-  const words={working:'蚂蚁正在搬运',ready:state.lockLeft?(state.slots.some(x=>x?.color===2&&!exposed.has(2))?'绿蚂蚁够不着：先搬开外侧积木':'蜘蛛锁：把 30 块够得着的绿色积木搬回洞里'):state.slots.some(Boolean)?'有队伍在等路，试试另一列':'先选一队能搬外层积木的蚂蚁',stuck:'路堵死了：没有队伍能搬。撤销一步，或重来。',won:'全部搬进蚁穴，过关！'};
+  const words={working:'蚂蚁正在搬运',ready:state.lockLeft?(state.slots.some(x=>x?.color===2&&!exposed.has(2))?'绿蚂蚁够不着：先搬开外侧积木':'蜘蛛锁：把 30 块够得着的绿色积木搬回洞里'):state.slots.some(Boolean)?'有队伍在等路，试试另一列':'先选一队能搬外层积木的蚂蚁',stuck:state.recallUsed?'路堵死了：撤销一步，或重来。':'路堵死了：召回一支等待队腾格，或者撤销。',won:wordsWon};
   if(words[shown]!==liveText){liveText=words[shown];$('status').textContent=liveText;$('status').className=shown;}
   slotNodes.forEach((el,i)=>{
    const x=state.slots[i],returning=reserved.get(i),wait=x&&!exposed.has(x.color);
-   el.className=(x||returning)?'slot team'+(wait?' waiting':''):'slot';
+   const can=!flights&&api.canRecall(state,i,edge);el.disabled=!can;
+   el.className=(x||returning)?'slot team'+(wait?' waiting':'')+(can?' recallable':''):'slot';
    buttonColors(el,x?.color??returning?.color);
    if(x)token(el,x.color,x.left);else el.textContent=returning?'出发中':'–';
-   el.setAttribute('aria-label',x?api.COLORS[x.color].name+'剩 '+x.left+' 块'+(wait?'，等待通路':''):returning?'最后的蚂蚁正离开这个出发格':'空位');
+   el.setAttribute('aria-label',x?api.COLORS[x.color].name+'剩 '+x.left+' 块'+(wait?'，等待通路':'')+(can?'，点按召回':''):returning?'最后的蚂蚁正离开这个出发格':'空位');
   });
-  cols.forEach(({button,preview},i)=>{
+  cols.forEach(({button,preview,outlook:label},i)=>{
    const [x,after]=state.queues[i];
    button.className=x?'box':'box empty';buttonColors(button,x?.color);
    button.disabled=!x||state.slots.filter(Boolean).length+reserved.size===api.SLOTS||phase==='won'||(phase==='stuck'&&!flights);
    if(x)token(button,x.color,x.count);else button.textContent='空';
    button.setAttribute('aria-label',x?'第 '+(i+1)+' 列，'+api.COLORS[x.color].name+' '+x.count+' 只蚂蚁':'第 '+(i+1)+' 列已空');
+   label.textContent=!outlook[i]?'无队伍':outlook[i].open?'可搬 '+outlook[i].open+' 块':'需等通路';
+   label.classList.toggle('direct',!!outlook[i]?.open);
    buttonColors(preview,after?.color);
    if(after)token(preview,after.color,after.count);else preview.textContent='–';
   });
@@ -219,6 +242,7 @@
     // Fast-forward draws settled puzzle states instead of hundreds of
     // sprites, but uses the same reachability, slots and lock accounting.
     const instant=api.settle(state,speed>=FAST_MODE?Math.max(2,Math.floor(speed/10)):16);
+    if(instant.length&&speed<FAST_MODE)cue('contact',true);
     for(const job of instant)tiles[job.i]?.remove();
     repaintGate();save();ui();
     if(instant.length)pump();return;
@@ -251,7 +275,8 @@
    },()=>{
     if(stamp!==generation)return;
     pendingTiles.delete(job.i);flights--;slotInFlight[job.slot]--;
-    if(job.gateTile){gateInFlight--;repaintGate();}
+    if(job.gateTile){gateInFlight--;if(!state.lockLeft&&!gateInFlight)cue('fuse');repaintGate();}
+    if(!job.gateTile)cue('contact',true);
     ui();if(!flights)save();pump();
    });
    pump();
@@ -262,16 +287,26 @@
   pendingTiles.clear();slotInFlight.fill(0);notDeparted.fill(0);reserved.clear();fastFinish.clear();nextDeparture.fill(0);nextPad=0;
  }
  function tap(i){
+  userSound();const open=api.scout(state,{blocked:pendingTiles,holdGate:gateInFlight>0})[i];
   const previous=api.clone(state);
   if(!api.dispatch(state,i,reserved))return;
-  history.push(previous);save();ui();pump();
+  scoutText=open?.open?'已派出：目前能搬 '+open.open+' 块':'已派出等待队：先让其他颜色清出路';
+  cue(open?.open?'enter':'preview');history.push(previous);save();ui();pump();
+ }
+ function recall(i){
+  if(flights)return;
+  userSound();const previous=api.clone(state), result=api.recall(state,i);
+  if(!result)return;
+  history.push(previous);scoutText=api.COLORS[result.color].name+'队回到第 '+(result.col+1)+' 列队尾，腾出一个出发格';
+  cue('guard');save();ui();pump();
  }
  function start(index,restored){
-  stop();level=api.generate(index);history=[];
+  stop();level=api.generate(index);history=[];scoutText='';
   state=restored&&valid(restored,level)?restored:api.newState(level);
   redrawBoard();save();ui();pump();
  }
  function valid(s,l){
+  if(s.recallUsed!==undefined&&typeof s.recallUsed!=='boolean')return false;
   if(l.lock&&(s.gateVersion!==2||!Number.isInteger(s.lockLeft)||s.lockLeft<0||s.lockLeft>30||
      !Array.isArray(s.gate)||s.gate.length!==l.gate.length||!s.gate.every((i,k)=>i===l.gate[k])))return false;
   if(!l.lock&&s.lockLeft)return false;
@@ -296,6 +331,11 @@
   $('options').close();
   if(index!==level.index){const restored=selectedState(index);save();start(index,restored);}
  }
+ const soundButton=$('ant-audio');
+ function showSound(){soundButton.textContent=sound?'声音开':'声音关';soundButton.setAttribute('aria-pressed',String(!sound));}
+ soundButton.onclick=()=>{sound=!sound;try{localStorage.setItem(MUTE,sound?'1':'0');}catch(_){}
+  audio?.configure(sound);showSound();userSound();cue('click');};
+ showSound();
  $('settings').onclick=()=>{$('jump-number').value=level.index;$('options').showModal();};
  $('close-options').onclick=()=>$('options').close();
  $('jump-form').onsubmit=e=>{e.preventDefault();jump(Number($('jump-number').value));};
@@ -319,7 +359,7 @@
  $('speed-range').oninput=e=>changeSpeed(e.target.value);
  $('speed-value').onchange=e=>{changeSpeed(e.target.value);syncSpeedPicker();};
  for(const b of $('speed-presets').querySelectorAll('button'))b.onclick=()=>{changeSpeed(b.dataset.speed);$('speed-options').close();};
- $('undo').onclick=()=>{if(!history.length)return;stop();state=history.pop();redrawBoard();save();ui();pump();};
+ $('undo').onclick=()=>{if(!history.length)return;stop();state=history.pop();scoutText='';redrawBoard();save();ui();pump();};
  $('reset').onclick=()=>start(level.index);
  $('next').onclick=()=>{if(!flights&&state.left===0&&level.index<api.COUNT)start(level.index+1);};
  loadButtons();

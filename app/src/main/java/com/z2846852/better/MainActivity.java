@@ -36,15 +36,15 @@ public final class MainActivity extends Activity {
         card(root,"模拟定位 · 开发测试","地图选点 · 前台测试","location_test",R.drawable.game_kit_compass,0xFF78E6EA);
         header(root,"游戏库");
         card(root,"脉冲幻兽 · 数码宝贝","抽卡合成 · 五人编队 · 30 关自动战斗","puzzle_pulse",R.drawable.pulse_cards,0xFFC8A5FF);
-        card(root,"48 款离线小游戏","益智、消除、排序、休闲街机","webgames",R.drawable.game_kit_library,0xFF78E6EA);
-        card(root,"停车场挑战","100 关 · 所有车开走才过关","puzzle_parking",R.drawable.game_kit_navigation,0xFFFFD477);
-        card(root,"蚂蚁搬家","1,200 关 · 五个出发格 · 同色搬运","puzzle_ants",R.drawable.game_kit_boxes,0xFFF1A88E);
-        card(root,"推箱子挑战","滑动搬箱 · 随机关卡 · 可撤销","puzzle_shove",R.drawable.game_kit_boxes,0xFF84DEA7);
-        card(root,"1024 · 倾斜合成球","连续投球 · 障碍挑战","physics",R.drawable.game_kit_boxes,0xFF84DEA7);
+        card(root,"48 款离线小游戏","分类筛选 · 换个口味 · 触控说明","webgames",R.drawable.game_kit_library,0xFF78E6EA);
+        card(root,"停车场挑战","100 关 · 星标救援 · 找到真实挡路车","puzzle_parking",R.drawable.game_kit_navigation,0xFFFFD477);
+        card(root,"蚂蚁搬家","1,200 关 · 路线侦察 · 一次队伍召回","puzzle_ants",R.drawable.game_kit_boxes,0xFFF1A88E);
+        card(root,"推箱子挑战","三份仓库委托 · 滑动推箱 · 可撤销","puzzle_shove",R.drawable.game_kit_boxes,0xFF84DEA7);
+        card(root,"1024 · 倾斜合成球","定序试炼 · 交换球序 · 保留经典模式","physics",R.drawable.game_kit_boxes,0xFF84DEA7);
         card(root,"雷电 · 弹幕射击","火力升级 · 首领 · 连击","arcade",R.drawable.game_kit_navigation,0xFF89B9FF);
         header(root,"三维探索");
-        card(root,"后室 · 广角逃脱","双摇杆 · 迷宫 · 地图","maze",R.drawable.game_kit_compass,0xFFC9AEF8);
-        card(root,"无垠宇宙","缩放 · 漫游 · 星体收藏","orbit",R.drawable.game_kit_orbit,0xFFFFD477);
+        card(root,"后室 · 广角逃脱","三层远征 · 任选两台继电器开门","maze",R.drawable.game_kit_compass,0xFFC9AEF8);
+        card(root,"无垠宇宙","跨层测绘 · 自由漫游 · 保留星体收藏","orbit",R.drawable.game_kit_orbit,0xFFFFD477);
     }
     private void header(LinearLayout parent,String value){TextView t=text(value,14,Ui.MUTED,true);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(18);p.bottomMargin=dp(8);parent.addView(t,p);}
     private void card(LinearLayout root,String name,String description,String mode,int icon,int accent){

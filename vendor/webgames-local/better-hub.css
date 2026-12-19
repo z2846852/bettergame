@@ -1,0 +1,33 @@
+/* Better's local discovery shelf, only on the imported MIT catalog home. */
+#better-shelf{
+  border:1px solid rgba(174,196,230,.28);border-radius:16px;margin:1rem 0;padding:14px;
+  background:#14213b;color:#edf5ff;text-align:left;max-width:100%;
+}
+#better-shelf[hidden],#better-shelf [hidden]{display:none!important}
+#better-shelf h3{margin:0;font-size:1.05rem;letter-spacing:.02em}
+#better-shelf p{margin:.35rem 0;line-height:1.45;color:#c2d5ee;font-size:.87rem}
+#better-shelf .better-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between;margin:.65rem 0}
+#better-shelf .better-search{display:flex;gap:8px;align-items:center;flex:1;min-width:min(224px,100%)}
+#better-shelf input,#better-shelf button,#better-shelf a,#better-shelf select{min-height:44px;box-sizing:border-box;border-radius:10px}
+#better-shelf input{font:inherit;flex:1;min-width:0;width:100%;padding:8px 11px;color:#edf5ff;background:#0e1930;border:1px solid #637da8}
+#better-shelf button{cursor:pointer;border:1px solid #637da8;background:#233758;color:#fff;padding:8px 11px;font:inherit}
+#better-shelf button:hover,#better-shelf button:focus-visible{background:#365076}
+#better-shelf a:focus-visible,#better-shelf button:focus-visible,#better-shelf input:focus-visible{outline:2px solid #fbd57d;outline-offset:2px}
+#better-shelf .better-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:.6rem 0}
+#better-shelf a{display:flex;flex-direction:column;justify-content:center;text-decoration:none;color:#fff;border:1px solid #52698e;background:#1d2e4e;padding:9px;gap:2px;line-height:1.32}
+#better-shelf a:hover{background:#2a4266}
+#better-shelf a b{font-size:.93rem}
+#better-shelf small{font-size:.77rem;color:#c8dbf5;line-height:1.35}
+#better-shelf .better-recent{display:flex;gap:6px;flex-wrap:wrap;margin:.45rem 0}
+#better-shelf .better-recent a{min-height:44px;padding:6px 9px}
+#better-shelf .better-result{min-height:1.35rem}
+#games-grid .card[data-better-query="hide"]{display:none!important}
+@media(max-width:475px){
+  #better-shelf{padding:10px}
+  #better-shelf .better-picks{grid-template-columns:1fr}
+  #better-shelf .better-picks a{gap:6px;flex-direction:row;justify-content:space-between;align-items:center}
+  #better-shelf .better-picks small {text-align:right;max-width:55%}
+}
+#better-shelf .better-guide{margin-top:8px;border-top:1px solid #52698e;padding-top:8px}
+#better-shelf summary{cursor:pointer;padding:10px 2px;min-height:44px;box-sizing:border-box;color:#f2ddaa}
+#better-shelf select{flex:1;min-width:120px;max-width:100%;font:inherit;padding:6px;background:#1d2e4e;color:white;border:1px solid #637da8}

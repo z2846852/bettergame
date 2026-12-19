@@ -75,3 +75,23 @@ const home=fs.readFileSync(path.resolve(__dirname,'../app/src/main/java/com/z284
 const activity=fs.readFileSync(path.resolve(__dirname,'../app/src/main/java/com/z2846852/better/WebGamesActivity.java'),'utf8');
 assert.ok(home.includes('"puzzle_ants"')&&activity.includes('/assets/puzzles/ants/index.html'));
 console.log(game.COUNT+' unique, solver-verified boards; '+deadlocks+' real deadlocks in 240 bad-order trials.');
+
+{
+ // Old saves have no recallUsed flag. A waiting team can exit, not an active
+ // collector, and the transfer never changes tile inventory or lock counts.
+ const s=newState(fixture);
+ assert.deepEqual(game.scout(s),[{color:0,count:16,open:16},{color:1,count:1,open:0},null]);
+ assert.ok(dispatch(s,1));const before=game.clone(s);
+ assert.equal(game.canRecall(s,0),true);
+ const recalled=game.recall(s,0);assert.deepEqual(recalled,{col:1,color:1,count:1});
+ assert.equal(s.slots[0],null);assert.equal(s.left,before.left);
+ assert.deepEqual(s.board,before.board);assert.equal(s.lockLeft,before.lockLeft);
+ assert.equal(s.queues.flat().reduce((sum,team)=>sum+team.count,0),s.left);
+ assert.equal(game.recall(s,0),null);
+ assert.ok(dispatch(s,1));assert.equal(game.canRecall(s,0),false);
+ assert.equal(game.recall(s,0),null,'one recall per level');
+ assert.equal(game.clone(s).recallUsed,true);
+ const active=newState(fixture);dispatch(active,0);
+ assert.equal(game.recall(active,0),null,'active team cannot be recalled');
+}
+console.log('Ant nest: immediate reachability scout and one quota-preserving recall passed.');

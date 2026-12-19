@@ -19,6 +19,7 @@
     
     <script type="module" src="./src/main.js"></script>
     <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/shift.css" />
   </head>
   <body>
     <header id="brand">
@@ -82,6 +83,10 @@
 
         <div id="controls">
           <button id="new-level" type="button" class="primary">新关卡</button>
+          <button id="shift" type="button" aria-pressed="false">仓库考核</button>
+          <select id="shift-job" aria-label="仓库考核关卡" hidden>
+            <option value="0">双车道</option><option value="1">转角补给</option><option value="2">最后一班</option>
+          </select>
           <button id="reset" type="button" title="Shortcut: R">重置</button>
           <button id="undo" type="button" title="Shortcut: Z">撤销</button>
           <button id="redo" type="button" title="Shortcut: Y">重做</button>
@@ -91,14 +96,14 @@
           </button>
         </div>
 
-        <p id="status" role="status"></p>
+        <p id="status" role="status"></p><p id="shift-status" aria-live="polite" hidden></p>
       </section>
 
       <aside id="sidebar">
         <section class="card" aria-labelledby="howto-title">
           <h2 id="howto-title">玩法</h2>
           <p>
-            把每个箱子推到发光的格子上。一次推一格，不能拉箱子。卡住时可以撤销。
+            把每个箱子推到发光的格子上。橙色虚线表示箱子已进死角。仓库考核看推箱次数，空手走路不扣；看解法仍可通过，但不记纪录。
           </p>
           <ul id="input-hints">
             <li><strong>Keys</strong> - arrows or WASD walk and shove</li>
