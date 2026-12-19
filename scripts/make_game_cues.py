@@ -107,6 +107,28 @@ def clip(voices: list[tuple], seed: int, level: float) -> bytes:
             wav.writeframes(data)
         return out.getvalue()
 
+def warning_clip(pitches: list[tuple], length: float, amp: float) -> bytes:
+    # Two ascending pulses: short high response for an immediate dodge, a
+    # slower low register for boss arrival. Keep zero endpoints and headroom.
+    out = []
+    for i in range(round(SR*length)):
+        tt = i/SR
+        sample = 0.
+        for delay, dur, f0, f1 in pitches:
+            x = tt-delay
+            if x < 0 or x >= dur:
+                continue
+            u = x/dur
+            theta = 2*math.pi*(f0*x+(f1-f0)*x*x/(2*dur))
+            env = min(1., u/.12, (1-u)/.28)
+            sample += amp*env*(.79*math.sin(theta)+.21*math.sin(theta*2))
+        out.append(round(sample*32767))
+    with io.BytesIO() as stream:
+        with wave.open(stream, "wb") as wav:
+            wav.setparams((1,2,SR,0,"NONE","PCM"))
+            wav.writeframes(struct.pack("<"+"h"*len(out),*out))
+        return stream.getvalue()
+
 def make(root: Path):
     native = root/"app/src/main/assets/virus/cues"
     web = root/"app/src/main/assets/puzzles/pulse"
@@ -114,6 +136,11 @@ def make(root: Path):
     web.mkdir(parents=True,exist_ok=True)
     for i,(name,recipe) in enumerate(NATIVE.items()):
         (native/(name+".wav")).write_bytes(clip(recipe,310+i,.53 if "ready" in name else .58 if "success" in name else .50))
+    for name,pitches,length,amp in [
+        ("dodge_warning",[(.016,.085,740.,900.),(.117,.099,1030.,1330.)],.228,.48),
+        ("boss_arrival",[(.010,.140,185.,228.),(.160,.181,235.,303.)],.365,.52),
+    ]:
+        (native/(name+".wav")).write_bytes(warning_clip(pitches,length,amp))
     # The wrapper template is the authored top of audio.js before GENERATED marker.
     js = web/"audio.js"
     marker = "// GENERATED PULSE PCM BANK (scripts/make_game_cues.py):"
