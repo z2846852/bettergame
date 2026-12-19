@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "files": [
+    {
+      "file": "sector-0.mp4",
+      "kind": "sector",
+      "index": 0,
+      "seconds": 15,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 5475720
+    },
+    {
+      "file": "sector-1.mp4",
+      "kind": "sector",
+      "index": 1,
+      "seconds": 15,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 5491865
+    },
+    {
+      "file": "sector-2.mp4",
+      "kind": "sector",
+      "index": 2,
+      "seconds": 15,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 6776433
+    },
+    {
+      "file": "sector-3.mp4",
+      "kind": "sector",
+      "index": 3,
+      "seconds": 15,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 7034192
+    },
+    {
+      "file": "sector-4.mp4",
+      "kind": "sector",
+      "index": 4,
+      "seconds": 15,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 6515242
+    },
+    {
+      "file": "boss-0.mp4",
+      "kind": "boss",
+      "index": 0,
+      "seconds": 12,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 2080119
+    },
+    {
+      "file": "boss-1.mp4",
+      "kind": "boss",
+      "index": 1,
+      "seconds": 12,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 2124576
+    },
+    {
+      "file": "boss-2.mp4",
+      "kind": "boss",
+      "index": 2,
+      "seconds": 12,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 2201591
+    },
+    {
+      "file": "boss-3.mp4",
+      "kind": "boss",
+      "index": 3,
+      "seconds": 12,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 2390321
+    },
+    {
+      "file": "boss-4.mp4",
+      "kind": "boss",
+      "index": 4,
+      "seconds": 12,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 2623732
+    },
+    {
+      "file": "boss-5.mp4",
+      "kind": "boss",
+      "index": 5,
+      "seconds": 12,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 3569191
+    },
+    {
+      "file": "boss-6.mp4",
+      "kind": "boss",
+      "index": 6,
+      "seconds": 12,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 2185144
+    },
+    {
+      "file": "boss-7.mp4",
+      "kind": "boss",
+      "index": 7,
+      "seconds": 12,
+      "width": 1080,
+      "height": 1800,
+      "fps": 24,
+      "codec": "H.264 / yuv420p, no audio",
+      "bytes": 2078598
+    }
+  ],
+  "assetBytes": 50546724,
+  "generator": "scripts/make_virus_archive_briefings.py"
+}
