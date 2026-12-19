@@ -20,7 +20,9 @@ final class VirusModel {
     int damageSerial,counterSerial,lastDamage,dodgeWarningSerial,bossArrivalSerial,bossCastSerial;
     float counterGlow;
     static final class Virus {
-        float x,y,vx,vy,r,flash;
+        float x,y,vx,vy,r,flash,courseTime;
+        int course, escortGroup;
+        boolean escortSignal;
         int hp,maxHp,depth,color,type=0,shield=0,phase=0,bossKind=0,casts=0,passes=0; float skillClock=3,slow=0,warning=0,aimX,aimY;
         Virus(float x,float y,float vx,float vy,float r,int hp,int depth,int color){
             this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.r=r;
@@ -138,9 +140,15 @@ final class VirusModel {
         if(spawned%4==1)return SPLIT;
         return BASIC;
     }
-    void spawn(){spawn(0,1);}
-    private void spawn(int col,int n){
-        int formation=VirusBalance.route(level),row=volley,type=role(formation,col,row);
+    private int formationForNextSpawn(){
+        if(mode!=VirusBalance.NORMAL)return VirusBalance.route(level);
+        return VirusCampaign.formation(level,1+Math.min(2,spawned/waveSize()));
+    }
+    void spawn(){spawn(0,1,formationForNextSpawn());}
+    private void spawn(int col,int n,int formation){
+        int row=volley;
+        int type=level%5==0&&spawned==total-1?BOSS:mode==VirusBalance.NORMAL
+                ?VirusCampaign.role(level,formation,col,row,n,spawned):role(formation,col,row);
         int depth=type==SPLIT?(level>=12&&spawned%11==3?2:1):0;
         float r=type==BOSS?43:type==HEAVY?27:type==SPLIT?(depth==2?30:23):type==FAST?12:15;
         float speed=type==FAST?1.6f:type==HEAVY?.66f:type==BOSS?.55f:1;
@@ -156,6 +164,25 @@ final class VirusModel {
             case VirusBalance.FISSION: vx=slot%2==0?62:-62;drop=slot%2*42;break;
             case VirusBalance.FORT: x+=(row%2==0?1:-1)*20;vx=(row%2==0?-22:22);drop=col==0?0:35;break;
             case VirusBalance.ORBIT: vx=(row%2==0?1:-1)*(52+col*6);drop=col==0?74:Math.abs(u)*59;break;
+            case VirusCampaign.GATE:
+                // A visible empty side for the entire approaching line, alternating
+                // every two volleys. No hazardous wall is teleported onto the player.
+                x=(row/2%2==0?32f:143f)+188f*(slot+.5f)/n;
+                vx=row/2%2==0?8:-8;drop=5+col%2*20;break;
+            case VirusCampaign.CONVOY:
+                x=(row%2==0?110f:250f)+u*130;vx=row%2==0?24:-24;
+                drop=col*21;break;
+            case VirusCampaign.BRAID:
+                x=180f+u*278;vx=-Math.signum(u)*63f;
+                drop=slot%2*58;break;
+            case VirusCampaign.COMETS:
+                if(col==0)x=row%2==0?64f:296f;
+                else x+=row%2==0?23:-23;
+                vx=(row%2==0?1:-1)*(col==0?74:28);drop=col*25;break;
+            case VirusCampaign.GUARD:
+                x=180f+u*184;vx=row%2==0?-17:17;drop=col*13+(col==n-1?29:0);break;
+            case VirusCampaign.BLOOM:
+                x=180f+u*168;vx=u*63;drop=Math.abs(u)*94;break;
         }
         if(level==1&&mode==VirusBalance.NORMAL&&row==0&&n==3&&slot!=1){
             // One low-pressure practice wave: the first side targets reward sweeping
@@ -168,6 +195,15 @@ final class VirusModel {
         double hpScale=type==BOSS?1:.9+random.nextFloat()*.2;
         int hp=Math.max(1,(int)(VirusBalance.hp(level)*mult*VirusBalance.difficulty(mode)*VirusBalance.endlessScale(level)*hpScale));
         Virus v=new Virus(x,44-r-2-drop,vx,vy,r,hp,depth,TYPE_COLORS[type]);v.type=type;
+        if(formation==VirusCampaign.BRAID&&type!=BOSS){
+            // They visibly curve in and then peel out. Impulses are additive,
+            // so frost, repulsion, and collisions never get overwritten.
+            v.course=u<0?1:-1;
+        }
+        if(n>1&&(formation==VirusCampaign.CONVOY&&level>=11||formation==VirusCampaign.GUARD&&level>=13)&&type!=BOSS){
+            v.escortGroup=row+1;
+            v.escortSignal=type==HEALER||type==SUMMONER;
+        }
         if(type==SHIELD)v.shield=hp/2;
         if(type==BOSS){v.bossKind=VirusBoss.kind(level);v.color=VirusBoss.COLORS[v.bossKind];v.skillClock=.94f;if(v.bossKind==3)v.depth=2;}
         viruses.add(v);spawned++;
@@ -194,9 +230,12 @@ final class VirusModel {
         int n=spawned==0?VirusBalance.opening(level,mode):VirusBalance.batch(level,mode);
         n=Math.min(n,Math.min(end-spawned,VirusBalance.pressure(level,mode)-viruses.size()));
         if(n<=0||populationBudget()>MAX_VIRUSES-4){spawnClock=.24f;return;}
-        for(int i=0;i<n&&populationBudget()<=MAX_VIRUSES-4;i++)spawn(i,n);
+        int formation=formationForNextSpawn();
+        int row=volley;
+        for(int i=0;i<n&&populationBudget()<=MAX_VIRUSES-4;i++)spawn(i,n,formation);
         volley++;
-        spawnClock=VirusBalance.interval(level,wave(),mode);
+        spawnClock=VirusBalance.interval(level,wave(),mode)
+                *(mode==VirusBalance.NORMAL?VirusCampaign.beat(level,formation,row):1f);
         if(spawned==end&&end<total)spawnClock+=VirusBalance.waveBreath(level,mode);
         if(waveBefore!=wave())effect(FX_ENTRY,W/2,62,116,.48f,TYPE_COLORS[wave()]);
     }
@@ -263,6 +302,13 @@ final class VirusModel {
         viruses.remove(index);kills++;killSerial++;combo++;comboClock=1.5f;
         coins=(int)Math.min(Integer.MAX_VALUE,(long)coins+(v.type==BOSS?20:v.depth+1));score=(int)Math.min(Integer.MAX_VALUE,(long)score+v.maxHp+combo);peakCombo=Math.max(peakCombo,combo);shake=v.type==BOSS?.45f:v.depth>0?.10f:shake;
         if(v.type==BOSS)bossSerial++;
+        if(v.escortSignal){
+            for(Virus other:viruses){
+                if(other.escortGroup!=v.escortGroup)continue;
+                other.slow=Math.max(other.slow,1.3f);
+                if(other.y+other.r>=44)effect(FX_RING,other.x,other.y,other.r*3.1f,.42f,0xFF72F5CB);
+            }
+        }
         if(kills%12==0){boostSerial++;effect(FX_COMBO,shipX,shipY,112,.6f,0xFFFFD578);if((kills/12)%2==0)rateBoost=Math.max(rateBoost,3);else boost=Math.max(boost,3);}
         explode(v.x,v.y,v.color,v.type==BOSS?88:v.depth==2?40:v.depth==1?30:15);
         effect(v.type==BOSS?FX_BOSS_RUPTURE:FX_BLAST,v.x,v.y,v.type==BOSS?190:v.r*3.1f,v.type==BOSS?.70f:.34f,v.color);
@@ -447,6 +493,13 @@ final class VirusModel {
             if(v.type==HEALER&&v.skillClock<=0){v.skillClock=3;for(Virus o:viruses)if(o!=v&&Math.hypot(o.x-v.x,o.y-v.y)<100)o.hp=Math.min(o.maxHp,o.hp+Math.max(1,o.maxHp/15));}
             if(v.type==SUMMONER&&v.skillClock<=0&&v.casts<5&&viruses.size()<68){v.skillClock=5;v.casts++;minion(v,1,VirusBalance.hp(level)/2);}
             if(v.type==BOSS&&v.y+v.r>44&&v.y-v.r<H)bossTick(v,dt);
+            if(v.course!=0&&v.y+v.r>=44&&v.courseTime<2.1f){
+                v.courseTime+=dt;
+                if(Math.abs(v.vx)<114f){
+                    float bend=v.courseTime<.68f?21f:-91f;
+                    v.vx+=v.course*bend*dt*(v.slow>0?.45f:1f);
+                }
+            }
             v.slow=Math.max(0,v.slow-dt);float speed=v.slow>0?.48f:1;float mag=(float)Math.hypot(v.vx,v.vy);if(mag>250){v.vx*=250/mag;v.vy*=250/mag;}
             v.x+=v.vx*dt*speed;v.y+=v.vy*dt*speed;v.flash=Math.max(0,v.flash-dt);
             if(v.x<v.r){v.x=v.r;v.vx=Math.abs(v.vx);}

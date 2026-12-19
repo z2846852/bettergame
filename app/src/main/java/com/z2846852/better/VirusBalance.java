@@ -27,7 +27,9 @@ final class VirusBalance {
         int sector=(Math.max(level,1)-1)/5;
         return SECTORS[sector%SECTORS.length]+(level%5==0?VirusBoss.NAMES[VirusBoss.kind(level)]:FORMS[route(level)]);
     }
-    static String hint(int level){
+    static String hint(int level){return hint(level,NORMAL);}
+    static String hint(int level,int mode){
+        if(mode==NORMAL)return VirusCampaign.lesson(level);
         if(level==1)return "按住拖动，横扫成片的病毒";
         if(level==2)return "拖动追击，漏网病毒会再入场";
         if(level==3)return "红圈锁定时横移，躲开脉冲";
