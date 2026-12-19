@@ -1396,7 +1396,7 @@ public final class VirusActivity extends Activity {
     }
 
     public void settings() {
-        String[] labels = {"游戏震动", "游戏音效", "随机补给箱（关闭后固定奖励）", "连续失败辅助护盾", "极光机体与矢量特效", "简化动效", "跳过全部自动教程提示"};
+        String[] labels = {"游戏震动", "游戏音效", "随机补给箱（关闭后固定奖励）", "连续失败辅助护盾", "强化素材包（机体、武器、战场）", "简化动效", "跳过全部自动教程提示"};
         boolean[] checked = {hapticsPreference(), this.data.prefs.getBoolean("sound", true), this.data.randomRewards, this.data.assist, this.data.prefs.getBoolean("rasterPack", true), this.data.prefs.getBoolean("lessMotion", false), !guideHints()};
         new AlertDialog.Builder(this).setTitle("游戏设置").setMultiChoiceItems(labels, checked, (dialogInterface, i, z) -> toggleSetting(dialogInterface, i, z)).setNeutralButton("音量与试听", (dialogInterface, i) -> openVolumeSetting(dialogInterface, i)).setPositiveButton("关闭", (dialogInterface, i) -> saveSettings(dialogInterface, i)).show();
     }

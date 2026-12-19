@@ -66,7 +66,7 @@ final class VirusView extends View {
     VirusView(Context c,Listener listener,VirusAudio audio,boolean pack){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c,pack);platformTouchSlop=ViewConfiguration.get(c).getScaledTouchSlop();}
     void setShipSkin(int skin){shipSkin=skin;}
     void start(int level,int power,int rate,int side,int sideLevel){
-        model.start(level,power,rate,side,sideLevel);seenRelay=seenStage=seenTask=seenChallenge=seenCounter=0;lastHaptic=-1;relaunch();zone=VirusOrbit.chapter(level);planet=VirusOrbit.planet(zone);seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenDodge=seenArrival=seenCast=seenDamage=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
+        model.start(level,power,rate,side,sideLevel);seenRelay=seenStage=seenTask=seenChallenge=seenCounter=0;lastHaptic=-1;relaunch();zone=VirusOrbit.chapter(level);planet=VirusOrbit.planet(zone);art.prepareSector(zone);seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenDodge=seenArrival=seenCast=seenDamage=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
         accumulator=0;last=0;pointer=-1;shipTilt=0;suspended=false;invalidate();
     }
     void suspend(boolean value){suspended=value;prepareUntil=0;clearGesture(value);last=0;accumulator=0;invalidate();}
@@ -361,12 +361,15 @@ final class VirusView extends View {
     private void drawStage(Canvas c){
         vista.draw(c,model,motion);
         int nextZone=VirusOrbit.chapter(model.level);
-        if(nextZone!=zone){zone=nextZone;planet=VirusOrbit.planet(zone);}
+        if(nextZone!=zone){zone=nextZone;planet=VirusOrbit.planet(zone);art.prepareSector(zone);}
         if(planet!=null){
             float drift=motion?(float)Math.sin(model.time*.09f)*28:0;
             float parallax=motion?(180-model.shipX)*.048f:0;
             art.drawAlpha(c,planet,(model.level%2==1?279:83)+parallax,175+drift,429,290,0,156);
         }
+        // Preserve the old lightweight atmosphere when the material pack is
+        // disabled. The bundled layer is behind even the earliest threat marks.
+        if(art.drawSector(c))return;
         for(int i=0;i<75;i++){
             float x=5+(i*97%350),y=44+(i*149%556+(motion?model.time*(i%6==0?36:9):0))%556;
             color(i%6==0?0x99B0CCFF:0x595A7AA7);

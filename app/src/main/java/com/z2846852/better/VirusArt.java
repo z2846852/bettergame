@@ -25,15 +25,34 @@ final class VirusArt {
  static final int[] PACK_BG=new int[]{R.drawable.virus_pack_bg_black,R.drawable.virus_pack_bg_blue,R.drawable.virus_pack_bg_purple};
  private final Bitmap[] enemies,bosses,ships,weapons,fx,projectiles,backgrounds;
  private final Bitmap[] explosionAtlases=new Bitmap[4];
+ private final Context sectorAssets;
+ private final boolean rasterPack;
+ private Bitmap sectorFrame;
+ private int sectorIndex=-1;
+ private final RectF sectorBox=new RectF();
  private final Rect sourceRect=new Rect();
  final Bitmap background;
  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
  private final RectF dst=new RectF();
  VirusArt(Context c){this(c,true);}
- VirusArt(Context c,boolean pack){enemies=new Bitmap[ENEMY.length];bosses=new Bitmap[BOSS.length];
+ VirusArt(Context c,boolean pack){sectorAssets=c;rasterPack=pack;sectorBox.set(0,0,VirusModel.W,VirusModel.H);enemies=new Bitmap[ENEMY.length];bosses=new Bitmap[BOSS.length];
    for(int i=0;i<enemies.length;i++)enemies[i]=pack?VirusOrbit.germ(i,false):bitmap(c,ENEMY[i],128);
    for(int i=0;i<bosses.length;i++)bosses[i]=pack?VirusOrbit.germ(i,true):bitmap(c,BOSS[i],192);ships=new Bitmap[SHIPS.length];for(int i=0;i<ships.length;i++)ships[i]=shipPreview(c,i,pack);weapons=load(c,pack?PACK_WEAPON:WEAPON,96);fx=load(c,pack?PACK_FX:FX,128);projectiles=load(c,pack?PACK_PROJECTILES:PROJECTILES,96);backgrounds=load(c,pack?PACK_BG:new int[]{R.drawable.virus_backdrop,R.drawable.virus_bg_nebula,R.drawable.virus_bg_reactor},512);background=backgrounds[0];if(pack){for(int i=0;i<4;i++){Bitmap b=asset(c,"explosion_"+(i+1)+".png");if(b!=null&&b.getWidth()==768&&b.getHeight()==768)explosionAtlases[i]=b;}}}
  static Bitmap asset(Context c,String name){try(java.io.InputStream in=c.getAssets().open("virus/v5/"+name)){return BitmapFactory.decodeStream(in);}catch(java.io.IOException e){return null;}}
+ // A single transparent overlay is held at a time. The legacy stars/corners
+ // are used with the optional pack off or if an install lacks this bitmap.
+ void prepareSector(int index) {
+  if(!rasterPack||index==sectorIndex)return;
+  sectorIndex=index;sectorFrame=null;
+  try(java.io.InputStream in=sectorAssets.getAssets().open("virus/spectacle/sectors/sector-"+(index+1)+".png")) {
+   sectorFrame=BitmapFactory.decodeStream(in);
+  }catch(java.io.IOException ignored){}
+ }
+ boolean drawSector(Canvas c) {
+  if(sectorFrame==null)return false;
+  c.drawBitmap(sectorFrame,null,sectorBox,paint);
+  return true;
+ }
  static Bitmap shipPreview(Context c,int i,boolean pack){int index=skinIndex(i);if(pack&&index==0)return bitmap(c,R.drawable.virus_ship_aurora,320);Bitmap b=(pack||index==ARES)?asset(c,shipAsset(index)):null;if(b!=null)return b;int fallback=index==ARES?0:index;return bitmap(c,(pack?PACK_SHIP:SHIP)[fallback],128);}
  boolean drawBlast(Canvas c,float x,float y,float size,float progress,int variant){
   Bitmap atlas=explosionAtlases[Math.floorMod(variant,explosionAtlases.length)];if(atlas==null)return false;
