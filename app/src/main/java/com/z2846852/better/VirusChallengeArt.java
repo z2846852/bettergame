@@ -129,6 +129,7 @@ final class VirusChallengeArt {
         boolean won=s.phase==VirusStageChallenge.PHASE_REWARD;
         String label;
         if(!won) label="支援未触发 · 继续战斗";
+        else if(s.pendingBossReward) label=s.choice==VirusStageChallenge.CHOICE_ATTACK?"进攻已锁定 · 首领入场生效":"防守已锁定 · 首领入场生效";
         else if(s.kind==VirusStageChallenge.SWITCH && s.choice==VirusStageChallenge.CHOICE_ATTACK) label="前压成功 · 射速×2（3.5秒）";
         else if(s.kind==VirusStageChallenge.SWITCH && s.choice==VirusStageChallenge.CHOICE_DEFENSE) label="后撤成功 · 无敌 2.2 秒";
         else if(s.kind==VirusStageChallenge.CATCH) label="避开扫描 · 无敌 1.5 秒";

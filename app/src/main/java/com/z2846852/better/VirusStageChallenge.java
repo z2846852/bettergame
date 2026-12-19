@@ -14,7 +14,7 @@ final class VirusStageChallenge {
 
     int kind, phase, serial, lastEvent, direction, choice, attemptChoice;
     float x1, y1, x2, y2, radius, remaining, duration, progress;
-    boolean bossStage, choiceArmed;
+    boolean bossStage, choiceArmed, pendingBossReward;
     // One checkpoint per challenge even when a player repeatedly changes plans.
     boolean completedFirst;
     private int initialKills, initialDamageSerial;
@@ -38,7 +38,7 @@ final class VirusStageChallenge {
         phase = PHASE_IDLE;
         serial = lastEvent = direction = choice = attemptChoice = 0;
         x1 = x2 = y1 = y2 = radius = remaining = duration = progress = held = 0;
-        choiceArmed = completedFirst = false;
+        choiceArmed = completedFirst = pendingBossReward = false;
         initialKills = initialDamageSerial = 0;
     }
 

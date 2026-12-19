@@ -298,7 +298,10 @@ final class VirusView extends View {
             paint.setAlpha((int)((1-p)*255));paint.setStrokeWidth(i%3+1);
             c.drawLine(x+vx*p,y+vy*p,x+vx*p*.85f,y+vy*p*.85f,paint);
         }
-        if(p>.4f)text(c,win?"航道已清空":"信号中断",180,294,25,win?Ui.ACCENT:0xFFFFB28E,true);
+        if(p>.4f){
+            text(c,win?"航道已清空":"信号中断",180,294,25,win?Ui.ACCENT:0xFFFFB28E,true);
+            if(!win&&model.lastDamage!=VirusModel.DAMAGE_UNKNOWN)text(c,model.damageSummary(),180,317,14,Ui.INK,true);
+        }
     }
     private void drawStage(Canvas c){
         vista.draw(c,model,motion);
@@ -350,7 +353,10 @@ final class VirusView extends View {
                     +(model.rateBoost>0?"射速 "+(int)Math.ceil(model.rateBoost)+"s  ":"")
                     +(model.invulnerable>0?"无敌 "+(int)Math.ceil(model.invulnerable)+"s":"");
         }else if(model.link!=0){status=VirusGear.EVOLUTIONS[model.link]+" · 回流 "+model.recycleCount;}
-        text(c,status,175,36,10,enhanced?Ui.ACCENT:Ui.MUTED,true);
+        if(model.stageChallenge.pendingBossReward){
+            text(c,status,175,31,9,enhanced?Ui.ACCENT:Ui.MUTED,true);
+            text(c,"战术已锁定 · 首领入场生效",175,41,9,Ui.GOLD,true);
+        }else text(c,status,175,36,10,enhanced?Ui.ACCENT:Ui.MUTED,true);
         right(c,"护盾 "+model.shields+"   技能 "+model.skillCharges,351,15,11,model.shields<=0?0xFFFFAD90:Ui.ACCENT);
         boolean streak=model.combo>=3&&oy/scale<20;
         right(c,streak?model.combo+" 连击":"击破 "+model.kills,351,34,13,streak?Ui.GOLD:Ui.INK);

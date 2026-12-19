@@ -1135,7 +1135,8 @@ public final class VirusActivity extends Activity {
             refreshSkills();
             LinearLayout content = sheet(GOLD, false);
             final Dialog dialog = this.overlay;
-            label(content, "机体受损", 25, -854529);
+            label(content, source.model.damageSummary(), 25, -854529);
+            if(guideHints()&&!source.model.damageHint().isEmpty())label(content,source.model.damageHint(),13,ICE);
             label(content, "已击破 " + source.model.kills + " 只    ·    最高 " + source.model.peakCombo + " 连击", 14, ICE);
             label(content, "原地复活  /  本局仅一次", 16, GOLD);
             label(content, "保留战果，恢复 1 层护盾，获得 4 秒无敌和 3 秒双倍射速。", 14, -854529);
@@ -1230,7 +1231,10 @@ public final class VirusActivity extends Activity {
         if (mode == VirusBalance.ENDLESS) label(content, "完成 " + m.endlessCleared + " 波", 12, Ui.MUTED);
         if (!loot.isEmpty()) label(content, loot, 14, CYAN);
         if (win) label(content, cleared % 5 == 0 ? "晶体 +3   ·   核心 +1" : "晶体 +1", 13, ICE);
-        else if (guideHints()) label(content, VirusBalance.hint(m.level), 14, ICE);
+        else{
+            if(m.lastDamage!=VirusModel.DAMAGE_UNKNOWN)label(content,m.damageSummary(),14,ICE);
+            if(guideHints()&&!m.damageHint().isEmpty())label(content,m.damageHint(),13,Ui.MUTED);
+        }
         if (win && mode != VirusBalance.ENDLESS && selectedStage > cleared) {
             addNextStageCard(content, selectedStage);
         }

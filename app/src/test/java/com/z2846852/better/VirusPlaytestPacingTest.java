@@ -24,8 +24,54 @@ public final class VirusPlaytestPacingTest {
         m.aim(180,285);
         for(int i=0;i<85;i++)m.step(STEP);
         assertEquals(VirusStageChallenge.CHOICE_ATTACK,m.stageChallenge.choice);
-        assertTrue(m.rateBoost>0);
+        assertTrue(m.stageChallenge.pendingBossReward);
+        assertEquals(0f,m.rateBoost,0f);
+        for(int i=0;i<500;i++)m.step(STEP);
+        assertEquals(0f,m.rateBoost,0f);
+        m.bossAnnounced=true;
+        m.spawned=m.total-1;
+        m.spawnClock=0;
+        m.step(STEP);
+        assertTrue(m.viruses.stream().anyMatch(v->v.type==VirusModel.BOSS));
+        assertFalse(m.stageChallenge.pendingBossReward);
+        assertEquals(3.5f,m.rateBoost,0f);
         assertEquals(VirusModel.RUNNING,m.state);
+    }
+
+    @Test public void bossRewardSelectedAfterArrivalTakesEffectImmediately(){
+        VirusModel m=new VirusModel();
+        m.start(5,1,1,VirusModel.NONE,1);
+        m.spawned=m.total;
+        m.bossAnnounced=true;
+        m.shotClock=m.sideClock=100;
+        m.shipY=m.targetY=405;
+        m.relay.wave=3;
+        m.relay.age=2;
+        m.viruses.add(new VirusModel.Virus(180,90,0,0,25,1000,0,0xff887766));
+        for(int i=0;i<175;i++)m.step(STEP);
+        m.aim(180,549);
+        for(int i=0;i<80;i++)m.step(STEP);
+        assertEquals(VirusStageChallenge.CHOICE_DEFENSE,m.stageChallenge.choice);
+        assertFalse(m.stageChallenge.pendingBossReward);
+        assertTrue(m.invulnerable>0f);
+    }
+
+    @Test public void defeatBelongsToTheDamageActuallyTaken(){
+        for(int cause:new int[]{VirusModel.DAMAGE_PULSE,VirusModel.DAMAGE_CONTACT,VirusModel.DAMAGE_BOSS}){
+            VirusModel m=new VirusModel();
+            m.start(5,1,1,VirusModel.NONE,1);
+            m.shields=0;m.spawnClock=m.shotClock=100;
+            if(cause==VirusModel.DAMAGE_CONTACT)
+                m.viruses.add(new VirusModel.Virus(m.shipX,m.shipY,0,0,15,40,0,0xff8866ff));
+            else{
+                m.hazard(m.shipX,m.shipY,0,0,20,1,0,0,0xff8866ff);
+                m.hazards.get(0).pulse=cause==VirusModel.DAMAGE_PULSE;
+            }
+            m.step(STEP);
+            assertEquals(VirusModel.LOST,m.state);
+            assertEquals(cause,m.lastDamage);
+            assertEquals(cause==VirusModel.DAMAGE_PULSE,m.damageSummary().contains("红圈"));
+        }
     }
 
     @Test public void lateStragglerGetsAnotherPassButOnlyOnNormal(){
