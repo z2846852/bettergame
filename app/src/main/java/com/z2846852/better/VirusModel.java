@@ -17,7 +17,7 @@ final class VirusModel {
     final VirusRelay relay=new VirusRelay();
     final VirusStageChallenge stageChallenge=new VirusStageChallenge();
     static final int DAMAGE_UNKNOWN=0,DAMAGE_PULSE=1,DAMAGE_CONTACT=2,DAMAGE_BOSS=3;
-    int damageSerial,counterSerial,lastDamage;
+    int damageSerial,counterSerial,lastDamage,dodgeWarningSerial,bossArrivalSerial,bossCastSerial;
     float counterGlow;
     static final class Virus {
         float x,y,vx,vy,r,flash;
@@ -97,7 +97,7 @@ final class VirusModel {
         coins=score=kills=spawned=combo=0;hitSerial=killSerial=0;fireSerial=splitSerial=shieldSerial=skillSerial=warningSerial=boostSerial=0;java.util.Arrays.fill(weaponSerial,0);
         total=VirusBalance.count(this.level);spawnClock=VirusBalance.launchDelay(this.level,mode);shotClock=sideClock=time=comboClock=0;
         shipX=targetX=W/2;shipY=targetY=H-65;state=RUNNING;relay.start();stageChallenge.reset(this.level);
-        damageSerial=counterSerial=lastDamage=0;counterGlow=0;
+        damageSerial=counterSerial=lastDamage=dodgeWarningSerial=bossArrivalSerial=bossCastSerial=0;counterGlow=0;
     }
     void configure(int mode,int side2,int lv2,int coreBonus,boolean assist){
         this.mode=VirusBalance.limit(mode,0,4);this.side2=side2!=side&&unlock(side2)<=level?side2:NONE;side2Level=VirusBalance.limit(lv2,1,VirusBalance.MAX_UPGRADE);this.coreBonus=VirusBalance.limit(coreBonus,0,45);this.assist=assist;shields=assist?2:1;
@@ -177,7 +177,7 @@ final class VirusModel {
     void spawnBatch(){
         if(level%5==0&&spawned==total-1){
             if(!bossAnnounced){
-                bossAnnounced=true;bossAlert=1.25f;warningSerial++;
+                bossAnnounced=true;bossAlert=1.25f;warningSerial++;bossArrivalSerial++;
                 effect(FX_RING,W/2,54,168,bossAlert,VirusBoss.COLORS[VirusBoss.kind(level)]);
                 spawnClock=bossAlert;return;
             }
@@ -294,10 +294,12 @@ final class VirusModel {
         boolean hard=mode==VirusBalance.HARD||mode==VirusBalance.NIGHTMARE;
         float lead=VirusBalance.pulseLead(level,mode);
         float radius=level<=5?31:hard?44:37;
-        placePulse(shipX,shipY,radius,lead,mode==VirusBalance.NORMAL);
-        if(mode==VirusBalance.NIGHTMARE&&level>=6)
-            placePulse(shipX<180?shipX+103:shipX-103,shipY,26,lead,false);
-        warningSerial++;
+        if(hazards.size()<60){
+            placePulse(shipX,shipY,radius,lead,mode==VirusBalance.NORMAL);
+            if(mode==VirusBalance.NIGHTMARE&&level>=6)
+                placePulse(shipX<180?shipX+103:shipX-103,shipY,26,lead,false);
+            warningSerial++;dodgeWarningSerial++;
+        }
         pulseClock=level<=5?5.65f:hard?5.4f:7.5f;
     }
     void minion(Virus v,int count,int hp){
@@ -325,7 +327,7 @@ final class VirusModel {
             }
             v.skillClock=VirusBoss.interval(v.bossKind,enraged);return;
         }
-        if(v.skillClock<=0){warningSerial++;effect(FX_RING,v.x,v.y,v.r*3.3f,.94f,v.color);v.warning=.94f;v.aimX=shipX;v.aimY=shipY;}
+        if(v.skillClock<=0){warningSerial++;bossCastSerial++;effect(FX_RING,v.x,v.y,v.r*3.3f,.94f,v.color);v.warning=.94f;v.aimX=shipX;v.aimY=shipY;}
     }
     void synergy(float dt){
         if(link==0)return;linkClock-=dt;if(linkClock>0)return;linkClock=link==4?3.5f:2.4f;

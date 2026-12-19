@@ -1110,6 +1110,7 @@ public final class VirusActivity extends Activity {
     private void pauseGame() {
         this.paused = true;
         this.game.suspend(true);
+        this.audio.pause();
         this.pause.setText("继续");
         refreshSkills();
     }

@@ -13,7 +13,6 @@ import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.HapticFeedbackConstants;
 
 /** Campaign renderer; all combat and settlement decisions stay outside the drawing code. */
 final class VirusView extends View {
@@ -51,7 +50,7 @@ final class VirusView extends View {
     void relaunch(){closing=false;notified=false;finishTime=0;prepareUntil=0;clearGesture(false);last=0;accumulator=0;invalidate();}
     private long last;
     private float accumulator,scale=1,ox,oy,lastX,lastY;
-    private int pointer=-1,seenKill,seenBoss,seenHit,seenFire,seenSplit,seenShield,seenSkill,seenWarning,seenBoost,seenCrit,seenWave,shipSkin; private final int[] seenWeapons=new int[10]; private final VirusAudio audio; private final VirusArt art;
+    private int pointer=-1,seenKill,seenBoss,seenHit,seenFire,seenSplit,seenShield,seenSkill,seenDodge,seenArrival,seenCast,seenDamage,seenBoost,seenCrit,seenWave,shipSkin; private final int[] seenWeapons=new int[10]; private final VirusAudio audio; private final VirusArt art;
     private boolean suspended=true,notified=false,haptics=true;
     private static final long PREPARE_MS=1100;
     private long prepareUntil;
@@ -64,7 +63,7 @@ final class VirusView extends View {
     VirusView(Context c,Listener listener,VirusAudio audio,boolean pack){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c,pack);platformTouchSlop=ViewConfiguration.get(c).getScaledTouchSlop();}
     void setShipSkin(int skin){shipSkin=skin;}
     void start(int level,int power,int rate,int side,int sideLevel){
-        model.start(level,power,rate,side,sideLevel);seenRelay=seenStage=seenTask=seenChallenge=seenCounter=0;lastHaptic=-1;relaunch();zone=VirusOrbit.chapter(level);planet=VirusOrbit.planet(zone);seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenWarning=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
+        model.start(level,power,rate,side,sideLevel);seenRelay=seenStage=seenTask=seenChallenge=seenCounter=0;lastHaptic=-1;relaunch();zone=VirusOrbit.chapter(level);planet=VirusOrbit.planet(zone);seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenDodge=seenArrival=seenCast=seenDamage=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
         accumulator=0;last=0;pointer=-1;shipTilt=0;suspended=false;invalidate();
     }
     void suspend(boolean value){suspended=value;prepareUntil=0;clearGesture(value);last=0;accumulator=0;invalidate();}
@@ -94,40 +93,7 @@ final class VirusView extends View {
         }else if(!suspended&&model.state==VirusModel.RUNNING){
             if(last!=0)accumulator+=Math.min(.10f,(now-last)/1000f);
             while(accumulator>=STEP&&model.state==VirusModel.RUNNING){model.step(STEP);accumulator-=STEP;}
-            VirusRelay a=model.relay;
-            if(a.wave>0&&(seenTask!=a.wave||seenStage!=model.level||seenRelay!=a.serial)){
-                if(seenRelay!=a.serial){
-                    audio.play(VirusAudio.REWARD);
-                    if(haptics)performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                    lastHaptic=model.time;
-                }else if(seenTask>0)audio.play(VirusAudio.WAVE);
-                seenStage=model.level;seenTask=a.wave;seenRelay=a.serial;
-                post(()->{if(!released&&relayListener!=null)relayListener.run();});
-            }
-            VirusStageChallenge challenge=model.stageChallenge;
-            if(seenChallenge!=challenge.serial){
-                seenChallenge=challenge.serial;
-                switch(challenge.lastEvent){
-                    case VirusStageChallenge.EVENT_START:audio.event(VirusAudio.EVENT_READY,challenge.kind);break;
-                    case VirusStageChallenge.EVENT_CHECKPOINT:audio.play(VirusAudio.EVENT_CHECKPOINT);break;
-                    case VirusStageChallenge.EVENT_WON:audio.event(VirusAudio.EVENT_SUCCESS,challenge.kind);break;
-                    case VirusStageChallenge.EVENT_MISSED:audio.event(VirusAudio.EVENT_MISSED,challenge.kind);break;
-                    default:break;
-                }
-            }
-            if(seenCounter!=model.counterSerial){seenCounter=model.counterSerial;audio.play(VirusAudio.EVENT_COUNTER);}
-            if(seenFire!=model.fireSerial){seenFire=model.fireSerial;audio.play(VirusAudio.SHOT);}
-            if(seenHit!=model.hitSerial){seenHit=model.hitSerial;audio.play(VirusAudio.HIT);}
-            if(seenKill!=model.killSerial){if(motion)rememberPickup();seenKill=model.killSerial;audio.play(VirusAudio.POP);if(haptics&&model.time-lastHaptic>.18f){performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);lastHaptic=model.time;}}
-            if(seenSplit!=model.splitSerial){seenSplit=model.splitSerial;audio.play(VirusAudio.SPLIT);}
-            if(seenCrit!=model.critSerial){seenCrit=model.critSerial;audio.play(VirusAudio.CRIT);}
-            if(seenShield!=model.shieldSerial){seenShield=model.shieldSerial;audio.play(VirusAudio.SHIELD);}
-            if(seenSkill!=model.skillSerial){seenSkill=model.skillSerial;audio.play(VirusAudio.SKILL);}
-            if(seenWarning!=model.warningSerial){seenWarning=model.warningSerial;audio.play(VirusAudio.WARNING);}
-            if(seenBoost!=model.boostSerial){seenBoost=model.boostSerial;audio.play(VirusAudio.BOOST);}
-            if(seenWave!=model.endlessCleared){seenWave=model.endlessCleared;audio.play(VirusAudio.WAVE);}
-            if(seenBoss!=model.bossSerial){seenBoss=model.bossSerial;audio.play(VirusAudio.BOSS);if(haptics)performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);}
-            for(int i=1;i<seenWeapons.length;i++)if(seenWeapons[i]!=model.weaponSerial[i]){seenWeapons[i]=model.weaponSerial[i];audio.weapon(i);}
+            dispatchBattleEvents();
         }
         boolean win=model.state==VirusModel.WON;
         boolean done=win||model.state==VirusModel.LOST;
@@ -136,7 +102,7 @@ final class VirusView extends View {
                 closing=true;
                 clearGesture(false);
                 audio.play(win?VirusAudio.WIN:VirusAudio.LOSE);
-                if(haptics)performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                feel(win?VirusFeedback.WIN:VirusFeedback.LOSS);
             }else if(last!=0){
                 finishTime+=Math.min(.10f,(now-last)/1000f);
             }
@@ -232,6 +198,69 @@ final class VirusView extends View {
         }
         c.restore();
         if(!suspended&&!notified&&(done||model.state==VirusModel.RUNNING))postInvalidateOnAnimation();
+    }
+    private void feel(int event){
+        if(!haptics||event==VirusFeedback.NONE)return;
+        performHapticFeedback(VirusFeedback.androidFeedback(event,android.os.Build.VERSION.SDK_INT));
+        lastHaptic=model.time;
+    }
+    private void dispatchBattleEvents(){
+        boolean settles=model.state!=VirusModel.RUNNING;
+        boolean dodge=seenDodge!=model.dodgeWarningSerial;
+        boolean arrival=seenArrival!=model.bossArrivalSerial;
+        boolean cast=seenCast!=model.bossCastSerial;
+        boolean damage=seenDamage!=model.damageSerial;
+        boolean boss=seenBoss!=model.bossSerial;
+        boolean kill=seenKill!=model.killSerial;
+        seenDodge=model.dodgeWarningSerial;seenArrival=model.bossArrivalSerial;
+        seenCast=model.bossCastSerial;seenDamage=model.damageSerial;seenBoss=model.bossSerial;
+        // The first audible event in this frame wins the danger window. Settlement is
+        // one sound in onDraw, even when boss death, pop and win share the frame.
+        if(!settles){
+            if(dodge)audio.play(VirusAudio.DODGE_WARNING);
+            else if(cast)audio.play(VirusAudio.WARNING);
+            else if(arrival)audio.play(VirusAudio.BOSS_ARRIVAL);
+            if(boss)audio.play(VirusAudio.BOSS);
+        }
+        VirusRelay a=model.relay;
+        boolean reward=a.wave>0&&seenRelay!=a.serial;
+        if(a.wave>0&&(seenTask!=a.wave||seenStage!=model.level||reward)){
+            if(!settles){
+                if(reward)audio.play(VirusAudio.REWARD);
+                else if(seenTask>0)audio.play(VirusAudio.WAVE);
+            }
+            seenStage=model.level;seenTask=a.wave;seenRelay=a.serial;
+            post(()->{if(!released&&relayListener!=null)relayListener.run();});
+        }
+        VirusStageChallenge challenge=model.stageChallenge;
+        if(seenChallenge!=challenge.serial){
+            seenChallenge=challenge.serial;
+            if(!settles)switch(challenge.lastEvent){
+                case VirusStageChallenge.EVENT_START:audio.event(VirusAudio.EVENT_READY,challenge.kind);break;
+                case VirusStageChallenge.EVENT_CHECKPOINT:audio.play(VirusAudio.EVENT_CHECKPOINT);break;
+                case VirusStageChallenge.EVENT_WON:audio.event(VirusAudio.EVENT_SUCCESS,challenge.kind);break;
+                case VirusStageChallenge.EVENT_MISSED:audio.event(VirusAudio.EVENT_MISSED,challenge.kind);break;
+                default:break;
+            }
+        }
+        if(seenCounter!=model.counterSerial){seenCounter=model.counterSerial;if(!settles)audio.play(VirusAudio.EVENT_COUNTER);}
+        if(seenFire!=model.fireSerial){seenFire=model.fireSerial;if(!settles)audio.play(VirusAudio.SHOT);}
+        if(seenHit!=model.hitSerial){seenHit=model.hitSerial;if(!settles)audio.play(VirusAudio.HIT);}
+        if(kill){if(motion)rememberPickup();seenKill=model.killSerial;if(!settles)audio.play(VirusAudio.POP);}
+        if(seenSplit!=model.splitSerial){seenSplit=model.splitSerial;if(!settles)audio.play(VirusAudio.SPLIT);}
+        if(seenCrit!=model.critSerial){seenCrit=model.critSerial;if(!settles)audio.play(VirusAudio.CRIT);}
+        if(seenShield!=model.shieldSerial){seenShield=model.shieldSerial;if(!settles)audio.play(VirusAudio.SHIELD);}
+        if(seenSkill!=model.skillSerial){seenSkill=model.skillSerial;if(!settles)audio.play(VirusAudio.SKILL);}
+        if(seenBoost!=model.boostSerial){seenBoost=model.boostSerial;if(!settles)audio.play(VirusAudio.BOOST);}
+        if(seenWave!=model.endlessCleared){seenWave=model.endlessCleared;if(!settles)audio.play(VirusAudio.WAVE);}
+        int weapons=0;
+        for(int i=1;i<seenWeapons.length;i++)if(seenWeapons[i]!=model.weaponSerial[i]){
+            seenWeapons[i]=model.weaponSerial[i];weapons|=1<<i;
+        }
+        if(!settles){
+            if(weapons!=0)audio.weapons(weapons);
+            feel(VirusFeedback.combat(damage,dodge,boss,reward,kill&&model.time-lastHaptic>.18f));
+        }
     }
     private void drawRails(Canvas c,float gap){
         float y=-gap*.5f;
