@@ -365,6 +365,9 @@ public final class VirusActivity extends Activity {
         }
         LinearLayout tools = panel(this.menu);
         LinearLayout tabs = row(tools);
+        Button archive = btn(tabs, "战术影像", this::showTacticalArchive);
+        archive.setTextColor(ICE);
+        archive.setContentDescription("战术影像，查看离线战区与首领演示");
         btn(tabs, "涂装 · " + VirusArt.SHIPS[skin], () -> chooseSkin());
         Button more = btn(tabs, this.expanded ? "收起装备与补给  ▴" : "装备与补给  ▾", () -> toggleExpanded(scroll));
         if (this.data.claimed < this.data.milestones()) {
@@ -383,6 +386,11 @@ public final class VirusActivity extends Activity {
         Ui.primary(this.start);
         VirusChrome.launch(this.start);
         ((LinearLayout.LayoutParams) this.start.getLayoutParams()).weight = 1.45f;
+    }
+
+    private void showTacticalArchive() {
+        if (playing || overlay != null || isFinishing() || isDestroyed()) return;
+        VirusArchiveBriefings.show(this);
     }
 
     private void showRelayGuide(){
@@ -1521,6 +1529,7 @@ public final class VirusActivity extends Activity {
     }
     @Override
     protected void onPause() {
+        VirusArchiveBriefings.close(this);
         if (this.playing && !this.paused) {
             pauseGame();
         }

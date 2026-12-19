@@ -55,6 +55,8 @@ jobs:
         run: cp app/build/outputs/apk/debug/app-debug.apk better-game-lab.apk
       - name: Test full-offline APK migration and delta compatibility
         run: python3 scripts/test_apk_delta.py
+      - name: Verify complete offline Virus archive in the signed APK
+        run: python3 scripts/audit_virus_package.py --apk better-game-lab.apk --require-campaign --max-apk-mb 190 --output virus-pack-audit.json
       - name: Verify bundled games and build direct deltas
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,7 +67,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: better-game-lab-apk
-          path: better-game-lab.apk
+          path: |
+            better-game-lab.apk
+            virus-pack-audit.json
           if-no-files-found: error
       - name: Publish release
         env:
