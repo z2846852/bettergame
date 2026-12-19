@@ -49,6 +49,29 @@ function pause(b){
   if(!b)raf=requestAnimationFrame(frame);
 }
 function say(str){if(s)$('.fieldnote').textContent=str;}
+function showTactic(h, a){
+  if(h)s.forecast=h.phase==='warn'?h:h.phase==='resolve'?null:s.forecast;
+  if(s.forecast && !a[s.forecast.source]?.hp)s.forecast=null;
+  const q=$('.tacticcall'), hold=s.forecast;
+  app.querySelectorAll('.fighter').forEach(el=>{
+    const n=Number(el.id.slice(1));
+    el.classList.toggle('casterwarn',!!hold&&n===hold.source);
+    el.classList.toggle('forecast',!!hold&&hold.slots.includes(n)&&!!a[n]?.hp);
+  });
+  if(hold){
+    const names=hold.slots.filter(i=>a[i]?.hp).map(i=>C[a[i].id].name);
+    q.className='tacticcall warned';
+    q.innerHTML='<b>下回合 · '+hold.name+'</b><small>'+
+      (names.length?'瞄准 '+names.slice(0,2).join('、')+(names.length>2?' 等 '+names.length+' 人':''):'原目标均已退场')+
+      ' · '+ (hold.mode==='break'?'破甲可打断':hold.mode==='control'?'虚弱可打断':'护盾可承伤')+'</small>';
+  }else if(h?.phase==='resolve'){
+    const text={interrupted:'已打断',blocked:'护盾挡住了大部分伤害',evaded:'原目标已退场',landed:'命中'}[h.outcome];
+    q.className='tacticcall '+(h.outcome==='landed'?'warned':'settled');
+    q.innerHTML='<b>'+h.name+' · '+text+'</b>';
+  }else if(q.classList.contains('warned')&&q.querySelector('small')){
+    q.className='tacticcall settled';q.textContent='威胁已解除';
+  }
+}
 function setTarget(){
   app.querySelectorAll('.fighter.foe').forEach(e=>e.classList.toggle('target',s.focus&&e.id==='u'+s.target));
 }
@@ -108,7 +131,7 @@ function start(team,stage){
   const f=E.stageInfo(stage);
   const {btn,icon,spirit,pair,scene}=UI;
   s={team,stage,result,orders:[],index:0,units:result.start,paused:false,elapsed:0,
-    speed:savedSpeed,focus:f.options.some(focusSkills),target:5,last:0,duration:680,active:null};
+    speed:savedSpeed,focus:f.options.some(focusSkills),target:5,last:0,duration:680,active:null,forecast:null};
   s.hint=s.focus?'点敌人锁定目标，点守护灵施放':'点敌人看血量，点守护灵施放';
   const skill=id=>{
     const g=X.GUARDS[id];
@@ -125,7 +148,8 @@ function start(team,stage){
     '<div class="field">'+result.start.map(actor).join('')+
     '<div class="castbanner"><b>'+f.map.name+'</b><small>'+f.map.rule+'</small></div>'+
     '<div class="fx"></div><div class="readout" hidden></div></div>'+
-    '<section class="controls">'+pair('<b class="reserve"></b>','<p class="fieldnote">'+s.hint+'</p>')+
+    '<section class="controls">'+(f.tactic?'<div class="tacticcall" aria-live="polite"><b>'+f.tactic.name+'</b><small>'+f.tactic.alt+' · 留意下回合预警</small></div>':'')+
+    pair('<b class="reserve"></b>','<p class="fieldnote">'+s.hint+'</p>')+
     '<div class="docks">'+f.options.map(skill).join('')+'</div>'+
     '<div class="tools">'+btn('pause',icon('pause',16)+'暂停')+btn('speed',s.speed+'×')+
     btn('skip',icon('skip',16)+'跳过')+'</div></section></section>';
@@ -168,7 +192,7 @@ function prepare(){
     (ev.terrain?X.MAP[s.stage-1].name+'　':'')+(targets.length?targets.slice(0,2).map(t=>t.name).join(' · ')+(targets.length>2?' 等 '+targets.length+' 人':''):'蓄势')+'</small>';
   call.className='castbanner '+(good?'good':'bad')+(guard?' special':'');
   s.active={ev,actor,src,targets,guard,good,special,impacted:false};
-  s.duration=guard?940:special?650:490;
+  s.duration=ev.hazard?.phase==='resolve'?850:guard?940:special?650:490;
   updateDeck();
 }
 function tween(p){
@@ -209,7 +233,10 @@ function tween(p){
   }
   if(!a.impacted&&p>=.51){
     a.impacted=true;drawHealth(ev.units);
-    if(s.speed<4||guard)UI.ding(targets.some(t=>t.hit.type==='hit')?'hit':targets.some(t=>t.hit.type==='heal')?'life':'guard');
+    if($('.tacticcall'))showTactic(ev.hazard,ev.units);
+    if(ev.hazard?.phase==='warn') UI.ding('warn');
+    else if(ev.hazard?.phase==='resolve') UI.ding(ev.hazard.outcome==='landed'?'contact':'guard');
+    else if(s.speed<4||guard)UI.ding(targets.some(t=>t.hit.type==='hit')?'hit':targets.some(t=>t.hit.type==='heal')?'life':'guard');
     if(guard)say(s.hint);
   }
 }

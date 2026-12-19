@@ -92,7 +92,19 @@ function factor(stage,a,t,turn,own) {
     default:return 1;
   }
 }
-const api={MAP,GUARDS,options,mark,initial,factor};
+// Each tell names its counter and the row it actually affects. The first
+// warning is a regular action in rounds 1, 3, 5 ...; the next turn is the strike.
+// Only pre-existing stage-specific attacks are replaced, never player actions.
+const TACTICS={
+  6:{slot:5,mode:'break',aim:'lane',name:'海甲冲撞',tip:'锁定首领，用焚甲破掉蓄力甲；冲撞会瞄准右前排。',retry:'先点首领锁定，看到「蓄力」再用焚甲。',k:1.5,alt:'右前排'},
+  8:{slot:7,mode:'control',aim:'rearOne',name:'树冠猎击',tip:'猎手盯血量比例最低的后排。用星锁让后排猎手虚弱，或把能撑住的人放后排。',retry:'用星锁虚弱后排猎手；也可把站得住的人放在后排。',k:1.5,alt:'后排'},
+  12:{slot:5,mode:'cover',aim:'lane',name:'根须汲取',tip:'古树盯右前排。铁森先保护前排，生命损失越少，领主回得越少。',retry:'右前排放护甲队员，预警后再开铁森。',k:1.48,alt:'右前排',drain:true},
+  18:{slot:5,mode:'break',aim:'front',name:'冰甲碾压',tip:'看到冰甲蓄力就点首领，焚甲打断它的前排横扫。',retry:'焚甲留给首领冰甲，不要第一拍就用掉。',k:1.05,alt:'前排'},
+  24:{slot:5,mode:'cover',aim:'all',name:'砂暴震荡',tip:'首领压到半血后会预告全场砂暴。全队攒甲，或事后用黎明抬血。',retry:'半血前留一次黎明，等砂暴打完再补全队生命。',k:.57,alt:'全队',low:true},
+  30:{slot:5,mode:'control',aim:'rear',name:'日蚀反噬',tip:'第三回合起盯后排。锁定首领后用追焰虚弱，可打断这一击。',retry:'追焰别交给前排杂兵，等日蚀首领亮预警再锁定。',k:.78,alt:'后排',begin:3,drain:true}
+};
+const tactic=stage=>TACTICS[stage]||null;
+const api={MAP,GUARDS,options,mark,initial,factor,tactic};
 if(typeof module!=='undefined')module.exports=api;else root.Encounters=api;
 })(this);
 

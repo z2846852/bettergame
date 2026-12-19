@@ -7,6 +7,7 @@
 [下载 APK](https://github.com/z2846852/bettergame/releases/latest/download/better-game-lab.apk) · [发行历史](https://github.com/z2846852/bettergame/releases) · [构建进度](https://github.com/z2846852/bettergame/actions)
 
 ## 小游戏
+- [病毒大作战：战术分岔](docs/game-tactical-play.md)：普通航程现有三类可选战术、真实威胁预警、干净闪避反击及对应离线声画反馈。
 - [病毒大作战：星区航程](docs/virus-v5-play.md)：150 关、三星评级、首领预警、可选本地火力/复活/结算奖励；可重置第 1 关且保留原档。
 - [脉冲幻兽 · 数码宝贝](docs/pulse.md)：离线卡牌对战。拖动五人布阵，30 关地形与星章挑战，12 只原创守护灵可在战斗中点按助阵。
 - 病毒大作战 v4：病毒底部漏过后从顶部循环，保留血量；3倍初始生成量、批量入场、多弹道和24个新增特效/弹体/背景素材。详见 [高密度循环战斗](docs/virus-v4.md)。

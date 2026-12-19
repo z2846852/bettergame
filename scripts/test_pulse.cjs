@@ -175,12 +175,74 @@ assert.equal(played.size,12);
   // Same squad, same levels, opposite outcome with a well-timed shield break.
   const s=fixture(6);
   assert.equal(E.battle(s,6).win,false);
-  assert.equal(E.battle(s,6,casts(9)).win,true);
+  const timed=[{id:9,at:2,target:5},{id:9,at:9,target:6},{id:9,at:24,target:6}];
+  assert.equal(E.battle(s,6,timed).win,true);
   assert.equal(E.battle(s,6,casts(2)).win,false);
-  assert.equal(E.claim(s,6,casts(9)).first,true);
-  assert.equal(E.claim(s,6,casts(9)).first,false);
+  assert.equal(E.claim(s,6,timed).first,true);
+  assert.equal(E.claim(s,6,timed).first,false);
   saved(s);
   s.medals=[1,1,-1,7,3,null];
   assert.deepEqual(E.restore(JSON.stringify(s)).medals,[1,3]);
 }
 console.log('Pulse: 90 stage/guardian pairs, cooldown, targeting, replay, medal recovery and boss reversal passed.');
+
+function firstResolve(result) { return result.events.find(ev=>ev.hazard?.phase==='resolve'); }
+function guardAfterTell(s, stage, id, target=E.stageInfo(stage).tactic.slot) {
+  const current=E.battle(s,stage), index=current.events.findIndex(e=>e.hazard?.phase==='warn');
+  assert.ok(index>=0,'tell must occur');
+  const command={at:index+1,id,target}, next=E.battle(s,stage,[command]);
+  assert.deepEqual(next.events.slice(0,index+1),current.events.slice(0,index+1));
+  assert.equal(next.used,1);
+  return {current,next,warning:current.events[index]};
+}
+{
+  const s=fixture(6), {current,next,warning}=guardAfterTell(s,6,9);
+  assert.deepEqual(warning.hazard.slots,[1]);
+  assert.equal(firstResolve(current).hazard.outcome,'landed');
+  assert.equal(firstResolve(next).hazard.outcome,'interrupted');
+  assert.deepEqual(firstResolve(next).hits,[]);
+  assert.equal(firstResolve(guardAfterTell(s,6,9,6).next).hazard.outcome,'landed');
+}
+{
+  const s=fixture(8), {current,next,warning}=guardAfterTell(s,8,3);
+  assert.ok(warning.hazard.slots.every(slot=>slot>=2&&slot<5));
+  assert.equal(firstResolve(current).hazard.outcome,'landed');
+  assert.equal(firstResolve(next).hazard.outcome,'interrupted');
+}
+{
+  const s=fixture(12), {current,next}=guardAfterTell(s,12,5);
+  const raw=firstResolve(current), covered=firstResolve(next);
+  assert.equal(covered.hazard.outcome,'blocked');
+  assert.ok(covered.hits.find(h=>h.type==='hit').value < raw.hits.find(h=>h.type==='hit').value);
+  assert.ok((covered.hits.find(h=>h.type==='heal')?.value||0) < raw.hits.find(h=>h.type==='heal').value);
+  // Arg roles are not just decoration: swapping the right front card changes
+  // the actual target HP and damage situation at the same marked board slot.
+  assert.ok(E.equip(s,3,1));
+  const turn=firstResolve(E.battle(s,12));
+  assert.equal(turn.units[1].id,3);
+  assert.notEqual(turn.units[1].hp,raw.units[1].hp);
+}
+for(const n of [6,8,12,18,24,30]){
+  const s=fixture(n);
+  // A few levels of range make sure conditional late-phase tells are covered.
+  let count=0;
+  for(let step=0;step<8;step++){
+    for(const id of s.team)s.cards[id].level=Math.min(E.MAX_LEVEL,n+1+step);
+    const r=E.battle(s,n);
+    let pending=null;
+    for(const e of r.events){
+      if(e.hazard?.phase==='warn'){assert.ok(!pending);pending=e;count++;}
+      if(e.hazard?.phase==='resolve'){
+        assert.ok(pending&&e.turn===pending.turn+1);
+        assert.deepEqual(e.hazard.slots,pending.hazard.slots);
+        assert.ok(['interrupted','blocked','landed','evaded'].includes(e.hazard.outcome));
+        pending=null;
+      }
+    }
+  }
+  assert.ok(count>0,'tells at stage '+n);
+}
+console.log('Pulse: six encounter tells, locked positions, deterministic replay, targeted interruption, formation and shield outcomes passed.');
+
+// The normal Pulse CI entry also audits the integrated cue assets.
+require('./test_game_cues.cjs');

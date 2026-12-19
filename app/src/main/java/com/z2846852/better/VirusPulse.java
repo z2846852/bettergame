@@ -22,12 +22,13 @@ final class VirusPulse {
                 c.drawLine(h.r-4,0,h.r+5,0,brush);c.rotate(90);
             }
             if(h.r>=30){
-                float x=Math.max(29-h.x,Math.min(331-h.x,0));
+                float half=h.counterPulse?59:26;
+                float x=Math.max(half+3-h.x,Math.min(357-half-h.x,0));
                 float y=h.y-h.r<92?h.r+33:-h.r-33;
                 brush.setStyle(Paint.Style.FILL);brush.setColor(0xE4871634);
-                c.drawRoundRect(x-26,y-10,x+26,y+10,9,9,brush);
+                c.drawRoundRect(x-half,y-10,x+half,y+10,9,9,brush);
                 brush.setTextAlign(Paint.Align.CENTER);brush.setTextSize(12);brush.setColor(0xFFFFE7AB);
-                c.drawText("快闪开",x,y+4,brush);
+                c.drawText(h.counterPulse?"闪出圈 · 可反击":"快闪开",x,y+4,brush);
             }
         }else c.drawCircle(0,0,h.r*Math.max(0,h.life/.24f),brush);
         c.restore();brush.setStyle(Paint.Style.FILL);

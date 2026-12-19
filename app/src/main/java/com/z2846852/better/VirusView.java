@@ -24,6 +24,9 @@ final class VirusView extends View {
     private boolean motion=android.os.Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();
     private final VirusSky vista=new VirusSky();
     private final VirusRelayArt relayArt=new VirusRelayArt();
+    private final VirusBossIntentArt bossIntent=new VirusBossIntentArt();
+    private final VirusChallengeArt challengeArt=new VirusChallengeArt();
+    private int seenChallenge,seenCounter;
     private int seenRelay,seenStage,seenTask;
     private float lastHaptic=-1,downX,downY;
     private boolean tap;
@@ -52,7 +55,7 @@ final class VirusView extends View {
     VirusView(Context c,Listener listener,VirusAudio audio,boolean pack){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c,pack);}
     void setShipSkin(int skin){shipSkin=skin;}
     void start(int level,int power,int rate,int side,int sideLevel){
-        model.start(level,power,rate,side,sideLevel);seenRelay=seenStage=seenTask=0;lastHaptic=-1;relaunch();zone=VirusOrbit.chapter(level);planet=VirusOrbit.planet(zone);seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenWarning=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
+        model.start(level,power,rate,side,sideLevel);seenRelay=seenStage=seenTask=seenChallenge=seenCounter=0;lastHaptic=-1;relaunch();zone=VirusOrbit.chapter(level);planet=VirusOrbit.planet(zone);seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenWarning=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
         accumulator=0;last=0;pointer=-1;shipTilt=0;suspended=false;invalidate();
     }
     void suspend(boolean value){suspended=value;tap=false;pointer=-1;last=0;accumulator=0;invalidate();}
@@ -83,6 +86,18 @@ final class VirusView extends View {
                 seenStage=model.level;seenTask=a.wave;seenRelay=a.serial;
                 post(()->{if(!released&&relayListener!=null)relayListener.run();});
             }
+            VirusStageChallenge challenge=model.stageChallenge;
+            if(seenChallenge!=challenge.serial){
+                seenChallenge=challenge.serial;
+                switch(challenge.lastEvent){
+                    case VirusStageChallenge.EVENT_START:audio.event(VirusAudio.EVENT_READY,challenge.kind);break;
+                    case VirusStageChallenge.EVENT_CHECKPOINT:audio.play(VirusAudio.EVENT_CHECKPOINT);break;
+                    case VirusStageChallenge.EVENT_WON:audio.event(VirusAudio.EVENT_SUCCESS,challenge.kind);break;
+                    case VirusStageChallenge.EVENT_MISSED:audio.event(VirusAudio.EVENT_MISSED,challenge.kind);break;
+                    default:break;
+                }
+            }
+            if(seenCounter!=model.counterSerial){seenCounter=model.counterSerial;audio.play(VirusAudio.EVENT_COUNTER);}
             if(seenFire!=model.fireSerial){seenFire=model.fireSerial;audio.play(VirusAudio.SHOT);}
             if(seenHit!=model.hitSerial){seenHit=model.hitSerial;audio.play(VirusAudio.HIT);}
             if(seenKill!=model.killSerial){if(motion)rememberPickup();seenKill=model.killSerial;audio.play(VirusAudio.POP);if(haptics&&model.time-lastHaptic>.18f){performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);lastHaptic=model.time;}}
@@ -117,6 +132,11 @@ final class VirusView extends View {
         drawStage(c);
         if(done)c.saveLayerAlpha(0,0,360,600,(int)(Math.max(0,1-2*finishTime)*255));
         for(VirusModel.Fx f:model.fx)if(f.kind==VirusModel.FX_GRAVITY||f.kind==VirusModel.FX_FROST||f.kind==VirusModel.FX_ENTRY||f.kind==VirusModel.FX_RING)drawFx(c,f);
+        if(!done){
+            for(VirusModel.Virus v:model.viruses)
+                if(v.type==VirusModel.BOSS&&v.warning>0)bossIntent.drawBossIntent(c,v,motion);
+            if(model.mode==VirusBalance.NORMAL)challengeArt.drawUnder(c,model.stageChallenge,motion);
+        }
         relayArt.under(c,model,motion);
         if(motion&&model.time-lastPickup<.5f)drawPickup(c);
         for(VirusModel.Shot s:model.shots){
@@ -144,6 +164,13 @@ final class VirusView extends View {
         for(VirusModel.Hazard h:model.hazards)if(h.pulse)VirusPulse.draw(c,h,paint);
         if(done){c.restore();drawFinish(c,win);}else drawShip(c);
         drawHud(c);
+        if(!done&&model.mode==VirusBalance.NORMAL){
+            challengeArt.drawOver(c,model.stageChallenge,motion);
+            if(model.counterGlow>0){
+                color(0xE7193B51);c.drawRoundRect(111,556,249,581,9,9,paint);
+                text(c,"干净闪避  ·  反击弹",180,573,13,0xFFB8F7FF,true);
+            }
+        }
         if(!done&&model.bossAlert>0){
             color(0xE3415534);
             c.drawRoundRect(59,56,301,95,12,12,paint);
@@ -346,11 +373,6 @@ final class VirusView extends View {
         float radius=v.r+8+v.warning*10;
         color(0xffff826e);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);
         c.drawCircle(v.x,v.y,radius,paint);
-        if(v.bossKind==0){
-            paint.setStrokeWidth(19);paint.setColor(0x46ff6152);c.drawLine(v.x,v.y,v.aimX,v.aimY,paint);
-            paint.setStrokeWidth(2);paint.setColor(0xffff8861);c.drawLine(v.x,v.y,v.aimX,v.aimY,paint);
-            c.drawCircle(v.aimX,v.aimY,13,paint);
-        }
         float x=VirusModel.clamp(v.x,54,306),y=v.y-radius>74?v.y-radius-15:v.y+radius+15;
         color(0xec6a1939);c.drawRoundRect(x-42,y-11,x+42,y+11,11,11,paint);
         String cast=v.bossKind==6&&v.casts>=4?"定向抛射":BOSS_CASTS[v.bossKind];

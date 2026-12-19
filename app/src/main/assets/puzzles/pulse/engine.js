@@ -134,7 +134,7 @@
       if (leader) { scaled.max=Math.round(scaled.max*1.55); scaled.atk=Math.round(scaled.atk*1.18); }
       return {id,leader,...scaled};
     });
-    return {stage,boss,enemies,map:X.MAP[stage-1],options:X.options(stage),chapter:chapters[Math.floor((stage-1)/6)]};
+    return {stage,boss,enemies,map:X.MAP[stage-1],options:X.options(stage),tactic:X.tactic(stage),chapter:chapters[Math.floor((stage-1)/6)]};
   }
   function rewards(stage,first) {
     const bonus = stage%6===0 ? 2 : 1;
@@ -158,7 +158,8 @@
     const snapshot = ()=>units.map(x=>({...x}));
     X.initial(stage,allies,foes);
     const start=snapshot();
-    let used=0, ready=0;
+    let used=0, ready=0, pending=null;
+    const tactics={warned:0, interrupted:0, blocked:0, landed:0, evaded:0};
     function invoke(){
       const order=commands[used];
       if(!order || used>=3 || order.at!==events.length || events.length<ready ||
@@ -191,6 +192,7 @@
         });break;
         case 'bolt':strike(selected,g.k);weak(selected);break;
         case 'pierce':
+          if(pending?.source===selected.slot && pending.mode==='break')pending.broken=true;
           if(selected.shield){selected.shield=0;hits.push({slot:selected.slot,type:'break'});}
           strike(selected,g.k);break;
         case 'snipe': strike(lowest(back.length?back:all),g.k);break;
@@ -209,7 +211,7 @@
       const tanks=all.filter(front), line=tanks.length?tanks:all, rear=all.filter(t=>!front(t));
       const focus=line.find(x=>x.slot%5===a.slot%2) || line[0];
       const threat=all.reduce((x,y)=>x.atk>=y.atk?x:y);
-      const power=a.atk * (a.weak ? .5 : 1), hits=[];
+      const wasWeak=a.weak, power=a.atk * (wasWeak ? .5 : 1), hits=[];
       a.weak=false;
       const hit=(t,k)=>{
         if(stage===28&&t.shield>0) {t.shield=0;hits.push({slot:t.slot,type:'break'});}
@@ -232,6 +234,26 @@
       const weaken=t=>{
         if (alive(t)) { t.weak=true; hits.push({slot:t.slot,type:'weak'}); }
       };
+      const t=info.tactic;
+      if(t && a.slot===t.slot && pending && turns>pending.turn){
+        const promised=pending;pending=null;
+        const victims=promised.slots.map(slot=>units[slot]).filter(alive);
+        const interrupted=(t.mode==='break'&&promised.broken)||(t.mode==='control'&&wasWeak);
+        let outcome=interrupted?'interrupted':victims.length?'landed':'evaded';
+        if(outcome==='landed'){
+          victims.forEach(v=>hit(v,t.k));
+          const lost=hits.reduce((n,h)=>n+(h.value||0),0);
+          const absorbed=hits.reduce((n,h)=>n+(h.absorbed||0),0);
+          if(absorbed>0&&absorbed>=lost)outcome='blocked';
+          // Drain only from actual HP lost, never from a shield.
+          const recover=t.drain ? Math.min(a.max-a.hp,Math.floor(lost*.55)) : 0;
+          if(recover){a.hp+=recover;hits.push({slot:a.slot,type:'heal',value:recover});}
+        }
+        tactics[outcome]++;
+        events.push({turn:turns,actor:a.slot,skill:t.name,hits,units:snapshot(),
+          hazard:{...promised,phase:'resolve',outcome}});
+        return;
+      }
       const hurt=own.some(x=>x.hp<x.max);
       let skill = turns%2===1;
       if (a.id===2) skill=hurt;
@@ -254,6 +276,7 @@
           heal(t,.98);
         }); break;
         case 9:
+          if(pending?.source===focus.slot && pending.mode==='break')pending.broken=true;
           if (focus.shield) { focus.shield=0; hits.push({slot:focus.slot,type:'break'}); }
           hit(focus,1.7); break;
         case 10: { const t=lowest(all); hit(t,t.hp<t.max/2?2.8:1.4); break; }
@@ -272,7 +295,23 @@
       if(stage===27 && enemy && dealt.some(h=>units[h.slot].weak))heal(a,.55);
       if(stage===29 && !enemy && dealt.some(h=>!alive(units[h.slot])))own.filter(alive).forEach(t=>heal(t,.48));
       if(stage===30 && leader && a.hp*2<a.max)heal(a,.6);
-      events.push({turn:turns,actor:a.slot,terrain:hits.length>effectStart,skill:skill?CARDS[a.id].skill:'普攻',hits,units:snapshot()});
+      let hazard;
+      if(t && a.slot===t.slot && turns%2===1 && (!t.begin||turns>=t.begin) && (!t.low || a.hp*2<a.max)){
+        // Announce AFTER the normal action so a defeated target is never forecast.
+        const survivors=targets.filter(alive), foreground=survivors.filter(front);
+        const background=survivors.filter(u=>!front(u));
+        const chosen=t.aim==='all'?survivors:t.aim==='rear'?(background.length?background:survivors):
+          t.aim==='rearOne'?(survivors.length?[lowest(background.length?background:survivors)]:[]):
+          t.aim==='front'?(foreground.length?foreground:survivors):
+          [foreground.find(u=>u.slot%5===1)||foreground[0]||survivors[0]].filter(Boolean);
+        if(chosen.length){
+          if(t.mode==='break')shield(a,.45);
+          pending={turn:turns,source:a.slot,slots:chosen.map(u=>u.slot),name:t.name,tip:t.tip,mode:t.mode};
+          hazard={...pending,phase:'warn'};
+          tactics.warned++;
+        }
+      }
+      events.push({turn:turns,actor:a.slot,terrain:hits.length>effectStart,skill:skill?CARDS[a.id].skill:'普攻',hits,units:snapshot(),...(hazard?{hazard}:{})});
     }
     while (turns<MAX_TURNS && allies.some(alive) && foes.some(alive)) {
       ++turns;
@@ -286,7 +325,7 @@
       }
     }
     const win=!foes.some(alive), mastery=win&&X.mark(stage,turns,units);
-    return {stage,start,events,turns,win,mastery,used,ready,timeout:allies.some(alive)&&foes.some(alive)};
+    return {stage,start,events,turns,win,mastery,used,ready,tactics,timeout:allies.some(alive)&&foes.some(alive)};
   }
   function claim(s,stage,commands=[]) {
     const result=battle(s,stage,commands);

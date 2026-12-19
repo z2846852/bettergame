@@ -18,6 +18,7 @@ try {
   sound=localStorage.getItem(KEY+'.audio')!=='0';
 }catch(_){readable=false;}
 if(!team)team=E.create();
+window.PulseAudio?.configure(sound);
 // An explicitly picked reserve can be deployed with one tap on the destination.
 const DEPLOY_RESERVE=-2;
 let selected=team.team[0], stage=Math.min(team.cleared+1,E.MAX_STAGE), tab=0, slot=-1;
@@ -67,6 +68,7 @@ function save(){
 }
 function ding(kind='click'){
   if(!sound || document.hidden)return;
+  if(window.PulseAudio){window.PulseAudio.play(kind);return;}
   try {
     const A=window.AudioContext||window.webkitAudioContext;
     if(!A)return;
@@ -124,6 +126,9 @@ function world(){
     return btn('stage:'+k, (locked?icon('lock',15):k===stage?pad(k):medal(k)?icon('star',17):icon('check',16)),
        'node '+(stage===k?'current ':'')+(medal(k)?'won ':'')+(j===5?'boss':''),locked,'第'+k+'关');
   }).join('');
+  const forecast=f.tactic?'<section class="recon">'+
+    '<div><small>战前侦察 · '+f.tactic.alt+'</small><b>'+f.tactic.name+'</b></div>'+
+    '<p>'+f.tactic.tip+'</p></section>':'';
   const rivals=f.enemies.map(u=>btn('enemy:'+u.id,spirit(u.id)+(u.leader?icon('crown',16):''),
     'enemy'+(u.leader?' boss':''),false,cards[u.id].name+' '+cards[u.id].role)).join('');
   return '<section class="world" style="--tone:'+spirits[f.enemies[0].id].color+'">'+scene(ch)+
@@ -132,7 +137,7 @@ function world(){
     '<div class="worldbottom"><div class="titleblock"><small>'+(f.boss?'首领挑战':'第 '+pad(stage)+' 关')+'　/　'+pad(30)+'</small>'+
       '<h1>'+f.map.name+'</h1></div><div class="rivals">'+rivals+'</div></div>'+
     '<div class="rail">'+rail+'</div></section>'+
-    '<section class="mission">'+pair('<div><p>'+f.map.rule+'</p><small class="'+(medal(stage)?'earned':'')+'">'+icon('star',14)+(medal(stage)?' 已获星章 · ':' 星章 · ')+f.map.challenge+'胜利</small></div>',btn('rule',icon('info',20),'iconbutton',false,'查看战场规则'))+'</section>'+
+    '<section class="mission">'+pair('<div><p>'+f.map.rule+'</p><small class="'+(medal(stage)?'earned':'')+'">'+icon('star',14)+(medal(stage)?' 已获星章 · ':' 星章 · ')+f.map.challenge+'胜利</small></div>',btn('rule',icon('info',20),'iconbutton',false,'查看战场规则'))+'</section>'+forecast+
     '<section class="party">'+pair('<h3>出战阵容</h3>',btn('nav:1','调整队伍 '+icon('next',14),'link'))+deck()+'</section>'+
     '<section class="commandbar">'+pair('<h3>本关守护灵</h3>',btn('rule','战斗中点按释放 '+icon('next',14),'link'))+
     '<div class="guardset">'+f.options.map(id=>btn('guard:'+id,spirit(id)+'<b>'+spirits[id].skill+'</b>','preview')).join('')+'</div></section>'+
@@ -153,7 +158,7 @@ function detailGuard(id){
 }
 function help(){
   const f=E.stageInfo(stage);
-  modal(head(f.map.name)+'<p>'+f.map.rule+'</p>'+f.options.map(detailGuard).join('')+
+  modal(head(f.map.name)+'<p>'+f.map.rule+'</p>'+(f.tactic?'<p><b>'+f.tactic.name+'：</b>'+f.tactic.tip+'</p>':'')+f.options.map(detailGuard).join('')+
     '<p>自动战斗。追焰、焚甲、连电可先点敌人锁定目标。其他守护技按描述自动选人，不受地形影响。每六次队员行动后充能，至多施放三次。第九回合起双方伤害递增，十六回合内击败全体敌人获胜。</p>'+
     row(btn('dismiss','知道了','primary')));
 }
@@ -236,17 +241,20 @@ window.PulseField.mount({app,btn,icon,spirit,scene,coins,gems,row,pair,ding,toas
     const result=session.result, open=stage<E.MAX_STAGE, m=E.stageInfo(stage).map;
     const biggest=result.events.filter(ev=>ev.actor<5).map(ev=>({ev,n:ev.hits.reduce((sum,h)=>sum+(h.type==='hit'?h.value:0),0)})).sort((a,b)=>b.n-a.n)[0];
     const name=biggest&&(biggest.ev.spirit!==undefined?spirits[biggest.ev.spirit].name:cards[result.start[biggest.ev.actor].id].name);
-    const hint=team.team.some(id=>team.cards[id].level<E.MAX_LEVEL&&E.levelCost(team.cards[id])<=team.cores)?
-      '还有可用能量核，试试全队升级。':'试试前排叠盾、后排治疗，或先用守护灵打击敌方后排。';
+    const danger=E.stageInfo(stage).tactic, summary=result.tactics;
+    const clue=summary&&summary.warned?'预警 '+summary.warned+' 次 · 打断 '+summary.interrupted+' 次 · 护盾挡住 '+summary.blocked+' 次':'';
+    const hint=danger?.retry||(team.team.some(id=>team.cards[id].level<E.MAX_LEVEL&&E.levelCost(team.cards[id])<=team.cores)?
+      '还有可用能量核，试试全队升级。':'试试前排叠盾、后排治疗，或先用守护灵打击敌方后排。');
     modal('<div class="result '+(r.win?'win':'loss')+'">'+scene(Math.floor((stage-1)/6))+
       '<h1>'+(r.win?(r.first?'首次通关':'远征胜利'):result.timeout?'回合耗尽':'挑战失利')+'</h1>'+
       '<p>'+m.name+' · '+result.turns+' 回合</p></div>'+
       (r.win?'<div class="loot">'+coins('+'+r.gold)+gems('+'+r.cores)+'</div>':'<p>没有消耗材料。'+hint+'</p>')+
       '<p class="objective">'+(r.mastery?'★ 星章达成':'☆ 星章目标')+' · '+m.challenge+'胜利</p>'+
+      (clue?'<p class="tip">'+clue+'</p>':'')+
       (biggest?'<p class="tip">最强一击　'+name+' · '+biggest.n+' 伤害</p>':'')+
       row(btn('nav:1','编队培养'),r.win&&open?btn('next','下一关','primary'):!r.win?btn('retry','再战一次','primary'):btn('map','远征地图','primary'))+
       row(btn('dismiss','回到关卡','link'),!r.win&&team.cleared?btn('farm','重打第 '+team.cleared+' 关','link'):''));
-    ding(r.win?'fuse':'down');
+    ding(r.win?'victory':'defeat');
   }});
 function start(){
   clearTimeout(toastTimer);notice.textContent='';slot=-1;
@@ -306,16 +314,19 @@ app.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-a]');
   if(!b||b.disabled||combat)return;
   const [a,arg]=b.dataset.a.split(':'),id=Number(arg);
-  if(a!=='audio')ding('click');
+  if(sound)window.PulseAudio?.unlock();
+  if(a!=='audio'&&a!=='stage')ding('click');
   let msg,changed=[selected];
   switch(a){
     case 'audio':
       sound=!sound;try{localStorage.setItem(KEY+'.audio',sound?'1':'0');}catch(_){}
+      window.PulseAudio?.configure(sound);
+      if(sound)window.PulseAudio?.unlock();
       render();ding('click');return;
     case 'nav':
       if($('.result')&&stage===team.cleared)stage=Math.min(team.cleared+1,E.MAX_STAGE);
       go(id);return;
-    case 'stage':stage=id;render(true);return;
+    case 'stage':stage=id;render(true);ding('preview');return;
     case 'next':stage++;go(0);return;
     case 'map':map();return;
     case 'farm':stage=team.cleared;start();return;

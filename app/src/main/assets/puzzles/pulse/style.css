@@ -324,3 +324,17 @@ body:has(.overlay){overflow:hidden}
   .v0 .mission{padding:1px 0}
   .v0 .party .deck .portrait{padding:1px 0 4px}
 }
+
+/* Threat readability: source and destination use distinct, static marks. */
+.recon{display:grid;grid-template-columns:minmax(7rem,1fr) minmax(0,2.3fr);gap:8px 12px;
+  margin:8px 0;padding:10px 12px;border:1px solid #8c6847;border-radius:12px;
+  color:#fbebd9;background:linear-gradient(111deg,#2f211c,#181823)}
+.recon small,.tacticcall small{display:block;color:#ffcf95;font-size:11px}
+.recon b{display:block;color:#fff3e4;margin-top:3px}.recon p{font-size:12px;line-height:1.5;margin:0}
+.tacticcall{margin:0 0 4px;padding:4px 9px;border-radius:7px;border:1px solid #67564e;color:#efe7db;
+  background:#1c1820;min-height:22px;font-size:11px}
+.tacticcall b,.tacticcall small{display:inline}.tacticcall small{margin-left:6px}
+.tacticcall.warned{border-color:#fdad66;background:#3d2822}.tacticcall.settled{border-color:#57a696;color:#bbf0db}
+.fighter.forecast .body{outline:2px dashed #ffd071;outline-offset:2px;border-radius:40%}
+.fighter.casterwarn .body{outline:2px solid #ff8b78;outline-offset:2px;border-radius:40%}
+.fighter.casterwarn .fightername::before{content:'蓄力 ';color:#ffbc8f}
