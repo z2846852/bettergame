@@ -75,7 +75,7 @@ final class VirusView extends View {
         formationKey = -1;
         formationUntil = 0;
         model.start(level,power,rate,side,sideLevel);seenRelay=seenStage=seenTask=seenChallenge=seenCounter=0;lastHaptic=-1;relaunch();zone=VirusOrbit.chapter(level);planet=VirusOrbit.planet(zone);art.prepareSector(zone);seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenDodge=seenArrival=seenCast=seenDamage=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
-        accumulator=0;last=0;pointer=-1;shipTilt=0;suspended=false;invalidate();
+        accumulator=0;last=0;pointer=-1;shipTilt=0;suspended=false;audio.startBattle(zone,level);invalidate();
     }
     void suspend(boolean value){suspended=value;prepareUntil=0;clearGesture(value);last=0;accumulator=0;invalidate();}
     void prepareResume(){
@@ -85,7 +85,7 @@ final class VirusView extends View {
     boolean isPreparing(){return prepareUntil!=0;}
     void setHaptics(boolean value){haptics=value;}
     void setMissionHints(boolean value){missionHints=value;}
-    void release(){released=true;suspended=true;skillListener=null;relayListener=null;clearGesture(false);}
+    void release(){released=true;suspended=true;skillListener=null;relayListener=null;clearGesture(false);audio.leaveBattle();}
     void setDisplayDensity(float density){if(density>0)displayDensity=density;}
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
         float minimumBottom=Math.min(h*.08f,MIN_BOTTOM_DP*displayDensity);
@@ -221,6 +221,7 @@ final class VirusView extends View {
         // The first audible event in this frame wins the danger window. Settlement is
         // one sound in onDraw, even when boss death, pop and win share the frame.
         if(!settles){
+            if(arrival)audio.enterBoss(VirusBoss.kind(model.level));
             if(dodge)audio.play(VirusAudio.DODGE_WARNING);
             else if(cast)audio.play(VirusAudio.WARNING);
             else if(arrival)audio.play(VirusAudio.BOSS_ARRIVAL);
@@ -399,7 +400,7 @@ final class VirusView extends View {
     private void drawStage(Canvas c){
         vista.draw(c,model,motion);
         int nextZone=VirusOrbit.chapter(model.level);
-        if(nextZone!=zone){zone=nextZone;planet=VirusOrbit.planet(zone);art.prepareSector(zone);}
+        if(nextZone!=zone){zone=nextZone;planet=VirusOrbit.planet(zone);art.prepareSector(zone);audio.nextSector(zone);}
         if(planet!=null){
             float drift=motion?(float)Math.sin(model.time*.09f)*28:0;
             float parallax=motion?(180-model.shipX)*.048f:0;

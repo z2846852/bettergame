@@ -131,7 +131,9 @@ public final class VirusActivity extends Activity {
 
     public void applyAudio() {
         if (this.audio != null) {
-            this.audio.configure(this.data.prefs.getBoolean("sound", true), this.data.prefs.getInt("soundVolume", 75));
+            boolean on=this.data.prefs.getBoolean("sound", true);
+            this.audio.configure(on, this.data.prefs.getInt("soundVolume", 75));
+            this.audio.configureMusic(on, this.data.prefs.getInt("musicVolume", VirusScoreCatalog.DEFAULT_VOLUME));
         }
     }
 
@@ -1228,8 +1230,10 @@ public final class VirusActivity extends Activity {
             return;
         }
         this.paused = false;
-        if(this.game.model.state==VirusModel.RUNNING)this.game.prepareResume();
-        else this.game.suspend(false);
+        if(this.game.model.state==VirusModel.RUNNING){
+            this.game.prepareResume();
+            this.audio.resumeBattle();
+        }else this.game.suspend(false);
         this.pause.setText("暂停");
         refreshSkills();
     }
@@ -1423,7 +1427,7 @@ public final class VirusActivity extends Activity {
     }
 
     public void settings() {
-        String[] labels = {"游戏震动", "游戏音效", "随机补给箱（关闭后固定奖励）", "连续失败辅助护盾", "强化素材包（机体、武器、战场）", "简化动效", "跳过全部自动教程提示"};
+        String[] labels = {"游戏震动", "游戏声音总开关", "随机补给箱（关闭后固定奖励）", "连续失败辅助护盾", "强化素材包（机体、武器、战场）", "简化动效", "跳过全部自动教程提示"};
         boolean[] checked = {hapticsPreference(), this.data.prefs.getBoolean("sound", true), this.data.randomRewards, this.data.assist, this.data.prefs.getBoolean("rasterPack", true), this.data.prefs.getBoolean("lessMotion", false), !guideHints()};
         new AlertDialog.Builder(this).setTitle("游戏设置").setMultiChoiceItems(labels, checked, (dialogInterface, i, z) -> toggleSetting(dialogInterface, i, z)).setNeutralButton("音量与试听", (dialogInterface, i) -> openVolumeSetting(dialogInterface, i)).setPositiveButton("关闭", (dialogInterface, i) -> saveSettings(dialogInterface, i)).show();
     }
@@ -1490,7 +1494,22 @@ public final class VirusActivity extends Activity {
                 VirusActivity.this.audio.play(2);
             }
         });
-        new AlertDialog.Builder(this).setTitle("音效设置").setView(content).setNeutralButton("逐个试听", (dialogInterface, i) -> listSounds(dialogInterface, i)).setPositiveButton("完成", (DialogInterface.OnClickListener) null).show();
+        label(content, "战场配乐音量 · 滑到 0 可只听音效", 16, -1);
+        SeekBar music = new SeekBar(this);
+        music.setMax(100);
+        music.setProgress(data.prefs.getInt("musicVolume", VirusScoreCatalog.DEFAULT_VOLUME));
+        content.addView(music);
+        music.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int n, boolean user) {
+                if(user){
+                    data.prefs.edit().putInt("musicVolume", n).apply();
+                    applyAudio();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) {}
+            @Override public void onStopTrackingTouch(SeekBar s) {}
+        });
+        new AlertDialog.Builder(this).setTitle("声音设置").setView(content).setNeutralButton("逐个试听音效", (dialogInterface, i) -> listSounds(dialogInterface, i)).setPositiveButton("完成", (DialogInterface.OnClickListener) null).show();
     }
 
     private void previewSound(DialogInterface x, int i) {
