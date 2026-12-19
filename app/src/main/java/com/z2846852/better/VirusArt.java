@@ -25,6 +25,7 @@ final class VirusArt {
  static final int[] PACK_BG=new int[]{R.drawable.virus_pack_bg_black,R.drawable.virus_pack_bg_blue,R.drawable.virus_pack_bg_purple};
  private final Bitmap[] enemies,bosses,ships,weapons,fx,projectiles,backgrounds;
  private final Bitmap[] explosionAtlases=new Bitmap[4];
+ private final Bitmap[] enragedBosses=new Bitmap[BOSS.length];
  private final Context sectorAssets;
  private final boolean rasterPack;
  private Bitmap sectorFrame;
@@ -36,8 +37,16 @@ final class VirusArt {
  private final RectF dst=new RectF();
  VirusArt(Context c){this(c,true);}
  VirusArt(Context c,boolean pack){sectorAssets=c;rasterPack=pack;sectorBox.set(0,0,VirusModel.W,VirusModel.H);enemies=new Bitmap[ENEMY.length];bosses=new Bitmap[BOSS.length];
-   for(int i=0;i<enemies.length;i++)enemies[i]=pack?VirusOrbit.germ(i,false):bitmap(c,ENEMY[i],128);
-   for(int i=0;i<bosses.length;i++)bosses[i]=pack?VirusOrbit.germ(i,true):bitmap(c,BOSS[i],192);ships=new Bitmap[SHIPS.length];for(int i=0;i<ships.length;i++)ships[i]=shipPreview(c,i,pack);weapons=load(c,pack?PACK_WEAPON:WEAPON,96);fx=load(c,pack?PACK_FX:FX,128);projectiles=load(c,pack?PACK_PROJECTILES:PROJECTILES,96);backgrounds=load(c,pack?PACK_BG:new int[]{R.drawable.virus_backdrop,R.drawable.virus_bg_nebula,R.drawable.virus_bg_reactor},512);background=backgrounds[0];if(pack){for(int i=0;i<4;i++){Bitmap b=asset(c,"explosion_"+(i+1)+".png");if(b!=null&&b.getWidth()==768&&b.getHeight()==768)explosionAtlases[i]=b;}}}
+   for(int i=0;i<enemies.length;i++){
+    Bitmap sprite=pack&&i!=VirusModel.BOSS?VirusArchiveArt.sprite(c,"enemy-"+i+".webp"):null;
+    enemies[i]=sprite!=null?sprite:pack?VirusOrbit.germ(i,false):bitmap(c,ENEMY[i],128);
+   }
+   for(int i=0;i<bosses.length;i++){
+    Bitmap sprite=pack?VirusArchiveArt.sprite(c,"boss-"+i+"-0.webp"):null;
+    bosses[i]=sprite!=null?sprite:pack?VirusOrbit.germ(i,true):bitmap(c,BOSS[i],192);
+    if(pack)enragedBosses[i]=VirusArchiveArt.sprite(c,"boss-"+i+"-1.webp");
+   }
+   ships=new Bitmap[SHIPS.length];for(int i=0;i<ships.length;i++)ships[i]=shipPreview(c,i,pack);weapons=load(c,pack?PACK_WEAPON:WEAPON,96);fx=load(c,pack?PACK_FX:FX,128);projectiles=load(c,pack?PACK_PROJECTILES:PROJECTILES,96);backgrounds=load(c,pack?PACK_BG:new int[]{R.drawable.virus_backdrop,R.drawable.virus_bg_nebula,R.drawable.virus_bg_reactor},512);background=backgrounds[0];if(pack){for(int i=0;i<4;i++){Bitmap b=asset(c,"explosion_"+(i+1)+".png");if(b!=null&&b.getWidth()==768&&b.getHeight()==768)explosionAtlases[i]=b;}}}
  static Bitmap asset(Context c,String name){try(java.io.InputStream in=c.getAssets().open("virus/v5/"+name)){return BitmapFactory.decodeStream(in);}catch(java.io.IOException e){return null;}}
  // A single transparent overlay is held at a time. The legacy stars/corners
  // are used with the optional pack off or if an install lacks this bitmap.
@@ -62,7 +71,11 @@ final class VirusArt {
  }
  static Bitmap[] load(Context c,int[] ids,int size){Bitmap[] b=new Bitmap[ids.length];for(int i=0;i<ids.length;i++)b[i]=bitmap(c,ids[i],size);return b;}
  static Bitmap bitmap(Context c,int id,int size){Drawable drawable=c.getDrawable(id);Bitmap b=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);drawable.setBounds(0,0,size,size);drawable.draw(new Canvas(b));return b;}
- Bitmap enemy(VirusModel.Virus v){return v.type==VirusModel.BOSS?bosses[v.bossKind]:enemies[v.type];}
+ Bitmap enemy(VirusModel.Virus v){
+  if(v.type!=VirusModel.BOSS)return enemies[v.type];
+  Bitmap phase=v.phase>0?enragedBosses[v.bossKind]:null;
+  return phase==null?bosses[v.bossKind]:phase;
+ }
  Bitmap ship(int i){return ships[Math.max(0,Math.min(ships.length-1,i))];}
  Bitmap weapon(int i){return weapons[Math.max(0,Math.min(weapons.length-1,i))];}
  Bitmap fx(int i){return fx[i];}

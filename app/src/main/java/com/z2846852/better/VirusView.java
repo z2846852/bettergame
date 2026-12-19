@@ -23,6 +23,7 @@ final class VirusView extends View {
     private final Listener listener;
     private boolean motion=android.os.Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();
     private final VirusSky vista=new VirusSky();
+    private final VirusArchiveArt archive;
     private final VirusWeaponArt weaponArt;
     private final VirusImpactArt impactArt=new VirusImpactArt();
     private final VirusRelayArt relayArt=new VirusRelayArt();
@@ -69,9 +70,10 @@ final class VirusView extends View {
     private void right(Canvas c,String s,float x,float y,float size,int col){color(col);paint.setTextSize(size);paint.setTypeface(hudFont);paint.setTextAlign(Paint.Align.RIGHT);c.drawText(s,x,y,paint);}
     private String compact(int value){return value>=1000000?String.format(java.util.Locale.US,"%.1fm",value/1000000f):value>=10000?String.format(java.util.Locale.US,"%.1fk",value/1000f):Integer.toString(value);}
     VirusView(Context c,Listener listener,VirusAudio audio){this(c,listener,audio,true);}
-    VirusView(Context c,Listener listener,VirusAudio audio,boolean pack){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c,pack);weaponArt=new VirusWeaponArt(c,pack);platformTouchSlop=ViewConfiguration.get(c).getScaledTouchSlop();}
+    VirusView(Context c,Listener listener,VirusAudio audio,boolean pack){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c,pack);archive=pack?new VirusArchiveArt(c,this::postInvalidate):null;weaponArt=new VirusWeaponArt(c,pack);platformTouchSlop=ViewConfiguration.get(c).getScaledTouchSlop();}
     void setShipSkin(int skin){shipSkin=skin;}
     void start(int level,int power,int rate,int side,int sideLevel){
+        if(archive!=null)archive.prepare(level);
         formationKey = -1;
         formationUntil = 0;
         model.start(level,power,rate,side,sideLevel);seenRelay=seenStage=seenTask=seenChallenge=seenCounter=0;lastHaptic=-1;relaunch();zone=VirusOrbit.chapter(level);planet=VirusOrbit.planet(zone);art.prepareSector(zone);seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenDodge=seenArrival=seenCast=seenDamage=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
@@ -85,7 +87,7 @@ final class VirusView extends View {
     boolean isPreparing(){return prepareUntil!=0;}
     void setHaptics(boolean value){haptics=value;}
     void setMissionHints(boolean value){missionHints=value;}
-    void release(){released=true;suspended=true;skillListener=null;relayListener=null;clearGesture(false);audio.leaveBattle();}
+    void release(){released=true;suspended=true;if(archive!=null)archive.close();skillListener=null;relayListener=null;clearGesture(false);audio.leaveBattle();}
     void setDisplayDensity(float density){if(density>0)displayDensity=density;}
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
         float minimumBottom=Math.min(h*.08f,MIN_BOTTOM_DP*displayDensity);
@@ -398,10 +400,12 @@ final class VirusView extends View {
         impactArt.ceremony(c,win,win?null:model.damageSummary(),finishTime,motion);
     }
     private void drawStage(Canvas c){
-        vista.draw(c,model,motion);
+        if(archive!=null)archive.prepare(model.level);
+        boolean painted=archive!=null&&archive.draw(c,model.level,model.shipX,motion);
+        if(!painted)vista.draw(c,model,motion);
         int nextZone=VirusOrbit.chapter(model.level);
         if(nextZone!=zone){zone=nextZone;planet=VirusOrbit.planet(zone);art.prepareSector(zone);audio.nextSector(zone);}
-        if(planet!=null){
+        if(!painted&&planet!=null){
             float drift=motion?(float)Math.sin(model.time*.09f)*28:0;
             float parallax=motion?(180-model.shipX)*.048f:0;
             art.drawAlpha(c,planet,(model.level%2==1?279:83)+parallax,175+drift,429,290,0,156);

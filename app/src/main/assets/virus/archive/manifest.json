@@ -1,0 +1,506 @@
+{
+  "schema": 1,
+  "license": "original Better Game asset, under repository terms",
+  "generator": "scripts/make_virus_archive_art.py",
+  "files": [
+    {
+      "file": "sky-0-0.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 669970,
+      "sector": 0,
+      "act": 0,
+      "name": "relay-approach"
+    },
+    {
+      "file": "sky-0-1.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 626718,
+      "sector": 0,
+      "act": 1,
+      "name": "mooring-vault"
+    },
+    {
+      "file": "sky-0-2.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 717606,
+      "sector": 0,
+      "act": 2,
+      "name": "moon-skimmer"
+    },
+    {
+      "file": "sky-0-3.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 651510,
+      "sector": 0,
+      "act": 3,
+      "name": "shattered-array"
+    },
+    {
+      "file": "sky-0-4.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 633532,
+      "sector": 0,
+      "act": 4,
+      "name": "farpoint-gate"
+    },
+    {
+      "file": "sky-1-0.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 637114,
+      "sector": 1,
+      "act": 0,
+      "name": "collector-wing"
+    },
+    {
+      "file": "sky-1-1.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 631760,
+      "sector": 1,
+      "act": 1,
+      "name": "thermal-refinery"
+    },
+    {
+      "file": "sky-1-2.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 725112,
+      "sector": 1,
+      "act": 2,
+      "name": "solar-limb"
+    },
+    {
+      "file": "sky-1-3.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 659276,
+      "sector": 1,
+      "act": 3,
+      "name": "smelter-lock"
+    },
+    {
+      "file": "sky-1-4.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 693694,
+      "sector": 1,
+      "act": 4,
+      "name": "heliostat-heart"
+    },
+    {
+      "file": "sky-2-0.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 756158,
+      "sector": 2,
+      "act": 0,
+      "name": "violet-foyer"
+    },
+    {
+      "file": "sky-2-1.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 807566,
+      "sector": 2,
+      "act": 1,
+      "name": "split-shelf"
+    },
+    {
+      "file": "sky-2-2.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 774718,
+      "sector": 2,
+      "act": 2,
+      "name": "shock-geode"
+    },
+    {
+      "file": "sky-2-3.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 795364,
+      "sector": 2,
+      "act": 3,
+      "name": "refraction-lane"
+    },
+    {
+      "file": "sky-2-4.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 802354,
+      "sector": 2,
+      "act": 4,
+      "name": "prism-chapel"
+    },
+    {
+      "file": "sky-3-0.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 840628,
+      "sector": 3,
+      "act": 0,
+      "name": "kelp-slope"
+    },
+    {
+      "file": "sky-3-1.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 718572,
+      "sector": 3,
+      "act": 1,
+      "name": "pelagic-vents"
+    },
+    {
+      "file": "sky-3-2.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 849592,
+      "sector": 3,
+      "act": 2,
+      "name": "noctiluca-fall"
+    },
+    {
+      "file": "sky-3-3.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 727420,
+      "sector": 3,
+      "act": 3,
+      "name": "shell-terrace"
+    },
+    {
+      "file": "sky-3-4.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 930328,
+      "sector": 3,
+      "act": 4,
+      "name": "abyss-garden"
+    },
+    {
+      "file": "sky-4-0.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 695112,
+      "sector": 4,
+      "act": 0,
+      "name": "signal-halo"
+    },
+    {
+      "file": "sky-4-1.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 688482,
+      "sector": 4,
+      "act": 1,
+      "name": "breaker-stacks"
+    },
+    {
+      "file": "sky-4-2.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 724896,
+      "sector": 4,
+      "act": 2,
+      "name": "umbra-wake"
+    },
+    {
+      "file": "sky-4-3.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 938462,
+      "sector": 4,
+      "act": 3,
+      "name": "shear-stream"
+    },
+    {
+      "file": "sky-4-4.webp",
+      "kind": "arena",
+      "width": 2720,
+      "height": 4533,
+      "bytes": 715270,
+      "sector": 4,
+      "act": 4,
+      "name": "eventide-crown"
+    },
+    {
+      "file": "cover-0.webp",
+      "kind": "cover",
+      "width": 448,
+      "height": 252,
+      "bytes": 43296,
+      "sector": 0
+    },
+    {
+      "file": "cover-1.webp",
+      "kind": "cover",
+      "width": 448,
+      "height": 252,
+      "bytes": 46274,
+      "sector": 1
+    },
+    {
+      "file": "cover-2.webp",
+      "kind": "cover",
+      "width": 448,
+      "height": 252,
+      "bytes": 49650,
+      "sector": 2
+    },
+    {
+      "file": "cover-3.webp",
+      "kind": "cover",
+      "width": 448,
+      "height": 252,
+      "bytes": 57290,
+      "sector": 3
+    },
+    {
+      "file": "cover-4.webp",
+      "kind": "cover",
+      "width": 448,
+      "height": 252,
+      "bytes": 44874,
+      "sector": 4
+    },
+    {
+      "file": "enemy-0.webp",
+      "kind": "enemy",
+      "width": 224,
+      "height": 224,
+      "bytes": 33214,
+      "name": "Scout"
+    },
+    {
+      "file": "enemy-1.webp",
+      "kind": "enemy",
+      "width": 224,
+      "height": 224,
+      "bytes": 24026,
+      "name": "Dart"
+    },
+    {
+      "file": "enemy-2.webp",
+      "kind": "enemy",
+      "width": 224,
+      "height": 224,
+      "bytes": 31608,
+      "name": "Bulwark"
+    },
+    {
+      "file": "enemy-3.webp",
+      "kind": "enemy",
+      "width": 224,
+      "height": 224,
+      "bytes": 24876,
+      "name": "Fission"
+    },
+    {
+      "file": "enemy-4.webp",
+      "kind": "enemy",
+      "width": 224,
+      "height": 224,
+      "bytes": 22230,
+      "name": "Mender"
+    },
+    {
+      "file": "enemy-5.webp",
+      "kind": "enemy",
+      "width": 224,
+      "height": 224,
+      "bytes": 30950,
+      "name": "Aegis"
+    },
+    {
+      "file": "enemy-6.webp",
+      "kind": "enemy",
+      "width": 224,
+      "height": 224,
+      "bytes": 36036,
+      "name": "Fuse"
+    },
+    {
+      "file": "enemy-8.webp",
+      "kind": "enemy",
+      "width": 224,
+      "height": 224,
+      "bytes": 31936,
+      "name": "Carrier"
+    },
+    {
+      "file": "boss-0-0.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 39086,
+      "name": "Lancer",
+      "phase": 0
+    },
+    {
+      "file": "boss-0-1.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 43600,
+      "name": "Lancer",
+      "phase": 1
+    },
+    {
+      "file": "boss-1-0.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 49942,
+      "name": "Bastion",
+      "phase": 0
+    },
+    {
+      "file": "boss-1-1.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 52840,
+      "name": "Bastion",
+      "phase": 1
+    },
+    {
+      "file": "boss-2-0.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 46450,
+      "name": "Swarm",
+      "phase": 0
+    },
+    {
+      "file": "boss-2-1.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 50872,
+      "name": "Swarm",
+      "phase": 1
+    },
+    {
+      "file": "boss-3-0.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 41714,
+      "name": "Chimera",
+      "phase": 0
+    },
+    {
+      "file": "boss-3-1.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 48010,
+      "name": "Chimera",
+      "phase": 1
+    },
+    {
+      "file": "boss-4-0.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 40872,
+      "name": "Plague",
+      "phase": 0
+    },
+    {
+      "file": "boss-4-1.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 47142,
+      "name": "Plague",
+      "phase": 1
+    },
+    {
+      "file": "boss-5-0.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 38714,
+      "name": "Mass",
+      "phase": 0
+    },
+    {
+      "file": "boss-5-1.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 44250,
+      "name": "Mass",
+      "phase": 1
+    },
+    {
+      "file": "boss-6-0.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 45380,
+      "name": "Regrowth",
+      "phase": 0
+    },
+    {
+      "file": "boss-6-1.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 51062,
+      "name": "Regrowth",
+      "phase": 1
+    },
+    {
+      "file": "boss-7-0.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 46994,
+      "name": "Mirror",
+      "phase": 0
+    },
+    {
+      "file": "boss-7-1.webp",
+      "kind": "boss",
+      "width": 320,
+      "height": 320,
+      "bytes": 51346,
+      "name": "Mirror",
+      "phase": 1
+    }
+  ],
+  "assetBytes": 19625748
+}
