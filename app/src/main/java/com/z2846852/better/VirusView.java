@@ -330,13 +330,8 @@ final class VirusView extends View {
         float y=-50;
         boolean streak=model.combo>=3;
         text(c,"积分 "+compact(model.score),11,y,9,Ui.MUTED,false);
-        if (streak) text(c, model.combo + " 连击", 180, y, 9, Ui.GOLD, true);
-        else if (!formationTitle.isEmpty()) {
-            float size = legible(11, 10);
-            size *= Math.min(1, 142 / Math.max(1, labelWidth(formationTitle, size)));
-            text(c, formationTitle, 180, y, size,
-                    VirusOrbit.LIGHT[VirusOrbit.chapter(model.level)], true);
-        } else text(c, VirusBalance.MODES[model.mode], 180, y, 9, Ui.MUTED, true);
+        text(c,streak?model.combo+" 连击":VirusBalance.MODES[model.mode],180,y,
+                9,streak?Ui.GOLD:Ui.MUTED,true);
         right(c,"最高连击 "+model.peakCombo,349,y,9,Ui.MUTED);
 
         // Reserve room in physical dp as well as logical units on a short/split screen.
@@ -442,7 +437,14 @@ final class VirusView extends View {
             signalArt.secondary(c,"红圈锁定 · 立即横移",concurrentCue,106,13);
         else if(concurrentCue==VirusSignalArt.COUNTER)
             signalArt.secondary(c,"干净闪避 · 寒霜反击",concurrentCue,106,13);
-        else text(c,title,175,13,11,boss==null?Ui.INK:Ui.GOLD,true);
+        else if (boss == null && model.state == VirusModel.RUNNING && !formationTitle.isEmpty()) {
+            // The very shallow score rail clips tall glyphs on short screens. Use the existing
+            // central status cell, with remaining target count below its progress bar.
+            float size = 12.5f * Math.min(1, 152 / Math.max(1, labelWidth(formationTitle, 12.5f)));
+            text(c, formationTitle, 175, 13, size,
+                    VirusOrbit.LIGHT[VirusOrbit.chapter(model.level)], true);
+            right(c, "剩余 " + left, 251, 31, 9, Ui.MUTED);
+        } else text(c,title,175,13,11,boss==null?Ui.INK:Ui.GOLD,true);
         color(0xFF34405D);c.drawRoundRect(98,18,252,23,3,3,paint);
         if(progress>0){
             color(0xFFFF8763);
