@@ -9,7 +9,7 @@ final class VirusModel {
     static final int MAX_VIRUSES=120,MAX_SHOTS=520,MAX_PARTICLES=520,MAX_FX=96;
     static final int FX_BLAST=0,FX_RING=1,FX_STAR=2,FX_MUZZLE=3,FX_ARC=4,FX_GRAVITY=5,FX_FROST=6,FX_FIRE=7,FX_SHIELD=8,FX_ENTRY=9,FX_WING=10,FX_COMBO=11;
     // Separate passive side-weapon signatures from the effects shared by skill and relay.
-    static final int FX_SIDE=12,FX_MISSILE_POP=21,FX_FISSION_POP=22;
+    static final int FX_SIDE=12,FX_MISSILE_POP=21,FX_FISSION_POP=22,FX_SHIELD_BREAK=23,FX_BOSS_RUPTURE=24;
     static final int NONE=0, SPREAD=1, MISSILE=2, LASER=3, CHAIN=4, GRAVITY=5, FROST=6, FISSION=7, TURRET=8, BLADE=9;
     static final int BASIC=0,FAST=1,HEAVY=2,SPLIT=3,HEALER=4,SHIELD=5,EXPLOSIVE=6,BOSS=7,SUMMONER=8;
     static final int READY=0, RUNNING=1, WON=2, LOST=3;
@@ -265,9 +265,9 @@ final class VirusModel {
         if(v.type==BOSS)bossSerial++;
         if(kills%12==0){boostSerial++;effect(FX_COMBO,shipX,shipY,112,.6f,0xFFFFD578);if((kills/12)%2==0)rateBoost=Math.max(rateBoost,3);else boost=Math.max(boost,3);}
         explode(v.x,v.y,v.color,v.type==BOSS?88:v.depth==2?40:v.depth==1?30:15);
-        effect(FX_BLAST,v.x,v.y,v.type==BOSS?190:v.r*3.1f,v.type==BOSS?.70f:.34f,v.color);
+        effect(v.type==BOSS?FX_BOSS_RUPTURE:FX_BLAST,v.x,v.y,v.type==BOSS?190:v.r*3.1f,v.type==BOSS?.70f:.34f,v.color);
         effect(FX_RING,v.x,v.y,v.type==BOSS?220:v.r*4.4f,v.type==BOSS?.75f:.42f,v.color);
-        if(v.type==BOSS){screenFlash=.24f;effect(FX_COMBO,v.x,v.y,240,.70f,0xFFFFDD80);}else if(v.depth>0)effect(FX_STAR,v.x,v.y,v.r*3.2f,.30f,0xFFFFFFFF);
+        if(v.type!=BOSS&&v.depth>0)effect(FX_STAR,v.x,v.y,v.r*3.2f,.30f,0xFFFFFFFF);
         if(v.depth>0){splitSerial++;
             int depth=v.depth-1;float r=depth==1?22:12;
             for(int sign=-1;sign<=1;sign+=2){
@@ -345,7 +345,7 @@ final class VirusModel {
     private boolean takeHit(int cause){
         if(invulnerable>0)return false;
         lastDamage=cause;
-        damageSerial++;explode(shipX,shipY,0xFFFFE9AA,48);effect(FX_SHIELD,shipX,shipY,96,.45f,0xFF9FFAFF);
+        damageSerial++;explode(shipX,shipY,0xFFFFE9AA,48);if(shields>0)effect(FX_SHIELD_BREAK,shipX,shipY,96,.45f,0xFF9FFAFF);
         if(shields>0){shieldSerial++;shields--;invulnerable=2+gearLife*.012f;return false;}state=LOST;return true;
     }
     String damageSummary(){

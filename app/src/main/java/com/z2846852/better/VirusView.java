@@ -24,6 +24,7 @@ final class VirusView extends View {
     private boolean motion=android.os.Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();
     private final VirusSky vista=new VirusSky();
     private final VirusWeaponArt weaponArt;
+    private final VirusImpactArt impactArt=new VirusImpactArt();
     private final VirusRelayArt relayArt=new VirusRelayArt();
     private final VirusBossIntentArt bossIntent=new VirusBossIntentArt();
     private final VirusSignalArt signalArt=new VirusSignalArt();
@@ -137,13 +138,14 @@ final class VirusView extends View {
         c.clipRect(0,0,360,600);
         drawStage(c);
         if(done)c.saveLayerAlpha(0,0,360,600,(int)(Math.max(0,1-2*finishTime)*255));
-        for(VirusModel.Fx f:model.fx)if(f.kind==VirusModel.FX_GRAVITY||f.kind==VirusModel.FX_FROST||f.kind==VirusModel.FX_ENTRY||f.kind==VirusModel.FX_RING)drawFx(c,f);
+        for(VirusModel.Fx f:model.fx)if(f.kind==VirusModel.FX_GRAVITY||f.kind==VirusModel.FX_FROST||f.kind==VirusModel.FX_ENTRY||f.kind==VirusModel.FX_RING||f.kind==VirusModel.FX_STAR)drawFx(c,f);
         // Keep the flashiest weapon layers behind warnings, health and enemy silhouettes.
         int weaponLayers=0;
         for(int i=model.fx.size()-1;i>=0&&weaponLayers<14;i--){
             VirusModel.Fx f=model.fx.get(i);
             if(VirusWeaponArt.owns(f.kind)){weaponArt.draw(c,f,motion);weaponLayers++;}
         }
+        impactArt.under(c,model,motion);
         if(!done){
             for(VirusModel.Virus v:model.viruses)
                 if(v.type==VirusModel.BOSS&&v.warning>0)bossIntent.drawBossIntent(c,v,motion);
@@ -167,9 +169,7 @@ final class VirusView extends View {
         for(VirusModel.Hazard h:model.hazards){if(h.pulse)continue;color((h.color&0xffffff)|(h.delay>0?0x35000000:0x99000000));c.drawCircle(h.x,h.y,h.r,paint);color(h.color);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);c.drawCircle(h.x,h.y,h.r,paint);}
         for(VirusModel.Virus v:model.viruses)drawVirus(c,v);
         c.restore();
-        for(VirusModel.Fx f:model.fx)if(!VirusWeaponArt.owns(f.kind)&&f.kind!=VirusModel.FX_GRAVITY&&f.kind!=VirusModel.FX_FROST&&f.kind!=VirusModel.FX_ENTRY&&f.kind!=VirusModel.FX_RING)drawFx(c,f);
-        for(VirusModel.Burst b:model.bursts){float life=b.life/b.full;color(b.color);paint.setAlpha((int)(230*life));paint.setStrokeWidth(Math.max(1,b.r*.7f*life));c.drawLine(b.x,b.y,b.x-b.vx*.040f,b.y-b.vy*.040f,paint);c.drawCircle(b.x,b.y,b.r*life,paint);paint.setAlpha(255);}
-        if(motion&&model.screenFlash>0){color(((int)(23*model.screenFlash/.24f)<<24)|0x00FFF1C2);c.drawRect(0,44,360,600,paint);}
+        for(VirusModel.Fx f:model.fx)if(!VirusWeaponArt.owns(f.kind)&&!VirusImpactArt.owns(f.kind)&&f.kind!=VirusModel.FX_GRAVITY&&f.kind!=VirusModel.FX_FROST&&f.kind!=VirusModel.FX_ENTRY&&f.kind!=VirusModel.FX_RING&&f.kind!=VirusModel.FX_STAR)drawFx(c,f);
         drawNumbers(c);
         for(VirusModel.Virus v:model.viruses)if(v.type==VirusModel.BOSS&&v.warning>0)drawBossWarning(c,v);
         // Place health and the lock-on hazard over the decorative layers.
@@ -334,7 +334,7 @@ final class VirusView extends View {
         if(model.time-lastPickup<.21f)return;
         for(int i=model.fx.size()-1;i>=0;i--){
             VirusModel.Fx f=model.fx.get(i);
-            if(f.kind==VirusModel.FX_BLAST&&f.y>=44){
+            if(VirusImpactArt.isKill(f.kind)&&f.y>=44){
                 lastPickup=model.time;pickupX=f.x;pickupY=f.y;return;
             }
         }
@@ -348,32 +348,18 @@ final class VirusView extends View {
         c.drawCircle(x,y,r,paint);c.drawLine(x,y-2,x,y+2,paint);
     }
     private void drawFinish(Canvas c,boolean win){
-        float p=VirusModel.clamp((finishTime-.15f)/.78f,0,1),x=model.shipX,y=model.shipY;
-        if(win){
+        float p=VirusModel.clamp((finishTime-.10f)/.80f,0,1),x=model.shipX,y=model.shipY;
+        if(win&&motion&&p<1){
             float distance=(98+y)*p*p;
             c.save();c.translate(0,-distance);
-            for(int i=-1;i<=1;i++){
-                color(i==0?0xB0A2FFFF:0x905CFFFF);paint.setStrokeWidth((1-p)*5);
-                c.drawLine(x+i*7,y,x+i*11,y+.72f*distance,paint);
-            }
-            drawShip(c);c.restore();
-        }else if(p<.18f){
-            c.save();c.translate((float)Math.sin(finishTime*105)*3,0);drawShip(c);c.restore();
-            color(0x77FF6945);c.drawCircle(x,y,24,paint);
-        }else{
-            art.drawBlast(c,x,y,196,(p-.18f)/.82f,2);
+            impactArt.thrust(c,x,y,p);
+            drawShip(c);
+            c.restore();
+        }else if(!win){
+            if(motion&&p<.18f)drawShip(c);
+            impactArt.outage(c,x,y,p,motion);
         }
-        for(int i=0;i<42;i++){
-            double angle=i*2.39996;
-            float speed=70+i*67%142,vx=(float)Math.cos(angle)*speed,vy=(float)Math.sin(angle)*speed;
-            color(win?(i%2==0?Ui.GOLD:Ui.ACCENT):(i%2==0?0xFFFF8C60:0xFFFFDF72));
-            paint.setAlpha((int)((1-p)*255));paint.setStrokeWidth(i%3+1);
-            c.drawLine(x+vx*p,y+vy*p,x+vx*p*.85f,y+vy*p*.85f,paint);
-        }
-        if(p>.4f){
-            text(c,win?"航道已清空":"信号中断",180,294,25,win?Ui.ACCENT:0xFFFFB28E,true);
-            if(!win&&model.lastDamage!=VirusModel.DAMAGE_UNKNOWN)text(c,model.damageSummary(),180,317,14,Ui.INK,true);
-        }
+        impactArt.ceremony(c,win,win?null:model.damageSummary(),finishTime,motion);
     }
     private void drawStage(Canvas c){
         vista.draw(c,model,motion);
@@ -482,7 +468,6 @@ final class VirusView extends View {
         color((col&0x00FFFFFF)|0x22000000);c.drawCircle(v.x,v.y,r*1.24f,paint);
         if(v.slow>0)art.drawAlpha(c,art.fx(VirusModel.FX_FROST),v.x,v.y,r*2.6f,r*2.6f,model.time*35,120);
         art.rotated(c,art.enemy(v),v.x,v.y,r*2.32f*(1+squash),r*2.32f*(1-squash),motion?(float)Math.sin(model.time*1.5f+v.x*.03f)*8:0);
-        if(v.flash>0){color(0x55FFFFFF);c.drawCircle(v.x,v.y,r*.78f,paint);}
         color(0xEB15182E);c.drawCircle(v.x,v.y,r*.54f,paint);
         color(col);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);
         c.drawArc(v.x-r*.54f,v.y-r*.54f,v.x+r*.54f,v.y+r*.54f,-90,360f*Math.max(0,Math.min(1,(float)v.hp/Math.max(1,v.maxHp))),false,paint);
