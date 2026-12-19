@@ -1,6 +1,7 @@
 package com.z2846852.better;
 
 import android.content.Context;
+import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
 import android.os.SystemClock;
@@ -13,16 +14,23 @@ import java.util.zip.ZipInputStream;
 
 final class VirusAudio {
     static final int SHOT=0,HIT=1,POP=2,SPLIT=3,CRIT=4,SHIELD=5,WARNING=6,BOSS=7,SPREAD=8,MISSILE=9,LASER=10,CHAIN=11,GRAVITY=12,FROST=13,FISSION=14,TURRET=15,BLADE=16,SKILL=17,BOOST=18,UPGRADE=19,REWARD=20,WIN=21,LOSE=22,WAVE=23,CLICK=24;
-    static final int EVENT_READY=25, EVENT_SUCCESS=26, EVENT_MISSED=27, EVENT_CHECKPOINT=28, EVENT_COUNTER=29, DODGE_WARNING=30, BOSS_ARRIVAL=31, SHIELD_BREAK=32;
+    static final int EVENT_READY=25, EVENT_SUCCESS=26, EVENT_MISSED=27, EVENT_CHECKPOINT=28, EVENT_COUNTER=29, DODGE_WARNING=30, BOSS_ARRIVAL=31, SHIELD_BREAK=32, LAUNCH=33;
     static final String[] LABELS={"主炮射击","命中","击破","分裂","暴击","护盾","Boss预警","Boss击破","散射炮","导弹","激光","电弧","黑洞","冰冻炮","裂变炮","炮台","飞刀","主动技能","连击强化","升级","补给到账","胜利","失败","下一波","点击",
-        "关卡挑战开始","挑战完成","挑战结束","挑战进度","闪避反击","红圈闪避","Boss入场","护盾破裂"};
+        "关卡挑战开始","挑战完成","挑战结束","挑战进度","闪避反击","红圈闪避","Boss入场","护盾破裂","出击"};
     private static final String[] BASE={"shot.wav","hit.wav","pop.wav","split.wav","crit.wav","shield.wav","warning.wav","boss.wav","spread.wav","missile.wav","laser.wav","chain.wav","gravity.wav","frost.wav","fission.wav","turret.wav","blade.wav","skill.wav","boost.wav","upgrade.wav","reward.wav","win.wav","lose.wav","wave.wav","click.wav"};
     private static final String[] EVENTS={"route_ready.wav","route_success.wav","route_missed.wav","route_checkpoint.wav","counter.wav","route_ready_alt.wav","route_success_alt.wav","route_missed_alt.wav","dodge_warning.wav","boss_arrival.wav","shield_break.wav"};
     private static final int[] GAP={125,100,75,100,160,250,300,450,250,250,250,250,300,250,250,250,250,250,300,300,300,450,450,300,80,
-        350,420,360,330,240,270,430,360};
+        350,420,360,330,240,270,430,360,750};
     private static final float[] GAIN={.20f,.23f,.53f,.58f,.45f,.75f,.65f,.85f,.34f,.48f,.44f,.40f,.46f,.40f,.45f,.31f,.35f,.65f,.72f,.70f,.75f,.78f,.68f,.65f,.35f,
-        .79f,.85f,.56f,.58f,.79f,.77f,.69f,.84f};
-    private final int[] ids=new int[BASE.length+EVENTS.length];
+        .79f,.85f,.56f,.58f,.79f,.77f,.69f,.84f,.67f};
+    private static final String[] CAMPAIGN={"launch.wav","boss_01_arrive.wav","boss_02_arrive.wav",
+        "boss_03_arrive.wav","boss_04_arrive.wav","boss_05_arrive.wav","boss_06_arrive.wav",
+        "boss_07_arrive.wav","boss_08_arrive.wav","chain_reward.wav"};
+    private static final int CAMPAIGN_SLOT=BASE.length+EVENTS.length;
+    private final int[] ids=new int[CAMPAIGN_SLOT+CAMPAIGN.length];
+    private final VirusScore score;
+    private int bossKind=-1;
+    private boolean inBattle;
     private final boolean[] ready=new boolean[ids.length];
     private final long[] last=new long[LABELS.length];
     private SoundPool pool;
@@ -35,6 +43,7 @@ final class VirusAudio {
     private int nextPriorityStream;
 
     VirusAudio(Context c) {
+        score=new VirusScore(c);
         try {
             pool=new SoundPool.Builder().setMaxStreams(6).setAudioAttributes(
                 new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
@@ -60,6 +69,13 @@ final class VirusAudio {
                     android.util.Log.w("VirusAudio","Optional sound unavailable: "+EVENTS[i],ex);
                 }
             }
+            for(int i=0;i<CAMPAIGN.length;i++){
+                try(AssetFileDescriptor asset=c.getAssets().openFd(VirusScoreCatalog.ROOT+CAMPAIGN[i])){
+                    ids[CAMPAIGN_SLOT+i]=pool.load(asset,1);
+                }catch(IOException|RuntimeException ex){
+                    android.util.Log.w("VirusAudio","Campaign sound unavailable: "+CAMPAIGN[i],ex);
+                }
+            }
         } catch(Exception ex) {
             android.util.Log.e("VirusAudio","SoundPool setup failed",ex);
             release();
@@ -83,13 +99,28 @@ final class VirusAudio {
     void configure(boolean on,int percent) {
         enabled=on;
         volume=Math.max(0,Math.min(100,percent))/100f;
-        if(!on||volume==0) pause();
+        if(!on||volume==0) stopCues();
     }
+
+    void configureMusic(boolean on,int percent){score.configure(on,percent);}
+    void startBattle(int chapter,int stage){
+        inBattle=true;bossKind=-1;
+        score.startSector(chapter,stage);
+        play(LAUNCH);
+    }
+    void nextSector(int chapter){bossKind=-1;score.nextSector(chapter);}
+    void enterBoss(int kind){bossKind=Math.floorMod(kind,8);score.boss(bossKind);}
+    void resumeBattle(){if(inBattle)score.resume();}
+    void leaveBattle(){inBattle=false;bossKind=-1;score.leave();}
 
     void play(int cue) {
         if(cue<0||cue>=LABELS.length)return;
+        if(cue==WIN||cue==LOSE)score.suspend();
         int slot=cue>=DODGE_WARNING?BASE.length+8+cue-DODGE_WARNING:cue;
-        if(cue>=DODGE_WARNING&&!ready[slot])slot=cue==SHIELD_BREAK?SHIELD:WARNING;
+        if(cue==LAUNCH)slot=ready[CAMPAIGN_SLOT]?CAMPAIGN_SLOT:WAVE;
+        else if(cue==BOSS_ARRIVAL&&bossKind>=0&&ready[CAMPAIGN_SLOT+bossKind+1])slot=CAMPAIGN_SLOT+bossKind+1;
+        else if(cue==REWARD&&inBattle&&ready[CAMPAIGN_SLOT+9])slot=CAMPAIGN_SLOT+9;
+        else if(cue>=DODGE_WARNING&&!ready[slot])slot=cue==SHIELD_BREAK?SHIELD:WARNING;
         emit(cue,slot);
     }
 
@@ -134,6 +165,8 @@ final class VirusAudio {
             last[cue]=now;
             if(critical){cueUntil=now+115;lastAttention=now;}
             if(danger)dangerUntil=now+155;
+            if(danger||armorImpact||cue==BOSS)score.duck(danger?540:380);
+            else if(cue==EVENT_SUCCESS||cue==REWARD)score.duck(460);
             if(danger||finish){
                 priorityStreams[nextPriorityStream]=stream;
                 nextPriorityStream=(nextPriorityStream+1)%priorityStreams.length;
@@ -170,9 +203,10 @@ final class VirusAudio {
         }
     }
 
-    void pause(){
+    private void stopCues(){
         if(pool!=null){stopMixed(pool);stopPriority(pool);}
         cueUntil=dangerUntil=0;
     }
-    void release(){if(pool!=null){pool.release();pool=null;}}
+    void pause(){stopCues();score.suspend();}
+    void release(){leaveBattle();if(pool!=null){pool.release();pool=null;}}
 }

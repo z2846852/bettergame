@@ -1,0 +1,214 @@
+{
+  "source": "Original authored synthesizer score and cues; no source recordings or samples.",
+  "scores": [
+    {
+      "file": "sector_01.ogg",
+      "title": "Signals at Dawn",
+      "seconds": 106.667,
+      "bytes": 1218038,
+      "sha256": "59da856dec97465779fea7662f1fad26382174b6fb3b888fa57b71219a904531",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -16.53
+    },
+    {
+      "file": "sector_02.ogg",
+      "title": "Ember Relay",
+      "seconds": 84.088,
+      "bytes": 1076856,
+      "sha256": "d709de3fe9d109b35ad4956192a06d4623ee5f8002ff2d50d03e657d9ed28eea",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -16.84
+    },
+    {
+      "file": "sector_03.ogg",
+      "title": "Blue-Glass Current",
+      "seconds": 110.769,
+      "bytes": 1448825,
+      "sha256": "936ca51374f107fe53a0c0d8c2f167232a111aee31fc8d34f75e6ceba538e5c3",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -19.36
+    },
+    {
+      "file": "sector_04.ogg",
+      "title": "Green Laboratory",
+      "seconds": 101.947,
+      "bytes": 1232952,
+      "sha256": "7ed477381cfc23f4e18678ed37eb77911df3c7fed2bef376c6591755f8871477",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -16.67
+    },
+    {
+      "file": "sector_05.ogg",
+      "title": "Electric Bloom",
+      "seconds": 94.426,
+      "bytes": 1180934,
+      "sha256": "33e8e643174f298771fea45fae52c670068255fa562b4d323ef79da772535428",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -16.82
+    },
+    {
+      "file": "boss_01.ogg",
+      "title": "Rusher / Vector Lock",
+      "seconds": 70.872,
+      "bytes": 998619,
+      "sha256": "692a99186bea620ff2a5aa9add947f0cb6bf63e8b25295726adf3008bc1afb14",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -17.77
+    },
+    {
+      "file": "boss_02.ogg",
+      "title": "Iron Wall / Foundry Gate",
+      "seconds": 110.924,
+      "bytes": 1426423,
+      "sha256": "a4e1c14f255aa0f2680b278e89b1ec9e1dc2c759733b04fa462a292b58d07b5e",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -18.91
+    },
+    {
+      "file": "boss_03.ogg",
+      "title": "Hive / Six Wings",
+      "seconds": 91.034,
+      "bytes": 1175946,
+      "sha256": "ee6c6d32a06288ad8d63d22147a92324b78d07cd794704db504be352baf0436e",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -17.54
+    },
+    {
+      "file": "boss_04.ogg",
+      "title": "Fission / Broken Meter",
+      "seconds": 135.882,
+      "bytes": 1785158,
+      "sha256": "b381fb189adea1ec13d987917e9cdfcc55c4d8f02628fc490ca54ef07f91431a",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -19.26
+    },
+    {
+      "file": "boss_05.ogg",
+      "title": "Plague Ring / Orbit Warning",
+      "seconds": 94.286,
+      "bytes": 1201142,
+      "sha256": "96e076f425daa7c0362802875475d6f1b48423946850c0676330fac25ef23cde",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -17.55
+    },
+    {
+      "file": "boss_06.ogg",
+      "title": "Gravity Core / Downwell",
+      "seconds": 100.571,
+      "bytes": 1162641,
+      "sha256": "9c2c2edaebda7d79a9021f3fecd6c153006cf55db3bcf69c321b7712c57cdd68",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -16.87
+    },
+    {
+      "file": "boss_07.ogg",
+      "title": "Regenerator / Return Signal",
+      "seconds": 91.826,
+      "bytes": 1163021,
+      "sha256": "bb903231fb90d590179ac73e1c5e76ad7f83a3d20b68870ed1c3edeafb2c7789",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -17.66
+    },
+    {
+      "file": "boss_08.ogg",
+      "title": "Mirror Lord / Opposed Echoes",
+      "seconds": 73.846,
+      "bytes": 1013513,
+      "sha256": "ac607dd1d6bbeac4cf6d42f3781597b0e5ba5c31a6f8149123869f452c18fcda",
+      "peak_dbfs": -2.73,
+      "rms_dbfs": -16.69
+    }
+  ],
+  "cues": [
+    {
+      "file": "launch.wav",
+      "title": "launch",
+      "seconds": 0.53,
+      "bytes": 93536,
+      "sha256": "8f9dec1ec2cfba3c57a57498072ac845d0a8d5f2482d68c5ba57025dd27f88c1",
+      "peak_dbfs": -5.51,
+      "rms_dbfs": -14.66
+    },
+    {
+      "file": "boss_01_arrive.wav",
+      "title": "boss_01_arrive",
+      "seconds": 0.5,
+      "bytes": 88244,
+      "sha256": "40546205cdd26b59989517dc48b08421debdee02d952019965b205a3fd56456b",
+      "peak_dbfs": -4.73,
+      "rms_dbfs": -18.55
+    },
+    {
+      "file": "boss_02_arrive.wav",
+      "title": "boss_02_arrive",
+      "seconds": 0.6,
+      "bytes": 105884,
+      "sha256": "b8d8b7f813fcc7221c2852d116cd0a1997531bbd2f0dbdee807e5c5ac243ca90",
+      "peak_dbfs": -4.29,
+      "rms_dbfs": -14.47
+    },
+    {
+      "file": "boss_03_arrive.wav",
+      "title": "boss_03_arrive",
+      "seconds": 0.52,
+      "bytes": 91772,
+      "sha256": "f32aaeeb03902498842a86907e0bc3a9903d0b1a89d216b229c79ca690ee2e1d",
+      "peak_dbfs": -5.04,
+      "rms_dbfs": -15.31
+    },
+    {
+      "file": "boss_04_arrive.wav",
+      "title": "boss_04_arrive",
+      "seconds": 0.46,
+      "bytes": 81188,
+      "sha256": "16e5f6516cf862a2ef1353b57192ffbbb8366f33c958da7624beda14a1731053",
+      "peak_dbfs": -5.04,
+      "rms_dbfs": -18.61
+    },
+    {
+      "file": "boss_05_arrive.wav",
+      "title": "boss_05_arrive",
+      "seconds": 0.66,
+      "bytes": 116468,
+      "sha256": "eb9616bda9f8d437751ffbda86f863b860e2251a4d38487932f24db6b7ec904c",
+      "peak_dbfs": -4.73,
+      "rms_dbfs": -14.47
+    },
+    {
+      "file": "boss_06_arrive.wav",
+      "title": "boss_06_arrive",
+      "seconds": 0.67,
+      "bytes": 118232,
+      "sha256": "5921162446e228f314d6937b13a25b62a9ef08ff32d78ebd577adc0acae6ddec",
+      "peak_dbfs": -4.44,
+      "rms_dbfs": -14.48
+    },
+    {
+      "file": "boss_07_arrive.wav",
+      "title": "boss_07_arrive",
+      "seconds": 0.55,
+      "bytes": 97064,
+      "sha256": "72fd595eb7bdeb9a10b8a8d5bd15d0484bb74fcf034ea3fcab89f7d5e75ba69e",
+      "peak_dbfs": -5.19,
+      "rms_dbfs": -15.63
+    },
+    {
+      "file": "boss_08_arrive.wav",
+      "title": "boss_08_arrive",
+      "seconds": 0.58,
+      "bytes": 102356,
+      "sha256": "9dd7b7161e45dc2a2e3f725d01004568738c2c0d4c5e8e985b063c1b90fc8628",
+      "peak_dbfs": -5.04,
+      "rms_dbfs": -14.92
+    },
+    {
+      "file": "chain_reward.wav",
+      "title": "chain_reward",
+      "seconds": 0.64,
+      "bytes": 112940,
+      "sha256": "bd5fc3e8aacb81f4217d61715d735635c06ef87cc945b11bef9468aa4a500c90",
+      "peak_dbfs": -5.04,
+      "rms_dbfs": -16.05
+    }
+  ]
+}
