@@ -7,9 +7,9 @@ import android.content.SharedPreferences;
 final class VirusSlots {
     private final SharedPreferences original,fresh;
     private static final String ACTIVE="freshSlotActive";
-    private static final String[] OPTIONS={"sound","soundVolume","haptics","rasterPack","shipSkin","randomRewards","assist","lessMotion"};
+    private static final String[] OPTIONS={"sound","soundVolume","haptics","rasterPack","shipSkin","randomRewards","assist","lessMotion","reserveChoice"};
     VirusSlots(Context context,boolean sandbox){
-        String name=sandbox?"virus_sandbox_v2":"virus_campaign_v1";
+        String name=sandbox?"virus_sandbox_rebuild_v1":"virus_campaign_rebuild_v1";
         original=context.getSharedPreferences(name,Context.MODE_PRIVATE);
         fresh=context.getSharedPreferences(name+"_fresh",Context.MODE_PRIVATE);
     }

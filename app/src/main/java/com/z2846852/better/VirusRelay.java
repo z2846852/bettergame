@@ -77,7 +77,7 @@ final class VirusRelay {
         if(laser>0||bolt>0||wing>0){
             ticker-=dt;
             if(ticker<=0){
-                if(wing>0)m.shoot(wingX,wingY,0,-397,m.scaled(VirusBalance.mainDamage(m.power))*2,VirusModel.MISSILE);
+                if(wing>0)m.shoot(wingX,wingY,0,-397,m.scaled(m.mainShotDamage())*2,VirusModel.MISSILE);
                 if(laser>0)prism(m);
                 if(bolt>0)storm(m);
                 ticker=.26f;
@@ -214,7 +214,7 @@ final class VirusRelay {
         }
     }
     private void prism(VirusModel m){
-        int damage=m.scaled(VirusBalance.mainDamage(m.power))*2;
+        int damage=m.scaled(m.mainShotDamage())*2;
         // Sweep the fan as the ship moves, not a fixed buff to projectile damage.
         for(int j=-1;j<=1;j++){
             float slope=j*.30f;
@@ -235,7 +235,7 @@ final class VirusRelay {
             if(v.y+v.r<44)continue;
             m.effect(VirusModel.FX_ARC,px,py,v.x,v.y,12,.22f,COLORS[CHAIN]);
             px=v.x;py=v.y;
-            m.hit(i,m.scaled(VirusBalance.mainDamage(m.power))*2);count++;
+            m.hit(i,m.scaled(m.mainShotDamage())*2);count++;
         }
     }
     private void impact(VirusModel m){
@@ -247,7 +247,7 @@ final class VirusRelay {
             VirusModel.Virus v=m.viruses.get(i);
             if(v.y+v.r<44||!VirusModel.overlap(v.x,v.y,v.r,tx,ty,108))continue;
             v.vx+=(v.x-tx)*2;v.vy+=(v.y-ty)*2;
-            m.hit(i,Math.max(VirusBalance.hp(m.level)*2,m.scaled(VirusBalance.mainDamage(m.power))*8));
+            m.hit(i,(m.rebuilt?m.scaled(m.mainShotDamage())*6:Math.max(VirusBalance.hp(m.level)*2,m.scaled(m.mainShotDamage())*8)));
         }
     }
 }

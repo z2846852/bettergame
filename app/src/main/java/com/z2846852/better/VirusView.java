@@ -62,7 +62,7 @@ final class VirusView extends View {
     private long last;
     private float accumulator,scale=1,ox,oy,lastX,lastY,displayDensity=1;
     // The top rail belongs to optional objectives; the bottom has a separate progress/status line.
-    private static final float TOP_RAIL=60,BOTTOM_RAIL=22,MIN_BOTTOM_DP=18;
+    private static final float TOP_RAIL=VirusRebuildHud.TOP_RAIL,BOTTOM_RAIL=22,MIN_BOTTOM_DP=18;
     private int pointer=-1,seenKill,seenBoss,seenHit,seenFire,seenSplit,seenShield,seenSkill,seenDodge,seenArrival,seenCast,seenDamage,seenBoost,seenCrit,seenWave,shipSkin; private final int[] seenWeapons=new int[10]; private final VirusAudio audio; private final VirusArt art;
     private boolean suspended=true,notified=false,haptics=true;
     private static final long PREPARE_MS=1100;
@@ -139,6 +139,13 @@ final class VirusView extends View {
         color(col);paint.setTextSize(size);paint.setTypeface(hudFont);
         paint.setTextAlign(center?Paint.Align.CENTER:Paint.Align.LEFT);c.drawText(s,x,y,paint);
     }
+    @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info){
+        super.onInitializeAccessibilityNodeInfo(info);
+        if(model.rebuilt&&model.plan!=null){
+            info.setContentDescription(VirusRebuildHud.battleDescription(model.level,model.wave(),model.waveCount(),
+                    VirusRebuildEquipment.power(model),model.remainingHp(),model.stageHp(),model.shields));
+        }
+    }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
         if(released)return;
@@ -167,6 +174,11 @@ final class VirusView extends View {
         }
         last=now;
         int skillState=model.skillCharges*4+(model.canSkill(2)?1:0)+(isPreparing()?2:0);
+        if(model.rebuilt){
+            skillState=(isPreparing()?1:0)|(model.loadout.canFireReserve(model)?2:0);
+            for(int i=0;i<3;i++)skillState=skillState*16+model.loadout.remaining(i)*2+(model.loadout.canUse(model,i)?1:0);
+            skillState=skillState*61+(int)Math.ceil(model.loadout.reserveRemaining());
+        }
         if(shownSkillState!=skillState){
             shownSkillState=skillState;int charges=model.skillCharges;
             post(()->{if(isAttachedToWindow()&&skillListener!=null)skillListener.accept(charges);});
@@ -178,7 +190,8 @@ final class VirusView extends View {
         int cue=signalKind(done);
         // Any actual danger (or launch/recovery) comes first. The formation uses the free rail only.
         if (cue < 0 && !done && !suspended && model.state == VirusModel.RUNNING
-                && VirusMissionPresentation.canShowFormation(tactic, model.wave(), formationUntil, model.time))
+                && (model.rebuilt?model.wave()>1&&formationUntil>model.time
+                        :VirusMissionPresentation.canShowFormation(tactic,model.wave(),formationUntil,model.time)))
             cue = VirusSignalArt.FORMATION;
         if(tactic)challengeArt.drawCard(c,model.stageChallenge,motion,cue);
         if(!tactic&&cue>=0)drawSignal(c,cue);
@@ -215,6 +228,10 @@ final class VirusView extends View {
         }
         c.save();if(motion&&model.shake>0)c.translate((float)Math.sin(model.time*100)*Math.min(4,model.shake*12),0);
         for(VirusModel.Hazard h:model.hazards){if(h.pulse)continue;color((h.color&0xffffff)|(h.delay>0?0x35000000:0x99000000));c.drawCircle(h.x,h.y,h.r,paint);color(h.color);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);c.drawCircle(h.x,h.y,h.r,paint);}
+        if(model.rebuilt)for(VirusModel.Virus v:model.viruses){
+            VirusModel.Virus source=model.roles.shieldSource(v);
+            if(source!=null)rebuildHud.drawShieldLink(c,source.x,source.y,v.x,v.y,v.r);
+        }
         for(VirusModel.Virus v:model.viruses)drawVirus(c,v);
         c.restore();
         for(VirusModel.Fx f:model.fx)if(!VirusWeaponArt.owns(f.kind)&&!VirusImpactArt.owns(f.kind)&&f.kind!=VirusModel.FX_GRAVITY&&f.kind!=VirusModel.FX_FROST&&f.kind!=VirusModel.FX_ENTRY&&f.kind!=VirusModel.FX_RING&&f.kind!=VirusModel.FX_STAR)drawFx(c,f);
@@ -315,17 +332,17 @@ final class VirusView extends View {
     }
     private void updateFormation() {
         int wave = model.wave();
-        int key = VirusMissionPresentation.hasFormation(model.level, model.mode, wave)
-                ? model.level * 4 + wave : -1;
+        int key = model.rebuilt||VirusMissionPresentation.hasFormation(model.level, model.mode, wave)
+                ? model.level * 8 + wave : -1;
         if (key == formationKey) return;
         formationKey = key;
         if (key < 0) {
             formationName = formationTitle = formationHint = "";
             formationUntil = 0;
         } else {
-            formationName = VirusCampaign.waveName(model.level, wave);
+            formationName = model.rebuilt?model.plan.waves.get(wave-1).name:VirusCampaign.waveName(model.level, wave);
             formationTitle = VirusMissionPresentation.formationTitle(wave, formationName);
-            formationHint = VirusCampaign.waveHint(model.level, wave);
+            formationHint = model.rebuilt?model.plan.waves.get(wave-1).hint:VirusCampaign.waveHint(model.level, wave);
             formationUntil = wave == 1 ? 0 : model.time + VirusMissionPresentation.FORMATION_SECONDS;
         }
     }
@@ -361,19 +378,29 @@ final class VirusView extends View {
                         VirusOrbit.LIGHT[VirusOrbit.chapter(model.level)], motion);
                 break;
             default:
-                signalArt.card(c,cue,"第 "+model.level+" 关 · "+VirusBalance.title(model.level),
-                        VirusMissionPresentation.entryLine((int)Math.ceil(model.spawnClock), formationName),
-                        model.spawnClock/VirusBalance.launchDelay(model.level,model.mode),true,motion);
+                float opening=model.rebuilt?model.plan.waves.get(0).spawns.get(0).atMs/1000f
+                        :VirusBalance.launchDelay(model.level,model.mode);
+                float remaining=model.rebuilt?Math.max(0,opening-model.planClock):model.spawnClock;
+                String mission=model.rebuilt?model.plan.name:VirusBalance.title(model.level);
+                signalArt.card(c,cue,"第 "+model.level+" 关 · "+mission,
+                        VirusMissionPresentation.entryLine((int)Math.ceil(remaining),formationName),
+                        remaining/Math.max(.01f,opening),true,motion);
         }
     }
     private void drawRails(Canvas c){
-        // Score band ends before the optional objective card at y=-42.
-        float y=-50;
-        boolean streak=model.combo>=3;
-        text(c,"积分 "+compact(model.score),11,y,9,Ui.MUTED,false);
-        text(c,streak?model.combo+" 连击":VirusBalance.MODES[model.mode],180,y,
-                9,streak?Ui.GOLD:Ui.MUTED,true);
-        right(c,"最高连击 "+model.peakCombo,349,y,9,Ui.MUTED);
+        if(model.rebuilt){
+            rebuildHud.drawLoadout(c,model.loadout.remaining(0),model.loadout.remaining(1),model.loadout.remaining(2),
+                    VirusRebuildEquipment.RESERVE_NAMES[model.loadout.reserveId()],
+                    model.loadout.reserveRemaining(),model.loadout.reserveCooldown(),
+                    !suspended&&!isPreparing()&&model.loadout.canFireReserve(model));
+        }else{
+            float y=-50;
+            boolean streak=model.combo>=3;
+            text(c,"积分 "+compact(model.score),11,y,9,Ui.MUTED,false);
+            text(c,streak?model.combo+" 连击":VirusBalance.MODES[model.mode],180,y,
+                    9,streak?Ui.GOLD:Ui.MUTED,true);
+            right(c,"最高连击 "+model.peakCombo,349,y,9,Ui.MUTED);
+        }
 
         // Reserve room in physical dp as well as logical units on a short/split screen.
         float available=(getHeight()-oy)/scale-VirusModel.H;
@@ -474,7 +501,13 @@ final class VirusView extends View {
         c.drawLine(12,589,28,589,paint);c.drawLine(12,589,12,574,paint);
         c.drawLine(348,589,332,589,paint);c.drawLine(348,589,348,574,paint);
     }
+    private final VirusRebuildHud rebuildHud=new VirusRebuildHud();
     private void drawHud(Canvas c,int concurrentCue){
+        if(model.rebuilt){
+            rebuildHud.drawCombat(c,model.level,model.wave(),model.waveCount(),
+                    VirusRebuildEquipment.power(model),model.remainingHp(),model.stageHp(),model.shields);
+            return;
+        }
         signalArt.hud(c);
         text(c,"第 "+model.level+" 关",10,16,13,Ui.INK,false);
         text(c,"金币 "+compact(model.coins),10,28,10,Ui.GOLD,false);
@@ -575,7 +608,16 @@ final class VirusView extends View {
             float spin=motion?model.time*49:0;
             for(int i=0;i<5;i++)c.drawArc(v.x-r-7,v.y-r-7,v.x+r+7,v.y+r+7,spin+i*72,43,false,paint);
         }
-        if(v.type==VirusModel.HEALER)text(c,"+",v.x,v.y-r*.36f,10,0xFF49D9AA,true);
+        if(model.rebuilt)rebuildHud.drawEnemyTactics(c,v.x,v.y,v.r,
+                v.type==VirusModel.HEALER,v.type==VirusModel.SHIELD,v.type==VirusModel.EXPLOSIVE,
+                model.roles.shieldSource(v)!=null,Math.max(v.tactics.healPulse,v.tactics.healed),
+                v.tactics.charge,v.tactics.blastX,v.tactics.blastY,VirusRoleCombat.BLAST_RADIUS,motion);
+        else if(v.type==VirusModel.HEALER)text(c,"+",v.x,v.y-r*.36f,10,0xFF49D9AA,true);
+        if(model.rebuilt&&v.tactics.jam>0&&(v.type==VirusModel.SHIELD||v.type==VirusModel.HEALER||v.type==VirusModel.EXPLOSIVE)){
+            float ring=r+5;
+            color(0xCB80F8F4);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.4f);
+            for(int i=0;i<4;i++)c.drawArc(v.x-ring,v.y-ring,v.x+ring,v.y+ring,i*90+18,34,false,paint);
+        }
     }
     private void drawNumbers(Canvas c){
         int used=0;
@@ -589,7 +631,7 @@ final class VirusView extends View {
             for(int j=0;clear&&j<used;j++)if(Math.abs(popupX[j]-n.x)<38&&Math.abs(popupY[j]-n.y)<15)clear=false;
             if(!clear)continue;
             popupX[used]=n.x;popupY[used++]=n.y;
-            String value=n.amount>=1000000?n.amount/1000000+"M":n.amount>=10000?n.amount/1000+"k":Integer.toString(n.amount);
+            String value=model.rebuilt?VirusRebuildHud.compact(model.displayHp(n.amount)):compact(n.amount);
             int alpha=(int)(255*Math.min(1,n.life*5));
             text(c,value,n.x,n.y,11,(alpha<<24)|0xffdf8b,true);
         }
@@ -600,7 +642,7 @@ final class VirusView extends View {
         c.drawCircle(v.x,v.y,radius,paint);
         float x=VirusModel.clamp(v.x,54,306),y=v.y-radius>74?v.y-radius-15:v.y+radius+15;
         color(0xec6a1939);c.drawRoundRect(x-42,y-11,x+42,y+11,11,11,paint);
-        String cast=v.bossKind==6&&v.casts>=4?"定向抛射":BOSS_CASTS[v.bossKind];
+        String cast=v.bossKind==6&&v.casts>=4?"定向抛射":model.rebuilt&&v.bossKind==2?"分裂追弹":BOSS_CASTS[v.bossKind];
         text(c,"!  "+cast,x,y+4,12,0xffffe6af,true);
     }
     private void drawHealth(Canvas c){
@@ -611,7 +653,7 @@ final class VirusView extends View {
     }
     private void drawHealth(Canvas c,VirusModel.Virus v){
         if(v.y<44||v.y>596)return;
-        String health=Integer.toString(v.hp);
+        String health=model.rebuilt?VirusRebuildHud.compact(model.displayHp(v.hp)):Integer.toString(v.hp);
         float r=v.r,size=Math.min(.74f*r,Math.max(8,1.74f*r/health.length()));
         paint.setTypeface(hudFont);paint.setTextSize(size);
         if(!healthLayout.place(v.x,v.y,r,size,paint.measureText(health)))return;

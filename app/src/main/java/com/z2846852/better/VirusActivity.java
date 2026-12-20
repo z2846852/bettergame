@@ -109,19 +109,55 @@ public final class VirusActivity extends Activity {
         parent.addView(c, lp);
     }
 
+    private static final String RESERVE_KEY="reserveChoice";
+    private int reserveChoice(){
+        return VirusBalance.limit(data.prefs.getInt(RESERVE_KEY,0),0,VirusRebuildEquipment.RESERVE_NAMES.length-1);
+    }
+    private void chooseReserve(){
+        if(playing||overlay!=null)return;
+        LinearLayout content=sheet(CYAN,true);
+        Dialog dialog=overlay;
+        label(content,"主动副武器",22,Ui.INK);
+        label(content,"整趟只装一把。底部独立按键手动发射，自动副炮不受影响。",14,Ui.MUTED);
+        for(int i=0;i<VirusRebuildEquipment.RESERVE_NAMES.length;i++){
+            final int choice=i;
+            btn(row(content),(i==reserveChoice()?"✓  ":"")+VirusRebuildEquipment.RESERVE_NAMES[i],()->{
+                data.prefs.edit().putInt(RESERVE_KEY,choice).apply();
+                dialog.dismiss();showMenu();
+            });
+            label(content,VirusRebuildEquipment.RESERVE_TIPS[i],13,Ui.MUTED);
+        }
+        btn(row(content),"返回",dialog::dismiss);
+    }
+    private long workshopPower(){
+        VirusModel m=new VirusModel();
+        m.rebuilt=true;m.start(selectedStage,data.power,data.rate,data.side,data.weapon[data.side]);
+        m.configure(mode,data.side2,data.weapon[data.side2],data.bonus(),false);
+        m.equip(data.stats());m.loadout.begin(reserveChoice(),Math.max(0,m.maxSkills-3));
+        return VirusRebuildEquipment.power(m);
+    }
     private void refreshSkills() {
         if (skills == null || game == null) return;
         boolean enabled = playing && !paused && !game.isPreparing();
-        for (int i=0;i<skills.length;i++) skills[i].setEnabled(enabled && game.model.canSkill(i));
-        if(skills.length>2) skills[2].setText(game.model.skillCharges>0 && game.model.invulnerable>=2.25f
-                ? "护盾生效中" : "护盾击退");
+        VirusModel m=game.model;
+        for(int i=0;i<3;i++){
+            skills[i].setEnabled(enabled&&m.loadout.canUse(m,i));
+            String shortName=i==0?"修复":i==1?"干扰":"相位";
+            skills[i].setText(shortName+" "+m.loadout.remaining(i));
+            skills[i].setContentDescription(shortName+"，剩余 "+m.loadout.remaining(i)+" 次；"+VirusRebuildEquipment.ITEM_TIPS[i]);
+        }
+        int seconds=(int)Math.ceil(m.loadout.reserveRemaining());
+        skills[3].setEnabled(enabled&&m.loadout.canFireReserve(m));
+        skills[3].setText(seconds>0?"副武 "+seconds+"s":"副武器");
+        skills[3].setContentDescription(VirusRebuildEquipment.RESERVE_NAMES[reserveChoice()]
+                +(seconds>0?"，冷却 "+seconds+" 秒":"，主动发射"));
     }
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
         this.sandbox = state != null && state.getBoolean("sandbox");
         load();
-        guidePrefs = getSharedPreferences("virus_guide_v1", MODE_PRIVATE);
+        guidePrefs = getSharedPreferences("virus_guide_rebuild_v1", MODE_PRIVATE);
         this.audio = new VirusAudio(this);
         applyAudio();
         getWindow().setStatusBarColor(-16052195);
@@ -255,7 +291,8 @@ public final class VirusActivity extends Activity {
         int sectorInk = VirusOrbit.LIGHT[VirusOrbit.chapter(selectedStage)];
         label(words, sb.append(str).append("   /   第 ").append(this.selectedStage).append(" 关").toString(),
                 13, sectorInk);
-        TextView route = text(VirusBalance.title(this.selectedStage), 24, -854529, true);
+        VirusStagePlan briefing=VirusStagePlan.plan(selectedStage,mode);
+        TextView route = text(briefing.name, 24, -854529, true);
         route.setMaxLines(1);
         route.setPadding(dp(6.0f), 0, 0, 0);
         if (Build.VERSION.SDK_INT >= 26) {
@@ -265,13 +302,16 @@ public final class VirusActivity extends Activity {
                 Math.min(187, getResources().getConfiguration().screenWidthDp - 112));
         words.addView(route, new LinearLayout.LayoutParams(dp(cardTextWidth), dp(39)));
         label(words, (this.selectedStage == end ? "首领战" : "第 " + end + " 关首领") + " · " + VirusBoss.NAMES[VirusBoss.kind(end)], 12, GOLD);
-        VirusRelayArt.Track track=new VirusRelayArt.Track(this,selectedStage);
-        track.setOnClickListener(v->showRelayGuide());
-        track.setBackground(Ui.ripple(this,0xff121f39,0xff283c60,12));
-        track.setFocusable(true);
-        mission.addView(track,new LinearLayout.LayoutParams(-1,dp(48)));
+        StringBuilder wavePreview=new StringBuilder();
+        for(VirusStagePlan.Wave wave:briefing.waves){
+            if(wavePreview.length()>0)wavePreview.append("  ›  ");
+            wavePreview.append(wave.name);
+        }
+        label(mission,wavePreview.toString(),13,ICE);
+        label(mission,"战力 "+VirusRebuildHud.compact(workshopPower())
+                +"   /   全关总血量 "+VirusRebuildHud.compact(briefing.totalHp),15,Ui.INK);
         hangarRelayGuide=btn(row(mission),hangarGuideLabel(),this::showRelayGuide);
-        hangarRelayGuide.setBackground(Ui.ripple(this,Color.TRANSPARENT,Color.TRANSPARENT,8));
+        hangarRelayGuide.setBackground(Ui.ripple(this,0xff182947,0xff324a71,12));
         hangarRelayGuide.setTextColor(ICE);
         LinearLayout nodes = row(mission);
         int i = end - 4;
@@ -300,7 +340,7 @@ public final class VirusActivity extends Activity {
             }
             String caption = sbAppend2.append(str3).toString();
             Button node = btn(nodes, caption, () -> selectStage(stage));
-            node.setContentDescription("第 " + i + " 关 · " + VirusBalance.title(i) + (i > this.data.stage ? " · 未解锁" : stars > 0 ? " · " + stars + " 星" : str2));
+            node.setContentDescription("第 " + i + " 关 · " + VirusStagePlan.plan(i,mode).name + (i > this.data.stage ? " · 未解锁" : stars > 0 ? " · " + stars + " 星" : str2));
             if (i == this.selectedStage) {
                 Ui.primary(node);
             } else if (i <= this.data.stage) {
@@ -320,13 +360,18 @@ public final class VirusActivity extends Activity {
         btn(actions, VirusBalance.MODES[this.mode] + " ▾", () -> chooseMode());
         btn(actions, "重开新航程", this::confirmReset);
         if (this.slots.usingFresh()) {
-            btn(row(mission), "切换回原存档", () -> restore());
+            btn(row(mission), "切回本版初始档", () -> restore());
         }
+        LinearLayout loadout=panel(this.menu);
+        section(loadout,"战备");
+        label(loadout,briefing.hint,13,Ui.MUTED);
+        label(loadout,VirusRebuildEquipment.POWER_EXPLANATION,12,Ui.MUTED);
+        btn(row(loadout),"换副武器 · "+VirusRebuildEquipment.RESERVE_NAMES[reserveChoice()],this::chooseReserve);
         LinearLayout guns = panel(this.menu);
         LinearLayout heading = new LinearLayout(this);
         heading.setGravity(16);
         guns.addView(heading);
-        TextView headingText = text("主炮   /   " + VirusBalance.lanes(this.data.power) + " 路", 15, -854529, true);
+        TextView headingText = text("主炮   /   " + VirusRebuildBalance.lanes(this.data.power) + " 路", 15, -854529, true);
         heading.addView(headingText, new LinearLayout.LayoutParams(0, -2, 1.0f));
         label(heading, "金币  " + this.data.coins, 15, GOLD);
         LinearLayout buy = row(guns);
@@ -337,7 +382,7 @@ public final class VirusActivity extends Activity {
             next++;
         }
         String unlock = next < VirusBalance.WEAPONS.length ? "   ·   第 " + VirusBalance.unlock(next) + " 关解锁" + VirusBalance.WEAPONS[next] : "   ·   已全解锁";
-        section(guns, "副炮" + unlock);
+        section(guns, "自动副炮" + unlock);
         int slot = 0;
         while (slot < 2) {
             final int index = slot;
@@ -397,26 +442,14 @@ public final class VirusActivity extends Activity {
         if(overlay!=null||playing)return;
         LinearLayout content=sheet(CYAN,true);
         Dialog dialog=overlay;
-        boolean authored = VirusMissionPresentation.hasFormation(selectedStage, mode, 1);
-        label(content, VirusBalance.title(selectedStage) + (authored ? " · 作战简报" : " · 波次支援"),
-                20, Ui.INK);
-        label(content, VirusBalance.hint(selectedStage, mode), 14, Ui.MUTED);
-        for (int wave = 1; wave <= VirusMissionPresentation.WAVES; wave++) {
-            int kind = VirusRelay.task(selectedStage, wave);
-            if (authored) {
-                label(content, VirusMissionPresentation.formationTitle(wave,
-                        VirusCampaign.waveName(selectedStage, wave)), 16, Ui.INK);
-                label(content, VirusCampaign.waveHint(selectedStage, wave), 14, Ui.MUTED);
-                label(content, "可选支援 · " + VirusRelay.NAMES[kind] + "    "
-                        + VirusRelay.HINTS[kind], 13, VirusRelay.COLORS[kind]);
-            } else {
-                label(content, "第 " + wave + " 波   /   " + VirusRelay.NAMES[kind], 14,
-                        VirusRelay.COLORS[kind]);
-                label(content, VirusRelay.HINTS[kind], 15, Ui.INK);
-            }
+        VirusStagePlan p=VirusStagePlan.plan(selectedStage,mode);
+        label(content,p.name+" · 作战简报",20,Ui.INK);
+        label(content,p.hint+"\n计划总血量 "+VirusRebuildHud.compact(p.totalHp),14,Ui.MUTED);
+        for(VirusStagePlan.Wave wave:p.waves){
+            label(content,"第 "+wave.index+" 波 · "+wave.name+"   "+VirusRebuildHud.compact(wave.totalHp),16,Ui.INK);
+            label(content,wave.hint,14,Ui.MUTED);
         }
-        int bonus=Math.max(3,VirusBalance.gold(selectedStage)/25);
-        label(content,"每次成功 +"+bonus+" 金币，集齐三次末次翻倍。\n错过不影响通关和星级。",13,GOLD);
+        label(content,"回血先切治疗者；看见蓝色连线先拆护卫；爆裂体蓄力就出圈。干扰也能临时切断连线。",13,GOLD);
         LinearLayout actions=row(content);
         btn(actions,"返回",dialog::dismiss);
         Ui.primary(btn(actions,"立即出发",()->{dialog.dismiss();begin();}));
@@ -482,9 +515,9 @@ public final class VirusActivity extends Activity {
         double factor = ((this.data.bonus() + gear.damage) / 100.0d) + 1.0d;
         double speed = ((gear.rate / 100.0d) + 1.0d) * 1.25d;
         if (type == 0) {
-            gain = "单发 " + ((int) (VirusBalance.mainDamage(level) * factor)) + " → " + ((int) (VirusBalance.mainDamage(level + 1) * factor));
+            gain = "单发 " + ((int) (VirusRebuildBalance.main(level) * factor)) + " → " + ((int) (VirusRebuildBalance.main(level + 1) * factor));
         } else {
-            gain = String.format(Locale.ROOT, "每秒 %.1f → %.1f", Double.valueOf(VirusBalance.fireRate(level) * speed), Double.valueOf(VirusBalance.fireRate(level + 1) * speed));
+            gain = String.format(Locale.ROOT, "每秒 %.1f → %.1f", Double.valueOf(VirusRebuildBalance.cadence(level) * speed), Double.valueOf(VirusRebuildBalance.cadence(level + 1) * speed));
         }
         Button b = btn(line, (type == 0 ? "火力" : "射速") + " Lv." + level + "   " + price(level) + (level < 100 ? "\n" + gain : ""), () -> purchaseUpgrade(type));
         if (level < 100) {
@@ -531,7 +564,7 @@ public final class VirusActivity extends Activity {
     }
 
     public void restore() {
-        new AlertDialog.Builder(this).setTitle("切换到原存档？").setMessage("新航程也会保留，可从选关页继续。").setPositiveButton("切换", (dialogInterface, i) -> restoreOriginalSlot(dialogInterface, i)).setNegativeButton("取消", (DialogInterface.OnClickListener) null).show();
+        new AlertDialog.Builder(this).setTitle("切换到本版初始档？").setMessage("新航程也会保留，可从选关页继续。").setPositiveButton("切换", (dialogInterface, i) -> restoreOriginalSlot(dialogInterface, i)).setNegativeButton("取消", (DialogInterface.OnClickListener) null).show();
     }
 
     private void restoreOriginalSlot(DialogInterface d, int w) {
@@ -595,7 +628,7 @@ public final class VirusActivity extends Activity {
     public void chooseStage() {
         String[] items = new String[this.data.stage];
         for (int i = 0; i < items.length; i++) {
-            items[i] = "第 " + (i + 1) + " 关    " + VirusBalance.title(i + 1) + ((i + 1) % 5 == 0 ? " · BOSS" : "");
+            items[i] = "第 " + (i + 1) + " 关    " + VirusStagePlan.plan(i+1,mode).name + ((i + 1) % 5 == 0 ? " · BOSS" : "");
         }
         AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("已解锁关卡").setSingleChoiceItems(items, this.selectedStage - 1, (dialogInterface, i2) -> pickStage(dialogInterface, i2)).setNegativeButton("关闭", (DialogInterface.OnClickListener) null).setNeutralButton("重开新航程", (dialogInterface, i2) -> confirmResetFromStagePicker(dialogInterface, i2));
         if (!this.slots.usingFresh() && this.slots.hasFresh()) {
@@ -868,8 +901,7 @@ public final class VirusActivity extends Activity {
     }
 
     private String hangarGuideLabel(){
-        if (VirusMissionPresentation.hasFormation(selectedStage, mode, 1)) return "作战简报 · 三波预览  ›";
-        return guideHints() ? VirusRelay.HINTS[VirusRelay.task(selectedStage, 1)] + "    ›" : "本关支援说明  ›";
+        return "作战简报 · "+VirusStagePlan.plan(selectedStage,mode).waves.size()+" 波预览  ›";
     }
 
     private boolean guideHints() {
@@ -902,9 +934,9 @@ public final class VirusActivity extends Activity {
         label(content, "01  拖动躲避", 15, CYAN);
         label(content, "手指按住战斗区拖动，战机会跟着移动并自动射击。红圈或警戒线出现时，先移出危险区。", 15, Ui.INK);
         label(content, "02  留一手保命", 15, ICE);
-        label(content, "底部三键共用支援次数；护盾击退适合来不及躲的时候。", 15, Ui.INK);
+        label(content, "修复、干扰、相位各自计数；治疗拖慢击破，护卫让连线目标无敌，爆裂体起圈时要闪开。", 15, Ui.INK);
         label(content, "03  解锁再试副炮", 15, GOLD);
-        label(content, "过关会逐步解锁副炮；装上就会自动开火，不需要另按键。回工坊可以换装。", 15, Ui.INK);
+        label(content, "自动副炮过关解锁；主动副武器用最右边的键，等冷却再用。回工坊可以换装。", 15, Ui.INK);
     }
 
     private void showFirstBriefing(boolean boost) {
@@ -912,7 +944,7 @@ public final class VirusActivity extends Activity {
         LinearLayout content = sheet(CYAN, true);
         Dialog dialog = overlay;
         label(content, "第 " + selectedStage + " 关  /  " + VirusBalance.MODES[mode], 13, CYAN);
-        label(content, VirusBalance.title(selectedStage), 24, Ui.INK);
+        label(content, VirusStagePlan.plan(selectedStage,mode).name, 24, Ui.INK);
         addGuideBasics(content);
         Ui.primary(btn(row(content), "开始战斗", () -> {
             setGuideStatus(VirusGuide.SEEN);
@@ -960,7 +992,7 @@ public final class VirusActivity extends Activity {
         this.game.setShipSkin(this.data.prefs.getInt("shipSkin", 0));
         this.root.addView(this.game, new LinearLayout.LayoutParams(-1, 0, 1.0f));
         this.skillRow = row(this.root);
-        this.skills = new Button[]{btn(this.skillRow, "火力 ×2", () -> fireBoost()), btn(this.skillRow, "射速 ×2", () -> rateBoost()), btn(this.skillRow, "护盾击退", () -> shieldBoost())};
+        this.skills = new Button[]{btn(this.skillRow, "修复", () -> skill(0)), btn(this.skillRow, "干扰", () -> skill(1)), btn(this.skillRow, "相位", () -> skill(2)), btn(this.skillRow, "副武器",this::fireReserve)};
         int[] icons = {R.drawable.virus_fx_fire, R.drawable.virus_fx_wing, R.drawable.virus_fx_shield};
         for (int i = 0; i < 3; i++) {
             Drawable icon = getDrawable(icons[i]);
@@ -973,9 +1005,12 @@ public final class VirusActivity extends Activity {
         }
         this.game.setRelayListener(this::updateRelayTitle);
         this.game.setSkillListener((i2) -> updateSkillControls(i2));
+        this.game.model.rebuilt=true;
+        this.game.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         this.game.start(this.selectedStage, this.data.power, this.data.rate, this.data.side, this.data.weapon[this.data.side]);
         this.game.model.configure(this.mode, this.data.side2, this.data.weapon[this.data.side2], this.data.bonus(), this.data.assist && this.data.failures >= 3);
         this.game.model.equip(this.data.stats());
+        this.game.model.loadout.begin(reserveChoice(),Math.max(0,this.game.model.maxSkills-3));
         this.game.preparePresentation();
         this.run = new VirusRun(this.game.model);
         showEntryTitle();
@@ -993,9 +1028,8 @@ public final class VirusActivity extends Activity {
         final VirusView owner = game;
         final TextView title = combatTitle;
         briefingTitleOwner = owner;
-        String entry = "第 " + selectedStage + " 关  /  " + VirusBalance.title(selectedStage);
-        if (VirusMissionPresentation.hasFormation(selectedStage, mode, 1))
-            entry += "\n首波 · " + VirusCampaign.waveName(selectedStage, 1);
+        VirusStagePlan p=game.model.plan;
+        String entry="第 "+selectedStage+" 关  /  "+p.name+"\n首波 · "+p.waves.get(0).name;
         title.setText(entry);
         title.setTextColor(selectedStage % 5 == 0 ? GOLD : VirusOrbit.LIGHT[VirusOrbit.chapter(selectedStage)]);
         if (motion()) {
@@ -1027,7 +1061,7 @@ public final class VirusActivity extends Activity {
         String message=VirusRelay.HINTS[kind].replace("，","\n").replace("拖动穿门：橙色散射\n青色加盾","拖动穿门\n橙色散射 · 青色加盾");
         int ink=VirusRelay.COLORS[kind];
         if(relay.wave==m.wave()&&!relay.open&&relay.lastReward>=0){
-            message=VirusRelay.REWARDS[relay.lastReward]+" · 支援 "+relay.stageSuccess+"/3";
+            message=VirusRelay.REWARDS[relay.lastReward]+" · 支援 "+relay.stageSuccess+"/"+m.waveCount();
             ink=CYAN;
         }
         if (!guideHints() && !relay.open && !(relay.wave == m.wave() && relay.lastReward >= 0)) {
@@ -1075,7 +1109,13 @@ public final class VirusActivity extends Activity {
         if (!this.playing || this.paused || this.game == null || this.game.isPreparing()) {
             return;
         }
-        this.game.model.skill(i);
+        this.game.model.loadout.use(this.game.model,i);
+        refreshSkills();
+    }
+
+    private void fireReserve(){
+        if(!playing||paused||game==null||game.isPreparing()) return;
+        game.model.loadout.fireReserve(game.model);
         refreshSkills();
     }
 
@@ -1114,14 +1154,13 @@ public final class VirusActivity extends Activity {
         if (!this.paused) pauseGame();
         LinearLayout content = sheet(ICE, false);
         final Dialog dialog = this.overlay;
-        label(content, "第 " + this.game.model.level + " 关  ·  " + VirusBalance.title(this.game.model.level), 22, -854529);
-        if (guideHints()) label(content, VirusBalance.hint(this.game.model.level), 14, ICE);
-        label(content, "每波一次支援，错过不影响通关", 13, GOLD);
-        for(int wave=1;guideHints() && wave<=3;wave++){
-            int kind=VirusRelay.task(game.model.level,wave);
-            boolean done=(game.model.relay.mask&(1<<(wave-1)))!=0;
-            label(content,(done?"✓ ":"第 "+wave+" 波 · ")+VirusRelay.HINTS[kind],13,VirusRelay.COLORS[kind]);
-        }
+        VirusModel fighting=game.model;
+        VirusStagePlan.Wave wave=fighting.plan.waves.get(fighting.wave()-1);
+        label(content,"第 "+fighting.level+" 关 · "+fighting.plan.name,22,Ui.INK);
+        label(content,"第 "+fighting.wave()+" / "+fighting.waveCount()+" 波 · "+wave.name,15,ICE);
+        label(content,"剩余 / 总血量 "+VirusRebuildHud.compact(fighting.remainingHp())+" / "
+                +VirusRebuildHud.compact(fighting.stageHp()),14,Ui.MUTED);
+        if(guideHints()) label(content,wave.hint,14,GOLD);
         label(content, "返回工坊会先确认；当前战斗仍保留。", 12, -5259560);
         LinearLayout actions = row(content);
         btn(actions, "返回工坊", () -> leavePausedGame(dialog));
@@ -1396,13 +1435,11 @@ public final class VirusActivity extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.topMargin = dp(8);
         content.addView(card, p);
-        boolean hasFormation = VirusMissionPresentation.hasFormation(level, mode, 1);
+        VirusStagePlan next=VirusStagePlan.plan(level,mode);
         label(card, "下一关 · " + level + (level % 5 == 0 ? "   /   首领战" : ""), 12, accent);
-        label(card, VirusBalance.title(level), 17, Ui.INK);
-        if (hasFormation)
-            label(card, "首波 · " + VirusCampaign.waveName(level, 1), 13,
-                    VirusOrbit.LIGHT[VirusOrbit.chapter(level)]);
-        if (guideHints()) label(card, VirusBalance.hint(level, mode), 14, Ui.MUTED);
+        label(card,next.name,17,Ui.INK);
+        label(card,"首波 · "+next.waves.get(0).name,13,VirusOrbit.LIGHT[VirusOrbit.chapter(level)]);
+        if(guideHints())label(card,next.hint,14,Ui.MUTED);
         if (motion()) {
             card.setTranslationX(dp(13));
             card.setAlpha(0f);

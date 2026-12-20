@@ -4,7 +4,7 @@ package com.z2846852.better;
 final class VirusBalance {
     static final int VERSION=5,MAX_STAGE=150,MAX_UPGRADE=100;
     static final int NORMAL=0,HARD=1,NIGHTMARE=2,ENDLESS=3,CHALLENGE=4;
-    static final String[] MODES={"普通","困难","噩梦","无尽","裂变挑战"};
+    static final String[] MODES={"普通","困难","噩梦","无尽","极限挑战"};
     static final String[] WEAPONS={"空槽","散射炮","追踪导弹","贯穿激光","电弧","黑洞","冰冻炮","裂变炮","炮台","环绕飞刀"};
     static final int[] UNLOCK={1,2,4,7,10,13,16,19,23,27};
     static final int[] HP={18,20,22,25,28,31,35,39,44,49,55,62,69,78,87,98,109,122,137,153,171,192,215,240,269,301,337,377,422,472};
