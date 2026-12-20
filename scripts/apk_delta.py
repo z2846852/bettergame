@@ -29,7 +29,7 @@ MAX_LITERAL=1<<20
 MAX_COPY=(1<<31)-1
 MAX_PATCH_RATIO=0.85
 BULK_MIN_BYTES=64*1024*1024
-BULK_ASSET_PATHS=("assets/virus/archive/","assets/virus/campaign/")
+BULK_ASSET_PATHS=("assets/virus/archive/","assets/virus/campaign/","assets/virus/reuse/")
 PREFIX="Game-from-v0.6."
 # Keep this known installed version covered even after it leaves the rolling window.
 # Digest is the actual published v0.6.24 signed APK, not a locally rebuilt APK.

@@ -1,0 +1,360 @@
+{
+  "format": "webp sprite sheet, row-major, centered",
+  "cols": 5,
+  "rows": 4,
+  "cell_px": 320,
+  "entries": [
+    {
+      "path": "fx-00-0.webp",
+      "bytes": 275716,
+      "kind": 0,
+      "concept": "ion rupture",
+      "variant": 0,
+      "sha256": "dd76a656919d36f39f9d88960506b77ff4cc0847bcf8b6c5df5f2f53e0c8bdc1"
+    },
+    {
+      "path": "fx-00-1.webp",
+      "bytes": 315378,
+      "kind": 0,
+      "concept": "ion rupture",
+      "variant": 1,
+      "sha256": "13409f2a84ba1eaa7fdb91603766419b103e229f68d2cd396f71007bbfa16a12"
+    },
+    {
+      "path": "fx-02-0.webp",
+      "bytes": 253252,
+      "kind": 2,
+      "concept": "hit glint",
+      "variant": 0,
+      "sha256": "33dba819e2cb0714c62770db2491196a085bc00fc8332cf4697d52ab1b924ee5"
+    },
+    {
+      "path": "fx-02-1.webp",
+      "bytes": 276878,
+      "kind": 2,
+      "concept": "hit glint",
+      "variant": 1,
+      "sha256": "3673b6b9e47ce25ec8595f3ce61e4741e5c89e099950d5499635bcb3ea5bd5d6"
+    },
+    {
+      "path": "fx-03-0.webp",
+      "bytes": 158774,
+      "kind": 3,
+      "concept": "muzzle plasma",
+      "variant": 0,
+      "sha256": "be4fcbbe36df1f4aa4a40b3191966c11800f2bdd20a3e6fb1e28c40a19167d26"
+    },
+    {
+      "path": "fx-03-1.webp",
+      "bytes": 167256,
+      "kind": 3,
+      "concept": "muzzle plasma",
+      "variant": 1,
+      "sha256": "6888a1d3b2574a5cf4087fbd2a8acbd0dfe7e7c70b1d4748c729385a3395da02"
+    },
+    {
+      "path": "fx-05-0.webp",
+      "bytes": 457856,
+      "kind": 5,
+      "concept": "gravity well",
+      "variant": 0,
+      "sha256": "d9a60f6b20a22c4376367fbbce96de513873af4ff7c7c8ef5764bf4a548a8437"
+    },
+    {
+      "path": "fx-05-1.webp",
+      "bytes": 584378,
+      "kind": 5,
+      "concept": "gravity well",
+      "variant": 1,
+      "sha256": "4d2ca5c25ac3a360c87f0c9ab25d41d0cef000d27e887242d9ab679d27179c80"
+    },
+    {
+      "path": "fx-06-0.webp",
+      "bytes": 430686,
+      "kind": 6,
+      "concept": "frost lattice",
+      "variant": 0,
+      "sha256": "a527005b84fe5022d76d54e62ed5416fc6b1ad85d0806ca1955ea54215b07d5b"
+    },
+    {
+      "path": "fx-06-1.webp",
+      "bytes": 466652,
+      "kind": 6,
+      "concept": "frost lattice",
+      "variant": 1,
+      "sha256": "727a94915a2539bd4199b7e33c3b7d4b82d6198126287b52fd12ed73854ac44a"
+    },
+    {
+      "path": "fx-07-0.webp",
+      "bytes": 226766,
+      "kind": 7,
+      "concept": "overdrive flame",
+      "variant": 0,
+      "sha256": "19597dd7fd84a83743d0561ed12f8d14ee9dbbf802df0fc3ec9d8b09d4af9485"
+    },
+    {
+      "path": "fx-07-1.webp",
+      "bytes": 234654,
+      "kind": 7,
+      "concept": "overdrive flame",
+      "variant": 1,
+      "sha256": "491ef6a4e51457e62fd16949633806d73b3ae742ded6b8a2166afaf6e19ed5e3"
+    },
+    {
+      "path": "fx-08-0.webp",
+      "bytes": 402442,
+      "kind": 8,
+      "concept": "shield assembly",
+      "variant": 0,
+      "sha256": "1ffd5acfc1a01a1407a827d876f6c2407201498001f05ff8f48ff97d714a6d67"
+    },
+    {
+      "path": "fx-08-1.webp",
+      "bytes": 402210,
+      "kind": 8,
+      "concept": "shield assembly",
+      "variant": 1,
+      "sha256": "cc9417a86aa937fd9d38840cf43a09645a2cdbcc1c9841373c07d486c6b26455"
+    },
+    {
+      "path": "fx-10-0.webp",
+      "bytes": 362506,
+      "kind": 10,
+      "concept": "wing unfold",
+      "variant": 0,
+      "sha256": "c35d1574dc9bfddd67df0d742de73c0053328e3ade055fcd94f7a16583032887"
+    },
+    {
+      "path": "fx-10-1.webp",
+      "bytes": 410716,
+      "kind": 10,
+      "concept": "wing unfold",
+      "variant": 1,
+      "sha256": "0888704d282cbc14d14a3036fe361732bafd6ed87f8b248ee5ed9754fa029ae5"
+    },
+    {
+      "path": "fx-11-0.webp",
+      "bytes": 441870,
+      "kind": 11,
+      "concept": "power-up crown",
+      "variant": 0,
+      "sha256": "7eaf6ae7de58b03f555e4999487667b58aa3abf5f76ca314d2f3f49d31cb135d"
+    },
+    {
+      "path": "fx-11-1.webp",
+      "bytes": 501234,
+      "kind": 11,
+      "concept": "power-up crown",
+      "variant": 1,
+      "sha256": "7370ed063bfbde21b59656be86d79610baf5a1c037243485c989b7ca4cf96e56"
+    },
+    {
+      "path": "fx-12-0.webp",
+      "bytes": 221688,
+      "kind": 12,
+      "concept": "spread fan",
+      "variant": 0,
+      "sha256": "2cde76258e963d60cf162b7dd1fa37cbf9b2f3207ce9ab8995c813cf549f9c4c"
+    },
+    {
+      "path": "fx-12-1.webp",
+      "bytes": 229704,
+      "kind": 12,
+      "concept": "spread fan",
+      "variant": 1,
+      "sha256": "15a5bfd010b8e64cac15e9262f0774674f63c572f04de3b484593d7b88d32868"
+    },
+    {
+      "path": "fx-13-0.webp",
+      "bytes": 196924,
+      "kind": 13,
+      "concept": "missile release",
+      "variant": 0,
+      "sha256": "3410c22e9bfd8679bd922431642ef423cb7a235c893c875774b168e724aa5312"
+    },
+    {
+      "path": "fx-13-1.webp",
+      "bytes": 202696,
+      "kind": 13,
+      "concept": "missile release",
+      "variant": 1,
+      "sha256": "b2470057294808f5ce881595376314628aadc3ea0217e553830c7cc0d77a70bc"
+    },
+    {
+      "path": "fx-14-0.webp",
+      "bytes": 350442,
+      "kind": 14,
+      "concept": "laser conduit",
+      "variant": 0,
+      "sha256": "0781912a4612895c0dcbafd46533d879d209ac812e67fb157a60894563ee6cae"
+    },
+    {
+      "path": "fx-14-1.webp",
+      "bytes": 350354,
+      "kind": 14,
+      "concept": "laser conduit",
+      "variant": 1,
+      "sha256": "40c57f2943f1c71d725b376c7c8068ffde5e966b780a1d8377a7ff95dd1fd6ce"
+    },
+    {
+      "path": "fx-15-0.webp",
+      "bytes": 429254,
+      "kind": 15,
+      "concept": "chain filaments",
+      "variant": 0,
+      "sha256": "a9e0d44e373e2237b8d675f704f864b10d5f9d29240666ccf4897bc880249919"
+    },
+    {
+      "path": "fx-15-1.webp",
+      "bytes": 502228,
+      "kind": 15,
+      "concept": "chain filaments",
+      "variant": 1,
+      "sha256": "3c7f65f065a37d5c223828d4d6d7d2e3f266245da292a85378aabad113e0cc84"
+    },
+    {
+      "path": "fx-16-0.webp",
+      "bytes": 461890,
+      "kind": 16,
+      "concept": "gravity aperture",
+      "variant": 0,
+      "sha256": "6f2d8036665f34d3291b8337714c38ed5419b97c837e4622c311021bdba23f05"
+    },
+    {
+      "path": "fx-16-1.webp",
+      "bytes": 583008,
+      "kind": 16,
+      "concept": "gravity aperture",
+      "variant": 1,
+      "sha256": "601d16b1898e55e72ba05c6a6d774b69ca974076f27cae17efdd856b28c59d45"
+    },
+    {
+      "path": "fx-17-0.webp",
+      "bytes": 424104,
+      "kind": 17,
+      "concept": "frost blossom",
+      "variant": 0,
+      "sha256": "38bcfaab0ed4e3f30797d40b46ef83f0ef40da6f302fd314f231342ea41378af"
+    },
+    {
+      "path": "fx-17-1.webp",
+      "bytes": 467396,
+      "kind": 17,
+      "concept": "frost blossom",
+      "variant": 1,
+      "sha256": "941feb8a2dd931714ff86c3475c26f4fe645097c5a1b339fc883661f835ab461"
+    },
+    {
+      "path": "fx-18-0.webp",
+      "bytes": 295076,
+      "kind": 18,
+      "concept": "fission cascade",
+      "variant": 0,
+      "sha256": "c95956ab011f5cbc1bea038cc0ce20dcd998fedb2a080815790239befb6961b7"
+    },
+    {
+      "path": "fx-18-1.webp",
+      "bytes": 311088,
+      "kind": 18,
+      "concept": "fission cascade",
+      "variant": 1,
+      "sha256": "dcca2f5631969bf022dd2f3dc6c36d727e4212ca65e056b61953a30a1e0ac306"
+    },
+    {
+      "path": "fx-19-0.webp",
+      "bytes": 183514,
+      "kind": 19,
+      "concept": "turret actuation",
+      "variant": 0,
+      "sha256": "bb8aec5967bb863ee421b60bec1a8045071f42ecc12af29fd5c09130546a54d0"
+    },
+    {
+      "path": "fx-19-1.webp",
+      "bytes": 184984,
+      "kind": 19,
+      "concept": "turret actuation",
+      "variant": 1,
+      "sha256": "e489e6dcc2c98347c0555666ffdc559470f2a2cc6531bb6a1d687df08bfe99bb"
+    },
+    {
+      "path": "fx-20-0.webp",
+      "bytes": 277796,
+      "kind": 20,
+      "concept": "blade sweep",
+      "variant": 0,
+      "sha256": "21612cb5bd221cf375d269cf24418a7d205b3bf5780fd06887ab14f51f4d8c35"
+    },
+    {
+      "path": "fx-20-1.webp",
+      "bytes": 337456,
+      "kind": 20,
+      "concept": "blade sweep",
+      "variant": 1,
+      "sha256": "13733094845e6d09d606ec1719d00f565d17ed0062308155b55f42722b3a9f9b"
+    },
+    {
+      "path": "fx-21-0.webp",
+      "bytes": 282474,
+      "kind": 21,
+      "concept": "missile impact",
+      "variant": 0,
+      "sha256": "cd23c61a5118eb2b2bfc4966c66822acca34844c21b0760f6fab32575621a94e"
+    },
+    {
+      "path": "fx-21-1.webp",
+      "bytes": 320880,
+      "kind": 21,
+      "concept": "missile impact",
+      "variant": 1,
+      "sha256": "24c19e51c73ee89825c6b5d458f3c7ea899d0d1373a420efcdb00a5803bf5d3a"
+    },
+    {
+      "path": "fx-22-0.webp",
+      "bytes": 317254,
+      "kind": 22,
+      "concept": "fission impact",
+      "variant": 0,
+      "sha256": "de9fcfa18aecc739a2f41b1459ff2ac806d6d79ff42f0c9c3087692707742bcd"
+    },
+    {
+      "path": "fx-22-1.webp",
+      "bytes": 352384,
+      "kind": 22,
+      "concept": "fission impact",
+      "variant": 1,
+      "sha256": "b0378b127bd9c7221e0e934ef1c9504f1a25deb2a6d64c515e83b4bd9a29e860"
+    },
+    {
+      "path": "fx-23-0.webp",
+      "bytes": 484110,
+      "kind": 23,
+      "concept": "shield fracture",
+      "variant": 0,
+      "sha256": "b3b416a7192c7954b29a5ac53f05812bc44e15fb7c18f779624db402e1eb3c36"
+    },
+    {
+      "path": "fx-23-1.webp",
+      "bytes": 481284,
+      "kind": 23,
+      "concept": "shield fracture",
+      "variant": 1,
+      "sha256": "ba375399d9ce75b4e335b2640f24c4abbb2dbc48badf4f542d435d5ff096f8e9"
+    },
+    {
+      "path": "fx-24-0.webp",
+      "bytes": 355546,
+      "kind": 24,
+      "concept": "boss core break",
+      "variant": 0,
+      "sha256": "a7a65b961056dd0353fea8dc01407bb09265a0db59561910a607ce7f2a0d94a6"
+    },
+    {
+      "path": "fx-24-1.webp",
+      "bytes": 392884,
+      "kind": 24,
+      "concept": "boss core break",
+      "variant": 1,
+      "sha256": "20c9f0f0ac339ec5a0ddee338ae86aba9302205726a63a5972ce720e683db6e8"
+    }
+  ]
+}

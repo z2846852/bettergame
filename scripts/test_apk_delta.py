@@ -32,10 +32,12 @@ class BulkMigrationTest(unittest.TestCase):
                 z.writestr("assets/virus/archive/illustration.png",b"aa"*30000)
                 z.writestr("assets/virus/campaign/score.ogg",b"bb"*10000)
                 z.writestr("assets/another_game/archive/preview.png",b"zz"*30000)
+                z.writestr("assets/virus/reuse/fx/particle.webp",b"cc"*9000)
                 z.writestr("classes.dex",b"another place")
             with zipfile.ZipFile(apk) as z:
                 expected=sum(z.getinfo(key).compress_size for key in
-                             ("assets/virus/archive/illustration.png","assets/virus/campaign/score.ogg"))
+                             ("assets/virus/archive/illustration.png","assets/virus/campaign/score.ogg",
+                              "assets/virus/reuse/fx/particle.webp"))
             self.assertEqual(expected,bulk_asset_size(apk))
             self.assertLess(expected,80000)
 

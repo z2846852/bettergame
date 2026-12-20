@@ -24,6 +24,9 @@ final class VirusView extends View {
     private boolean motion=android.os.Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled();
     private final VirusSky vista=new VirusSky();
     private final VirusArchiveArt archive;
+    private final VirusReuseArenas reuseArenas;
+    private final VirusReuseActorArt reuseActors;
+    private final VirusReuseFx reuseFx;
     private final VirusWeaponArt weaponArt;
     private final VirusImpactArt impactArt=new VirusImpactArt();
     private final VirusRelayArt relayArt=new VirusRelayArt();
@@ -49,7 +52,7 @@ final class VirusView extends View {
     private float shipTilt,finishTime,lastPickup=-1,pickupX,pickupY;
     private boolean released,closing;
     private Bitmap planet;
-    private int zone=-1;
+    private int zone=-1,presentationLevel=-1;
     private final float[] popupX=new float[14],popupY=new float[14];
     private final VirusHealthLayout healthLayout=new VirusHealthLayout(VirusModel.MAX_VIRUSES);
     private static final String[] BOSS_CASTS={"直线冲锋","重铸护盾","释放幼体","扇形弹幕","毒圈扩散","引力牵引","细胞修复","镜像交叉"};
@@ -70,14 +73,33 @@ final class VirusView extends View {
     private void right(Canvas c,String s,float x,float y,float size,int col){color(col);paint.setTextSize(size);paint.setTypeface(hudFont);paint.setTextAlign(Paint.Align.RIGHT);c.drawText(s,x,y,paint);}
     private String compact(int value){return value>=1000000?String.format(java.util.Locale.US,"%.1fm",value/1000000f):value>=10000?String.format(java.util.Locale.US,"%.1fk",value/1000f):Integer.toString(value);}
     VirusView(Context c,Listener listener,VirusAudio audio){this(c,listener,audio,true);}
-    VirusView(Context c,Listener listener,VirusAudio audio,boolean pack){super(c);this.listener=listener;setFocusable(true);this.audio=audio;art=new VirusArt(c,pack);archive=pack?new VirusArchiveArt(c,this::postInvalidate):null;weaponArt=new VirusWeaponArt(c,pack);platformTouchSlop=ViewConfiguration.get(c).getScaledTouchSlop();}
+    VirusView(Context c,Listener listener,VirusAudio audio,boolean pack){
+        super(c);
+        this.listener=listener;
+        setFocusable(true);
+        this.audio=audio;
+        art=new VirusArt(c,pack);
+        archive=pack?new VirusArchiveArt(c,this::postInvalidate):null;
+        reuseArenas=pack?new VirusReuseArenas(c,this::postInvalidate):null;
+        reuseActors=pack?new VirusReuseActorArt(c,this::postInvalidate):null;
+        reuseFx=pack?new VirusReuseFx(c,this::postInvalidate):null;
+        weaponArt=new VirusWeaponArt(c,pack);
+        platformTouchSlop=ViewConfiguration.get(c).getScaledTouchSlop();
+    }
     void setShipSkin(int skin){shipSkin=skin;}
     void start(int level,int power,int rate,int side,int sideLevel){
-        if(archive!=null)archive.prepare(level);
+        presentationLevel=-1;
         formationKey = -1;
         formationUntil = 0;
         model.start(level,power,rate,side,sideLevel);seenRelay=seenStage=seenTask=seenChallenge=seenCounter=0;lastHaptic=-1;relaunch();zone=VirusOrbit.chapter(level);planet=VirusOrbit.planet(zone);art.prepareSector(zone);seenKill=seenBoss=seenHit=seenFire=seenSplit=seenShield=seenSkill=seenDodge=seenArrival=seenCast=seenDamage=seenBoost=seenCrit=seenWave=0;java.util.Arrays.fill(seenWeapons,0);
         accumulator=0;last=0;pointer=-1;shipTilt=0;suspended=false;audio.startBattle(zone,level);invalidate();
+    }
+    // Called after model.configure/equip so the alternate weapon and non-normal modes match.
+    void preparePresentation(){
+        presentationLevel=model.level;
+        if(reuseArenas!=null&&VirusReuseRotation.liveArena(model.level,model.mode))reuseArenas.prepare(model.level,model.mode);
+        if(reuseActors!=null)reuseActors.prepare(model.level,shipSkin);
+        if(reuseFx!=null)reuseFx.prepare(model.level,model.side,model.side2);
     }
     void suspend(boolean value){suspended=value;prepareUntil=0;clearGesture(value);last=0;accumulator=0;invalidate();}
     void prepareResume(){
@@ -87,7 +109,18 @@ final class VirusView extends View {
     boolean isPreparing(){return prepareUntil!=0;}
     void setHaptics(boolean value){haptics=value;}
     void setMissionHints(boolean value){missionHints=value;}
-    void release(){released=true;suspended=true;if(archive!=null)archive.close();skillListener=null;relayListener=null;clearGesture(false);audio.leaveBattle();}
+    void release(){
+        released=true;
+        suspended=true;
+        if(archive!=null)archive.close();
+        if(reuseArenas!=null)reuseArenas.close();
+        if(reuseActors!=null)reuseActors.close();
+        if(reuseFx!=null)reuseFx.close();
+        skillListener=null;
+        relayListener=null;
+        clearGesture(false);
+        audio.leaveBattle();
+    }
     void setDisplayDensity(float density){if(density>0)displayDensity=density;}
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
         float minimumBottom=Math.min(h*.08f,MIN_BOTTOM_DP*displayDensity);
@@ -152,6 +185,7 @@ final class VirusView extends View {
         c.clipRect(0,0,360,600);
         drawStage(c);
         if(done)c.saveLayerAlpha(0,0,360,600,(int)(Math.max(0,1-2*finishTime)*255));
+        if(reuseFx!=null)reuseFx.drawUnder(c,model,motion);
         for(VirusModel.Fx f:model.fx)if(f.kind==VirusModel.FX_GRAVITY||f.kind==VirusModel.FX_FROST||f.kind==VirusModel.FX_ENTRY||f.kind==VirusModel.FX_RING||f.kind==VirusModel.FX_STAR)drawFx(c,f);
         // Keep the flashiest weapon layers behind warnings, health and enemy silhouettes.
         int weaponLayers=0;
@@ -400,11 +434,23 @@ final class VirusView extends View {
         impactArt.ceremony(c,win,win?null:model.damageSummary(),finishTime,motion);
     }
     private void drawStage(Canvas c){
-        if(archive!=null)archive.prepare(model.level);
-        boolean painted=archive!=null&&archive.draw(c,model.level,model.shipX,motion);
-        if(!painted)vista.draw(c,model,motion);
         int nextZone=VirusOrbit.chapter(model.level);
-        if(nextZone!=zone){zone=nextZone;planet=VirusOrbit.planet(zone);art.prepareSector(zone);audio.nextSector(zone);}
+        if(nextZone!=zone){
+            zone=nextZone;
+            planet=VirusOrbit.planet(zone);
+            art.prepareSector(zone);
+        }
+        if(model.level!=presentationLevel){
+            if(presentationLevel>=1)audio.nextSector(zone,model.level);
+            preparePresentation();
+        }
+        // Both styles remain playable. Art is always behind gameplay and HUD.
+        boolean liveField=reuseArenas!=null&&VirusReuseRotation.liveArena(model.level,model.mode);
+        if(liveField&&reuseArenas.draw(c,model.level,model.mode,model.shipX,model.time,motion))return;
+        // Pending live deco never competes with an expensive decode of a throwaway legacy bitmap.
+        if(!liveField&&archive!=null)archive.prepare(model.level);
+        boolean painted=!liveField&&archive!=null&&archive.draw(c,model.level,model.shipX,motion);
+        if(!painted)vista.draw(c,model,motion);
         if(!painted&&planet!=null){
             float drift=motion?(float)Math.sin(model.time*.09f)*28:0;
             float parallax=motion?(180-model.shipX)*.048f:0;
@@ -514,7 +560,8 @@ final class VirusView extends View {
         }
         color((col&0x00FFFFFF)|0x22000000);c.drawCircle(v.x,v.y,r*1.24f,paint);
         if(v.slow>0)art.drawAlpha(c,art.fx(VirusModel.FX_FROST),v.x,v.y,r*2.6f,r*2.6f,model.time*35,120);
-        art.rotated(c,art.enemy(v),v.x,v.y,r*2.32f*(1+squash),r*2.32f*(1-squash),motion?(float)Math.sin(model.time*1.5f+v.x*.03f)*8:0);
+        if(reuseActors==null||!reuseActors.drawEnemy(c,v,model.time,motion))
+            art.rotated(c,art.enemy(v),v.x,v.y,r*2.32f*(1+squash),r*2.32f*(1-squash),motion?(float)Math.sin(model.time*1.5f+v.x*.03f)*8:0);
         color(0xEB15182E);c.drawCircle(v.x,v.y,r*.54f,paint);
         color(col);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);
         c.drawArc(v.x-r*.54f,v.y-r*.54f,v.x+r*.54f,v.y+r*.54f,-90,360f*Math.max(0,Math.min(1,(float)v.hp/Math.max(1,v.maxHp))),false,paint);
@@ -600,7 +647,9 @@ final class VirusView extends View {
         float pulse=motion?(float)Math.sin(model.time*25):0;
         color(0x5072DFFF);c.drawOval(x-6,y+12,x+6,y+25+pulse*3,paint);
         art.drawAlpha(c,art.fx(VirusModel.FX_FIRE),x,y+22,model.boost>0?32:19,model.boost>0?48:31,180,(int)(185+43*pulse));
-        art.draw(c,art.ship(shipSkin),x,y,49,49);c.restore();
+        if(reuseActors==null||!reuseActors.drawShip(c,x,y,shipSkin,model.time,motion,model.boost>0))
+            art.draw(c,art.ship(shipSkin),x,y,49,49);
+        c.restore();
     }
     private void clearGesture(boolean stopSteering){
         if(stopSteering&&pointer>=0)model.aim(model.shipX,model.shipY);

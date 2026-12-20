@@ -1,0 +1,294 @@
+{
+  "columns": 4,
+  "rows": 3,
+  "sheets": [
+    {
+      "file": "boss-0-0.webp",
+      "bytes": 919808,
+      "style": "ram",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-0-1.webp",
+      "bytes": 1015040,
+      "style": "ram",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 1,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-1-0.webp",
+      "bytes": 1094880,
+      "style": "jaws",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-1-1.webp",
+      "bytes": 956846,
+      "style": "jaws",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 1,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-2-0.webp",
+      "bytes": 795656,
+      "style": "hive",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-2-1.webp",
+      "bytes": 840416,
+      "style": "hive",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 1,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-3-0.webp",
+      "bytes": 883790,
+      "style": "fission",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-3-1.webp",
+      "bytes": 935454,
+      "style": "fission",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 1,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-4-0.webp",
+      "bytes": 1314786,
+      "style": "plague",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-4-1.webp",
+      "bytes": 1242756,
+      "style": "plague",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 1,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-5-0.webp",
+      "bytes": 716990,
+      "style": "gravity",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-5-1.webp",
+      "bytes": 783880,
+      "style": "gravity",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 1,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-6-0.webp",
+      "bytes": 635930,
+      "style": "regen",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-6-1.webp",
+      "bytes": 667974,
+      "style": "regen",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 1,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-7-0.webp",
+      "bytes": 714892,
+      "style": "mirror",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "boss-7-1.webp",
+      "bytes": 689968,
+      "style": "mirror",
+      "cell": 576,
+      "meaning": "boss",
+      "state": 1,
+      "unique_frames": 12
+    },
+    {
+      "file": "enemy-0.webp",
+      "bytes": 674300,
+      "style": "spore",
+      "cell": 416,
+      "meaning": "enemy",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "enemy-1.webp",
+      "bytes": 425468,
+      "style": "razor",
+      "cell": 416,
+      "meaning": "enemy",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "enemy-2.webp",
+      "bytes": 426584,
+      "style": "fortress",
+      "cell": 416,
+      "meaning": "enemy",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "enemy-3.webp",
+      "bytes": 565870,
+      "style": "cleaver",
+      "cell": 416,
+      "meaning": "enemy",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "enemy-4.webp",
+      "bytes": 508012,
+      "style": "medic",
+      "cell": 416,
+      "meaning": "enemy",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "enemy-5.webp",
+      "bytes": 593616,
+      "style": "bulwark",
+      "cell": 416,
+      "meaning": "enemy",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "enemy-6.webp",
+      "bytes": 545102,
+      "style": "mine",
+      "cell": 416,
+      "meaning": "enemy",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "enemy-8.webp",
+      "bytes": 570670,
+      "style": "carrier",
+      "cell": 416,
+      "meaning": "enemy",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "ship-0-0.webp",
+      "bytes": 493406,
+      "style": "aurora",
+      "cell": 448,
+      "meaning": "ship",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "ship-0-1.webp",
+      "bytes": 531522,
+      "style": "aurora",
+      "cell": 448,
+      "meaning": "ship",
+      "state": 1,
+      "unique_frames": 12
+    },
+    {
+      "file": "ship-1-0.webp",
+      "bytes": 595930,
+      "style": "ember",
+      "cell": 448,
+      "meaning": "ship",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "ship-1-1.webp",
+      "bytes": 620524,
+      "style": "ember",
+      "cell": 448,
+      "meaning": "ship",
+      "state": 1,
+      "unique_frames": 12
+    },
+    {
+      "file": "ship-2-0.webp",
+      "bytes": 541330,
+      "style": "nova",
+      "cell": 448,
+      "meaning": "ship",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "ship-2-1.webp",
+      "bytes": 569582,
+      "style": "nova",
+      "cell": 448,
+      "meaning": "ship",
+      "state": 1,
+      "unique_frames": 12
+    },
+    {
+      "file": "ship-3-0.webp",
+      "bytes": 613990,
+      "style": "ares",
+      "cell": 448,
+      "meaning": "ship",
+      "state": 0,
+      "unique_frames": 12
+    },
+    {
+      "file": "ship-3-1.webp",
+      "bytes": 649264,
+      "style": "ares",
+      "cell": 448,
+      "meaning": "ship",
+      "state": 1,
+      "unique_frames": 12
+    }
+  ]
+}
