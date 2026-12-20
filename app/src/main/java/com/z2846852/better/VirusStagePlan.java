@@ -12,6 +12,7 @@ import java.util.List;
  */
 final class VirusStagePlan {
     static final int MAX_STAGE = 150;
+    static final int LESSON_NONE = 0, LESSON_PURSUIT = 1, LESSON_FLANK = 2, LESSON_BAIT = 3;
     private static final int BASIC = 0, FAST = 1, HEAVY = 2, HEALER = 4, SHIELD = 5,
             EXPLOSIVE = 6, BOSS = 7;
     private static final int STRIP = 0, WINGS = 1, SWEEP = 2, GAP = 3, CONVOY = 4,
@@ -56,13 +57,18 @@ final class VirusStagePlan {
 
     static final class Wave {
         /** One-based index, like the combat HUD. */
-        final int index;
+        final int index, encounter;
         final String name, hint;
         final List<Spawn> spawns;
         final long totalHp;
 
         private Wave(int index, String name, String hint, List<Spawn> spawns) {
+            this(index, name, hint, LESSON_NONE, spawns);
+        }
+
+        private Wave(int index, String name, String hint, int encounter, List<Spawn> spawns) {
             this.index = index;
+            this.encounter = encounter;
             this.name = name;
             this.hint = hint;
             this.spawns = Collections.unmodifiableList(new ArrayList<>(spawns));
@@ -74,14 +80,21 @@ final class VirusStagePlan {
 
     static final class Spawn {
         /** Role IDs equal VirusModel's role IDs. Time is in ms since the wave began. */
-        final int role, atMs, formation;
+        final int role, atMs, formation, encounter, group;
         /** Lane excludes the walls; drift is signed logical px/s; speedScale is formation-only. */
         final float lane, speedScale, drift;
         /** Exact scheduled max HP; not an estimate, does not include later healing. */
         final long hp;
 
         private Spawn(int role, int atMs, int formation, float lane, float speedScale, float drift, long hp) {
+            this(role, atMs, formation, lane, speedScale, drift, hp, LESSON_NONE, 0);
+        }
+
+        private Spawn(int role, int atMs, int formation, float lane, float speedScale, float drift,
+                      long hp, int encounter, int group) {
             this.role = role;
+            this.encounter = encounter;
+            this.group = group;
             this.atMs = atMs;
             this.formation = formation;
             this.lane = lane;
@@ -146,16 +159,10 @@ final class VirusStagePlan {
         List<Wave> waves = new ArrayList<>(4);
         switch (s) {
             case 1:
-                addWave(waves, s, m, AIM);
-                addWave(waves, s, m, AIM, AIM);
-                break;
             case 2:
-                addWave(waves, s, m, WING_RUNNERS);
-                addWave(waves, s, m, AIM, WING_RUNNERS);
-                break;
             case 3:
-                addWave(waves, s, m, FUSE_SOLO);
-                addWave(waves, s, m, FUSE, WING_RUNNERS);
+                addTacticalWave(waves, s, m, s, 0);
+                addTacticalWave(waves, s, m, s, 1);
                 break;
             case 4:
                 addWave(waves, s, m, PATCH_TUTORIAL);
@@ -178,8 +185,9 @@ final class VirusStagePlan {
                 addWave(waves, s, m, SHIELD_MEDIC, COVER_RUNNER);
                 break;
             case 9:
-                addWave(waves, s, m, CROSSING, WALL);
-                addWave(waves, s, m, BOMB_ESCORT, CHAIN);
+                addTacticalWave(waves, s, m, LESSON_PURSUIT, 1);
+                addTacticalWave(waves, s, m, LESSON_BAIT, 0);
+                addTacticalWave(waves, s, m, LESSON_FLANK, 1);
                 break;
             case 10:
                 addWave(waves, s, m, CHAIN, COVER);
@@ -208,7 +216,9 @@ final class VirusStagePlan {
         int pinch = deck[(7 * sector + 4 * mission + 9) % deck.length];
         if (pressure == entry) pressure = deck[(2 * sector + 3 * mission + 5) % deck.length];
         if (release == pressure) release = deck[(5 * sector + mission + 8) % deck.length];
-        addWave(waves, stage, mode, entry, mission % 2 == 0 ? AIM : release);
+        if (stage % 16 == 0)
+            addTacticalWave(waves, stage, mode, 1 + (stage / 16 - 1) % 3, mission % 2);
+        else addWave(waves, stage, mode, entry, mission % 2 == 0 ? AIM : release);
         addWave(waves, stage, mode, pressure, pinch, entry);
         if (stage % 5 == 0) {
             // Introduce a different escort than the wave's prior lead. Boss is a real final encounter.
@@ -220,6 +230,66 @@ final class VirusStagePlan {
             addWave(waves, stage, mode, release, chapter < 2 ? entry : pinch);
         }
     }
+
+    /** Authored practice and application beats use fixed geometry so the target choice matters.
+     * Each one has a small squad and a visible fallback. Later sectors embed a single beat.
+     */
+    private static void addTacticalWave(List<Wave> waves, int stage, int mode, int encounter, int variant) {
+        int wave = waves.size() + 1;
+        int time = openAt(stage, mode, wave);
+        boolean mirror = ((stage + wave) & 1) != 0;
+        List<Spawn> spawns = new ArrayList<>(5);
+        String title, hint;
+        switch (encounter) {
+            case LESSON_PURSUIT:
+                title = variant == 0 ? "追击 · 医疗体" : "追击 · 换侧救援";
+                hint = "别磨前排。拖向外侧并往上追，贴近医疗体才好打。";
+                lessonSpawn(spawns, stage, mode, wave, encounter, HEAVY, .50f, time, .97f, 0, 94, mirror);
+                lessonSpawn(spawns, stage, mode, wave, encounter, BASIC, .59f, time + 230, .85f, 1, 52, mirror);
+                lessonSpawn(spawns, stage, mode, wave, encounter, HEALER, .235f, time + 900, .95f, -4, 33, mirror);
+                if (variant > 0) {
+                    lessonSpawn(spawns, stage, mode, wave, encounter, FAST, .68f, time + 1570, 1.03f, -13, 30, mirror);
+                    lessonSpawn(spawns, stage, mode, wave, encounter, BASIC, .40f, time + 1990, .88f, 5, 39, mirror);
+                }
+                break;
+            case LESSON_FLANK:
+                title = variant == 0 ? "断盾 · 侧翼入口" : "断盾 · 双目标";
+                hint = "看蓝色连线，贴近发生器并绕侧。干扰器或断链电弧也能断线。";
+                lessonSpawn(spawns, stage, mode, wave, encounter, SHIELD, .355f, time, .96f, 0, 44, mirror);
+                lessonSpawn(spawns, stage, mode, wave, encounter, HEAVY, .50f, time + 420, .94f, 2, 94, mirror);
+                lessonSpawn(spawns, stage, mode, wave, encounter, BASIC, .61f, time + 600, .90f, -1, 52, mirror);
+                if (variant > 0) {
+                    lessonSpawn(spawns, stage, mode, wave, encounter, HEAVY, .40f, time + 1280, .88f, 2, 67, mirror);
+                    lessonSpawn(spawns, stage, mode, wave, encounter, FAST, .75f, time + 1800, .97f, -9, 28, mirror);
+                }
+                break;
+            case LESSON_BAIT:
+                title = variant == 0 ? "诱爆 · 清掉重阵" : "诱爆 · 留一条退路";
+                hint = "主动靠近橙核引爆，红圈锁定后撤出。爆风也会炸掉周围的敌人。";
+                lessonSpawn(spawns, stage, mode, wave, encounter, HEAVY, .44f, time, 1.02f, 0, 88, mirror);
+                lessonSpawn(spawns, stage, mode, wave, encounter, EXPLOSIVE, .355f, time + 260, .94f, 3, 70, mirror);
+                lessonSpawn(spawns, stage, mode, wave, encounter, HEAVY, .55f, time + 380, 1.05f, -3, 80, mirror);
+                lessonSpawn(spawns, stage, mode, wave, encounter, BASIC, .62f, time + 620, .86f, -4, 42, mirror);
+                if (variant > 0) {
+                    lessonSpawn(spawns, stage, mode, wave, encounter, FAST, .71f, time + 1650, .98f, -8, 24, mirror);
+                }
+                break;
+            default:
+                throw new IllegalArgumentException("unknown encounter: " + encounter);
+        }
+        waves.add(new Wave(wave, title, hint, encounter, spawns));
+    }
+
+    private static void lessonSpawn(List<Spawn> spawns, int stage, int mode, int wave, int encounter,
+                                    int role, float lane, int at, float lead, float drift, int hp, boolean mirror) {
+        double difficulty = mode == 1 ? 1.13 : mode == 2 || mode == 4 ? 1.28 : mode == 3 ? 1.04 : 1;
+        double scale = 1 + .014 * Math.max(0, stage - 3);
+        long value = Math.multiplyExact(Math.round(hp * difficulty * scale), hpUnit(stage));
+        int formation = encounter == LESSON_PURSUIT ? CONVOY : encounter == LESSON_FLANK ? STACK : BLOOM;
+        spawns.add(new Spawn(role, at, formation, mirror ? 1 - lane : lane, lead,
+                mirror ? -drift : drift, value, encounter, wave));
+    }
+
 
     private static void addWave(List<Wave> waves, int stage, int mode, int... packs) {
         int index = waves.size() + 1;

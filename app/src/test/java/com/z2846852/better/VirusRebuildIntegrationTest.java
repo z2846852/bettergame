@@ -31,7 +31,7 @@ public final class VirusRebuildIntegrationTest {
         assertEquals(total-m.healthUnit,m.remainingHp());
     }
     @Test public void nextWaveStartsOnlyAfterWaveClearWithBreathingRoom(){
-        VirusModel m=start(1,0);
+        VirusModel m=start(4,0);
         quiet(m,6);
         assertEquals(1,m.wave());
         assertEquals(m.plan.waves.get(0).spawns.size(),m.planCursor);

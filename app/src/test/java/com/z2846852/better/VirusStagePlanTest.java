@@ -64,16 +64,17 @@ public final class VirusStagePlanTest {
             }
         }
         assertTrue(VirusStagePlan.plan(150, 0).totalHp >= 1_000_000_000_000L);
-        assertTrue(VirusStagePlan.plan(1, 0).totalHp < 200L);
+        assertTrue(VirusStagePlan.plan(1, 0).totalHp >= 250L);
+        assertTrue(VirusStagePlan.plan(1, 0).totalHp < 560L);
         assertTrue(VirusStagePlan.plan(20, 2).totalHp > VirusStagePlan.plan(20, 0).totalHp);
         assertEquals(1, VirusStagePlan.plan(0, -7).stage);
         assertEquals(150, VirusStagePlan.plan(Integer.MAX_VALUE, 0).stage);
     }
 
     @Test public void openingSeparatesNewThreatsThenCombinesThem() {
-        assertEquals(set(0), roles(VirusStagePlan.plan(1, 0)));
-        assertEquals(set(0, 1), roles(VirusStagePlan.plan(2, 0)));
-        assertEquals(set(6), roles(VirusStagePlan.plan(3, 0).waves.get(0)));
+        assertEquals(set(0, 2, 4), roles(VirusStagePlan.plan(1, 0).waves.get(0)));
+        assertEquals(set(0, 2, 5), roles(VirusStagePlan.plan(2, 0).waves.get(0)));
+        assertEquals(set(0, 2, 6), roles(VirusStagePlan.plan(3, 0).waves.get(0)));
         assertEquals(set(0, 4), roles(VirusStagePlan.plan(4, 0).waves.get(0)));
         assertEquals(set(7), roles(VirusStagePlan.plan(5, 0).waves.get(1)));
         assertEquals(set(0, 5), roles(VirusStagePlan.plan(6, 0).waves.get(0)));
@@ -83,8 +84,9 @@ public final class VirusStagePlanTest {
             return r.contains(4) && r.contains(5);
         }));
         assertTrue(VirusStagePlan.plan(1, 0).waves.get(0).spawns.get(0).atMs >= 2200);
-        VirusStagePlan.Spawn explosive = VirusStagePlan.plan(3, 0).waves.get(0).spawns.get(0);
-        assertTrue(Math.abs(explosive.lane - .5f) >= .25f);
+        VirusStagePlan.Spawn explosive = VirusStagePlan.plan(3, 0).waves.get(0).spawns.stream()
+                .filter(s -> s.role == 6).findFirst().get();
+        assertTrue(Math.abs(explosive.lane - .5f) >= .14f);
         VirusStagePlan.Spawn healer = VirusStagePlan.plan(4, 0).waves.get(0).spawns.get(0);
         assertEquals(4, healer.role);
         assertTrue(Math.abs(healer.lane - .5f) >= .2f);
@@ -94,14 +96,15 @@ public final class VirusStagePlanTest {
     }
 
     @Test public void supportPacksGiveEveryProviderAtLeastOneNearbyNonProviderToSupport() {
-        for (int stage = 4; stage <= VirusStagePlan.MAX_STAGE; stage++) {
+        for (int stage = 1; stage <= VirusStagePlan.MAX_STAGE; stage++) {
             for (VirusStagePlan.Wave wave : VirusStagePlan.plan(stage, 0).waves) {
                 for (VirusStagePlan.Spawn source : wave.spawns) {
                     if (source.role != 4 && source.role != 5) continue;
                     assertTrue("unusable support in stage " + stage + " wave " + wave.index,
                             wave.spawns.stream().anyMatch(e -> e != source && e.role != 5 && e.role != 4
                                     && Math.abs(e.lane - source.lane) <= .34f
-                                    && Math.abs(e.atMs - source.atMs) <= 810));
+                                    && Math.abs(e.atMs - source.atMs)
+                                       <= (wave.encounter == VirusStagePlan.LESSON_PURSUIT ? 1000 : 810)));
                 }
             }
         }
@@ -118,6 +121,42 @@ public final class VirusStagePlanTest {
             previous = s.atMs;
         }
         assertTrue(longBeat);
+    }
+
+    @Test public void tacticalGeometryAlwaysMakesThePriorityReadable() {
+        for (int stage = 1; stage <= VirusStagePlan.MAX_STAGE; stage++) {
+            VirusStagePlan plan = VirusStagePlan.plan(stage, 0);
+            for (VirusStagePlan.Wave wave : plan.waves) {
+                if (wave.encounter == VirusStagePlan.LESSON_NONE) continue;
+                int sourceRole = wave.encounter == VirusStagePlan.LESSON_PURSUIT ? 4
+                        : wave.encounter == VirusStagePlan.LESSON_FLANK ? 5 : 6;
+                VirusStagePlan.Spawn source = wave.spawns.stream().filter(s -> s.role == sourceRole)
+                        .findFirst().orElseThrow(AssertionError::new);
+                assertTrue(Math.abs(source.lane - .5f) >= .14f);
+                for (VirusStagePlan.Spawn spawn : wave.spawns) {
+                    assertEquals(wave.encounter, spawn.encounter);
+                    assertEquals(wave.index, spawn.group);
+                }
+                assertTrue(wave.spawns.stream().anyMatch(s -> s.role == 2 && s.hp > source.hp));
+                if (sourceRole == 4) {
+                    assertTrue(wave.spawns.stream().anyMatch(s -> s.role == 2 && s.atMs + 800 <= source.atMs));
+                } else if (sourceRole == 5) {
+                    assertTrue(wave.spawns.stream().anyMatch(s -> s.role == 2 && s.atMs >= source.atMs + 300));
+                } else {
+                    assertEquals(2, wave.spawns.stream().filter(s -> s.role == 2
+                            && Math.abs(s.lane - source.lane) * 360f <= 78f).count());
+                }
+            }
+        }
+        for (int lesson = 1; lesson <= 3; lesson++) {
+            VirusStagePlan plan = VirusStagePlan.plan(lesson, 0);
+            int kind = lesson;
+            assertTrue(plan.waves.stream().allMatch(w -> w.encounter == kind));
+        }
+        assertEquals(VirusStagePlan.LESSON_PURSUIT, VirusStagePlan.plan(9, 0).waves.get(0).encounter);
+        assertEquals(VirusStagePlan.LESSON_BAIT, VirusStagePlan.plan(9, 0).waves.get(1).encounter);
+        assertEquals(VirusStagePlan.LESSON_FLANK, VirusStagePlan.plan(9, 0).waves.get(2).encounter);
+        assertEquals(VirusStagePlan.LESSON_BAIT, VirusStagePlan.plan(144, 0).waves.get(0).encounter);
     }
 
     @Test public void listsAreImmutable() {

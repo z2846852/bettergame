@@ -31,10 +31,8 @@ public final class VirusActivity extends Activity {
     private static final int GOLD = -11642;
     private static final int ICE = -4399361;
     private VirusAudio audio;
-    private TextView combatTitle;
     private VirusProfile data;
     private android.content.SharedPreferences guidePrefs;
-    private VirusView briefingTitleOwner;
     private boolean expanded;
     private VirusView game;
     private LinearLayout menu;
@@ -136,21 +134,29 @@ public final class VirusActivity extends Activity {
         m.equip(data.stats());m.loadout.begin(reserveChoice(),Math.max(0,m.maxSkills-3));
         return VirusRebuildEquipment.power(m);
     }
-    private void refreshSkills() {
-        if (skills == null || game == null) return;
-        boolean enabled = playing && !paused && !game.isPreparing();
+    private void refreshSkills(){
+        if(skills==null||game==null)return;
+        String disabled=!playing?"已结束":paused?"已暂停":game.isPreparing()?"准备中":null;
         VirusModel m=game.model;
         for(int i=0;i<3;i++){
-            skills[i].setEnabled(enabled&&m.loadout.canUse(m,i));
-            String shortName=i==0?"修复":i==1?"干扰":"相位";
-            skills[i].setText(shortName+" "+m.loadout.remaining(i));
-            skills[i].setContentDescription(shortName+"，剩余 "+m.loadout.remaining(i)+" 次；"+VirusRebuildEquipment.ITEM_TIPS[i]);
+            String name=VirusRebuildEquipment.ITEM_NAMES[i];
+            VirusRebuildEquipment.ActionState state=m.loadout.itemState(m,i);
+            VirusRebuildHud.presentAction(skills[i],i,name,name,m.loadout.remaining(i),0,
+                    disabled==null&&state==VirusRebuildEquipment.ActionState.READY,
+                    disabled!=null?disabled:i==1&&state==VirusRebuildEquipment.ActionState.NO_TARGET?"无支援目标":state.label,
+                    disabled!=null?"可以操作时恢复。":state.explanation+VirusRebuildEquipment.ITEM_TIPS[i]);
         }
-        int seconds=(int)Math.ceil(m.loadout.reserveRemaining());
-        skills[3].setEnabled(enabled&&m.loadout.canFireReserve(m));
-        skills[3].setText(seconds>0?"副武 "+seconds+"s":"副武器");
-        skills[3].setContentDescription(VirusRebuildEquipment.RESERVE_NAMES[reserveChoice()]
-                +(seconds>0?"，冷却 "+seconds+" 秒":"，主动发射"));
+        int id=m.loadout.reserveId();
+        String weapon=VirusRebuildEquipment.RESERVE_NAMES[id];
+        VirusRebuildEquipment.ActionState state=m.loadout.reserveState(m);
+        float cooldown=disabled==null&&state==VirusRebuildEquipment.ActionState.COOLDOWN?m.loadout.reserveRemaining():0;
+        String explanation=disabled!=null?"可以操作时恢复。":state.explanation;
+        if(disabled==null&&state==VirusRebuildEquipment.ActionState.NO_TARGET)
+            explanation+=VirusRebuildEquipment.RESERVE_AIM_HINTS[id];
+        String blocked=disabled!=null?disabled:state==VirusRebuildEquipment.ActionState.NO_TARGET
+                ?(id==VirusRebuildEquipment.RAIL?"待对准":"靠近目标"):state.label;
+        VirusRebuildHud.presentAction(skills[3],3,weapon,"副武器，"+weapon,-1,cooldown,
+                disabled==null&&state==VirusRebuildEquipment.ActionState.READY,blocked,explanation);
     }
     @Override
     public void onCreate(Bundle state) {
@@ -249,7 +255,6 @@ public final class VirusActivity extends Activity {
         }
         this.paused = false;
         this.playing = false;
-        this.briefingTitleOwner = null;
         this.skills = null;
         this.root = col();
         setContentView(this.root);
@@ -449,7 +454,7 @@ public final class VirusActivity extends Activity {
             label(content,"第 "+wave.index+" 波 · "+wave.name+"   "+VirusRebuildHud.compact(wave.totalHp),16,Ui.INK);
             label(content,wave.hint,14,Ui.MUTED);
         }
-        label(content,"回血先切治疗者；看见蓝色连线先拆护卫；爆裂体蓄力就出圈。干扰也能临时切断连线。",13,GOLD);
+        label(content,"追近游医再开火；蓝线先绕侧面拆盾源；火芯引到敌群中再退出爆圈。装备不是通关前提。",13,GOLD);
         LinearLayout actions=row(content);
         btn(actions,"返回",dialog::dismiss);
         Ui.primary(btn(actions,"立即出发",()->{dialog.dismiss();begin();}));
@@ -934,7 +939,7 @@ public final class VirusActivity extends Activity {
         label(content, "01  拖动躲避", 15, CYAN);
         label(content, "手指按住战斗区拖动，战机会跟着移动并自动射击。红圈或警戒线出现时，先移出危险区。", 15, Ui.INK);
         label(content, "02  留一手保命", 15, ICE);
-        label(content, "修复、干扰、相位各自计数；治疗拖慢击破，护卫让连线目标无敌，爆裂体起圈时要闪开。", 15, Ui.INK);
+        label(content, "追上游医切断回血；绕向盾源侧面，也可用干扰；接近火芯引出爆圈后立刻退出。屏幕会标出目标和提示。", 15, Ui.INK);
         label(content, "03  解锁再试副炮", 15, GOLD);
         label(content, "自动副炮过关解锁；主动副武器用最右边的键，等冷却再用。回工坊可以换装。", 15, Ui.INK);
     }
@@ -976,16 +981,17 @@ public final class VirusActivity extends Activity {
         this.paused = false;
         this.root = col();
         setContentView(this.root);
-        LinearLayout top = row(this.root);
-        btn(top, "‹ 工坊", () -> onBackPressed());
-        this.combatTitle = text(VirusBalance.title(this.selectedStage) + " · " + VirusBalance.MODES[this.mode], 14, -854529, true);
-        this.combatTitle.setGravity(17);
-        this.combatTitle.setMaxLines(2);
-        if (Build.VERSION.SDK_INT >= 26) this.combatTitle.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,2);
-        top.addView(this.combatTitle, new LinearLayout.LayoutParams(0, -1, 2.0f));
-        this.pause = btn(top, "暂停", () -> pauseMenu());
+        LinearLayout top=row(this.root);
+        Button back=btn(top,"工坊",this::onBackPressed);
+        fitCombatNav(back);
+        back.setContentDescription("返回工坊");
+        VirusRebuildHud.StatusStrip stats=new VirusRebuildHud.StatusStrip(this);
+        top.addView(stats,new LinearLayout.LayoutParams(0,-1,1f));
+        this.pause=btn(top,"暂停",this::pauseMenu);
+        fitCombatNav(this.pause);
         this.game = new VirusView(this, (virusView) -> finished(virusView), this.audio, this.data.prefs.getBoolean("rasterPack", true));
         this.game.setDisplayDensity(getResources().getDisplayMetrics().density);
+        this.game.setStatusStrip(stats);
         this.game.skipMotion(!motion());
         this.game.setHaptics(hapticsPreference());
         this.game.setMissionHints(guideHints());
@@ -993,17 +999,6 @@ public final class VirusActivity extends Activity {
         this.root.addView(this.game, new LinearLayout.LayoutParams(-1, 0, 1.0f));
         this.skillRow = row(this.root);
         this.skills = new Button[]{btn(this.skillRow, "修复", () -> skill(0)), btn(this.skillRow, "干扰", () -> skill(1)), btn(this.skillRow, "相位", () -> skill(2)), btn(this.skillRow, "副武器",this::fireReserve)};
-        int[] icons = {R.drawable.virus_fx_fire, R.drawable.virus_fx_wing, R.drawable.virus_fx_shield};
-        for (int i = 0; i < 3; i++) {
-            Drawable icon = getDrawable(icons[i]);
-            icon.setBounds(0, 0, dp(21.0f), dp(21.0f));
-            this.skills[i].setCompoundDrawablesRelative(icon, null, null, null);
-            int color=i==0?0xffffaa74:i==1?0xffc1b0ff:0xff71f4ed;
-            this.skills[i].setTextColor(new android.content.res.ColorStateList(
-                    new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}}, new int[]{0xff667590,color}));
-            this.skills[i].setBackground(Ui.ripple(this,0xff111d35,(color&0xffffff)|0x77000000,14));
-        }
-        this.game.setRelayListener(this::updateRelayTitle);
         this.game.setSkillListener((i2) -> updateSkillControls(i2));
         this.game.model.rebuilt=true;
         this.game.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -1013,7 +1008,6 @@ public final class VirusActivity extends Activity {
         this.game.model.loadout.begin(reserveChoice(),Math.max(0,this.game.model.maxSkills-3));
         this.game.preparePresentation();
         this.run = new VirusRun(this.game.model);
-        showEntryTitle();
         if (boost) {
             this.game.model.boost = 8.0f;
             this.game.model.effect(1, 180.0f, 535.0f, 210.0f, 0.72f, CYAN);
@@ -1023,65 +1017,10 @@ public final class VirusActivity extends Activity {
         refreshSkills();
     }
 
-    /** The title uses the existing header, so no overlay can steal touches or cover warnings. */
-    private void showEntryTitle() {
-        final VirusView owner = game;
-        final TextView title = combatTitle;
-        briefingTitleOwner = owner;
-        VirusStagePlan p=game.model.plan;
-        String entry="第 "+selectedStage+" 关  /  "+p.name+"\n首波 · "+p.waves.get(0).name;
-        title.setText(entry);
-        title.setTextColor(selectedStage % 5 == 0 ? GOLD : VirusOrbit.LIGHT[VirusOrbit.chapter(selectedStage)]);
-        if (motion()) {
-            title.setAlpha(.35f);
-            title.setTranslationX(dp(-10));
-            title.animate().alpha(1f).translationX(0).setDuration(235).start();
-        }
-        title.postDelayed(() -> {
-            if (game != owner || combatTitle != title || briefingTitleOwner != owner) return;
-            briefingTitleOwner = null;
-            updateRelayTitle();
-        }, 1150);
-    }
-
-    private void updateRelayTitle() {
-        if(game==null||combatTitle==null)return;
-        if (briefingTitleOwner == game) {
-            // Let the nonblocking title breathe during the safe Normal launch.
-            // In other modes live objectives still get priority.
-            if (!game.model.relay.open || (game.model.mode==VirusBalance.NORMAL && game.model.spawned==0)) return;
-            briefingTitleOwner = null;
-            combatTitle.animate().cancel();
-            combatTitle.setAlpha(1f);
-            combatTitle.setTranslationX(0);
-        }
-        VirusModel m=game.model;
-        VirusRelay relay=m.relay;
-        int kind=VirusRelay.task(m.level,m.wave());
-        String message=VirusRelay.HINTS[kind].replace("，","\n").replace("拖动穿门：橙色散射\n青色加盾","拖动穿门\n橙色散射 · 青色加盾");
-        int ink=VirusRelay.COLORS[kind];
-        if(relay.wave==m.wave()&&!relay.open&&relay.lastReward>=0){
-            message=VirusRelay.REWARDS[relay.lastReward]+" · 支援 "+relay.stageSuccess+"/"+m.waveCount();
-            ink=CYAN;
-        }
-        if (!guideHints() && !relay.open && !(relay.wave == m.wave() && relay.lastReward >= 0)) {
-            message = "第 " + m.level + " 关  /  " + VirusBalance.title(m.level);
-            ink = Ui.INK;
-        }
-        combatTitle.setText(message);
-        combatTitle.setTextColor(ink);
-    }
-
-    private void fireBoost() {
-        skill(0);
-    }
-
-    private void rateBoost() {
-        skill(1);
-    }
-
-    private void shieldBoost() {
-        skill(2);
+    private void fitCombatNav(Button button){
+        LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)button.getLayoutParams();
+        p.width=dp(55);p.weight=0;button.setLayoutParams(p);
+        button.setMinimumWidth(0);button.setMinWidth(0);button.setPadding(0,0,0,0);
     }
 
     private void updateSkillControls(int n) {
@@ -1358,9 +1297,11 @@ public final class VirusActivity extends Activity {
                 data.stage++;
                 for (int w = 1; w < VirusBalance.WEAPONS.length; w++) {
                     if (VirusBalance.unlock(w) != data.stage) continue;
-                    boolean fitted = data.side == 0 || data.side2 == 0;
-                    if (data.side == 0) data.side = w;
-                    else if (data.side2 == 0) data.side2 = w;
+                    // Learn the first three tactics with the same starter rig. Unlocks still
+                    // appear in the workshop; no loadout is overwritten in an existing save.
+                    boolean fitted=data.stage>3&&(data.side==0||data.side2==0);
+                    if(fitted&&data.side==0)data.side=w;
+                    else if(fitted&&data.side2==0)data.side2=w;
                     loot += (loot.isEmpty() ? "" : "\n") + VirusBalance.WEAPONS[w] + (fitted ? " 已自动装配" : " 已解锁");
                     if (guideHints()) loot += "\n" + VirusGuide.detailForWeapon(w);
                 }
@@ -1394,7 +1335,14 @@ public final class VirusActivity extends Activity {
         if (win) label(content, cleared % 5 == 0 ? "晶体 +3   ·   核心 +1" : "晶体 +1", 13, ICE);
         else{
             if(m.lastDamage!=VirusModel.DAMAGE_UNKNOWN)label(content,m.damageSummary(),14,ICE);
-            if(guideHints()&&!m.damageHint().isEmpty())label(content,m.damageHint(),13,Ui.MUTED);
+            String coach=m.tacticalRetryHint();
+            if(!coach.isEmpty()){
+                label(content,coach,15,Ui.INK);
+                String retry="重打会补满道具";
+                if(mode==VirusBalance.NORMAL&&data.assist)
+                    retry+=data.failures>=3?"，下一次多带一格护盾":"；连续失利三次后多带一格护盾";
+                label(content,retry+"。",13,ICE);
+            }else if(guideHints()&&!m.damageHint().isEmpty())label(content,m.damageHint(),13,Ui.MUTED);
         }
         if (win && mode != VirusBalance.ENDLESS && selectedStage > cleared) {
             addNextStageCard(content, selectedStage);

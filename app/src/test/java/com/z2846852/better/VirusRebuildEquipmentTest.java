@@ -163,4 +163,45 @@ public class VirusRebuildEquipmentTest {
         m.power=100;
         assertTrue(VirusRebuildEquipment.power(m)>start);
     }
+
+    @Test public void actualActionStatesDistinguishPrepFullCooldownAndExhaustion() {
+        VirusModel m=started(VirusRebuildEquipment.RAIL);
+        VirusRebuildEquipment.Run run=m.loadout;
+        m.spawned=0;
+        assertEquals(VirusRebuildEquipment.ActionState.PREPARING,run.itemState(m,VirusRebuildEquipment.REPAIR));
+        assertEquals(VirusRebuildEquipment.ActionState.PREPARING,run.reserveState(m));
+        m.spawned=1;
+        assertEquals(VirusRebuildEquipment.ActionState.REPAIR_FULL,run.itemState(m,VirusRebuildEquipment.REPAIR));
+        assertEquals(VirusRebuildEquipment.ActionState.NO_TARGET,run.reserveState(m));
+        m.shields--;
+        enemy(m,VirusModel.BASIC,m.shipX,420);
+        assertEquals(VirusRebuildEquipment.ActionState.READY,run.reserveState(m));
+        assertTrue(run.fireReserve(m));
+        assertEquals(VirusRebuildEquipment.ActionState.COOLDOWN,run.reserveState(m));
+        assertEquals(VirusRebuildEquipment.ActionState.READY,run.itemState(m,VirusRebuildEquipment.REPAIR));
+        assertTrue(run.use(m,VirusRebuildEquipment.REPAIR));
+        assertEquals(VirusRebuildEquipment.ActionState.DEPLETED,run.itemState(m,VirusRebuildEquipment.REPAIR));
+        assertEquals(VirusRebuildEquipment.ActionState.FIELD_RECOVERY,run.itemState(m,VirusRebuildEquipment.PHASE));
+        run.tick(.51f);
+        assertTrue(run.use(m,VirusRebuildEquipment.PHASE));
+        assertEquals(VirusRebuildEquipment.ActionState.ALREADY_PHASED,run.itemState(m,VirusRebuildEquipment.PHASE));
+        m.state=VirusModel.WON;
+        assertEquals(VirusRebuildEquipment.ActionState.BATTLE_ENDED,run.reserveState(m));
+    }
+
+    @Test public void jammerDoesNotSpendOnSpentHealerCoolingTargetOrHiddenFoe() {
+        VirusModel m=started(VirusRebuildEquipment.CRYO);
+        VirusRebuildEquipment.Run run=m.loadout;
+        enemy(m,VirusModel.HEALER,151,341).tactics.healCharges=0;
+        enemy(m,VirusModel.EXPLOSIVE,150,360).tactics.spent=true;
+        enemy(m,VirusModel.SHIELD,155,395).tactics.jam=1.5f;
+        enemy(m,VirusModel.SHIELD,180,52);
+        assertEquals(VirusRebuildEquipment.ActionState.NO_TARGET,run.itemState(m,VirusRebuildEquipment.JAMMER));
+        assertFalse(run.use(m,VirusRebuildEquipment.JAMMER));
+        assertEquals(1,run.remaining(VirusRebuildEquipment.JAMMER));
+        VirusModel.Virus live=enemy(m,VirusModel.HEALER,161,372);
+        assertEquals(VirusRebuildEquipment.ActionState.READY,run.itemState(m,VirusRebuildEquipment.JAMMER));
+        assertTrue(run.use(m,VirusRebuildEquipment.JAMMER));
+        assertTrue(live.tactics.jam>3.4f);
+    }
 }

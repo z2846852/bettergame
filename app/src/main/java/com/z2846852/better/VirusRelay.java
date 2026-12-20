@@ -51,6 +51,11 @@ final class VirusRelay {
         open=false;
         grazeTarget=core=null;
     }
+    /** Authored tactical waves teach one thing at a time; don't spawn old auxiliary cards. */
+    void suspendTactical(){
+        wave=0;open=false;locked=false;grazeTarget=core=null;
+        wing=bolt=laser=scatter=meteor=flash=shock=0;
+    }
     private void beginWave(VirusModel m){
         wave=m.wave();
         kind=task(m.level,wave);

@@ -50,4 +50,15 @@ public class VirusRebuildHudTest {
         assertTrue(VirusRebuildHud.LOADOUT_TOP > -VirusRebuildHud.TOP_RAIL);
         assertTrue(VirusRebuildHud.LOADOUT_BOTTOM < -44f);
     }
+    @Test public void inBattleTitleNeverCompetesWithSupportOrPower() {
+        assertEquals("第 9 关 · 1/2 波", VirusRebuildHud.stageLine(9,1,2));
+        assertEquals("第 150 关 · 无尽", VirusRebuildHud.stageLine(150,0,0));
+    }
+
+    @Test public void aBlockedActionExplainsItsExactReason() {
+        assertEquals("满盾", VirusRebuildHud.controlFootnote(false,"满盾",0));
+        assertEquals("无目标", VirusRebuildHud.controlFootnote(false,"无目标",0));
+        assertEquals("冷却 1s", VirusRebuildHud.controlFootnote(false,"冷却",.01f));
+        assertEquals("可用", VirusRebuildHud.controlFootnote(true,"无目标",0));
+    }
 }

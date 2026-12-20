@@ -12,11 +12,34 @@ final class VirusRebuildEquipment {
             "优先锁定支援并让其停机；可中断回血、护盾和引爆",
             "在近处敌群中爆开，使附近敌人减速 3.2 秒"
     };
+    static final String[] RESERVE_AIM_HINTS={
+            "横移到目标这一列，让机头对准敌人。", "靠近敌人，进入电弧射程。", "靠近敌群，进入冷凝冲击射程。"
+    };
     static final int REPAIR=0, JAMMER=1, PHASE=2;
     static final String[] ITEM_NAMES={"修复","干扰","相位"};
     static final String[] ITEM_TIPS={
             "恢复一格已损护盾，满盾不消耗", "让屏幕内的支援和爆炸敌人停机 3.5 秒", "1.45 秒免伤，穿过封路"
     };
+
+    /** Shared decision used by both the gameplay command and the HUD. */
+    enum ActionState {
+        READY("可用","现在可以使用。"),
+        PREPARING("准备","首批敌人还没出场。"),
+        BATTLE_ENDED("已结束","本场战斗已经结束。"),
+        DEPLETED("用完","本次携带的次数已用完。"),
+        REPAIR_FULL("满盾","护盾没有损坏，修复不会消耗。"),
+        NO_TARGET("无目标","当前没有合适的目标。"),
+        FIELD_RECOVERY("缓冲","刚用了一个道具，稍等再用。"),
+        ALREADY_PHASED("免伤中","已在免伤状态，不会重复消耗相位。"),
+        COOLDOWN("冷却","主动副武器正在冷却。");
+
+        final String label, explanation;
+
+        ActionState(String label,String explanation) {
+            this.label=label;
+            this.explanation=explanation;
+        }
+    }
 
     private static final float[] COOLDOWN={8.25f,10f,12f};
     private static final int[] STOCK={1,1,2};
@@ -66,12 +89,18 @@ final class VirusRebuildEquipment {
             reserveLeft=Math.max(0,reserveLeft-2f);
         }
 
+        ActionState itemState(VirusModel m,int kind) {
+            ActionState battle=battleState(m);
+            if (battle!=ActionState.READY) return battle;
+            if (remaining(kind)<=0) return ActionState.DEPLETED;
+            if (kind==REPAIR&&m.shields>=m.maxShields) return ActionState.REPAIR_FULL;
+            if (kind==PHASE&&m.invulnerable>=.7f) return ActionState.ALREADY_PHASED;
+            if (kind==JAMMER&&!hasJamTarget(m)) return ActionState.NO_TARGET;
+            return fieldLock>READY_EPSILON?ActionState.FIELD_RECOVERY:ActionState.READY;
+        }
+
         boolean canUse(VirusModel m,int kind) {
-            if (!live(m)||fieldLock>READY_EPSILON||remaining(kind)<=0) return false;
-            if (kind==REPAIR) return m.shields<m.maxShields;
-            if (kind==PHASE) return m.invulnerable<.7f;
-            for (VirusModel.Virus v:m.viruses) if (onScreen(v)&&susceptible(v)) return true;
-            return false;
+            return itemState(m,kind)==ActionState.READY;
         }
 
         boolean use(VirusModel m,int kind) {
@@ -90,7 +119,7 @@ final class VirusRebuildEquipment {
             } else {
                 m.effect(VirusModel.FX_RING,m.shipX,m.shipY,225f,.60f,GOLD);
                 for (VirusModel.Virus v:m.viruses) {
-                    if (!onScreen(v)||!susceptible(v)) continue;
+                    if (!canJam(v)) continue;
                     VirusRoleCombat.jam(v,JAM_PULSE);
                     m.effect(VirusModel.FX_RING,v.x,v.y,Math.max(44f,v.r*3f),.53f,GOLD);
                 }
@@ -98,13 +127,19 @@ final class VirusRebuildEquipment {
             return true;
         }
 
-        boolean canFireReserve(VirusModel m) {
-            if (!live(m)||reserveLeft>READY_EPSILON) return false;
+        ActionState reserveState(VirusModel m) {
+            ActionState battle=battleState(m);
+            if (battle!=ActionState.READY) return battle;
+            if (reserveLeft>READY_EPSILON) return ActionState.COOLDOWN;
             if (reserveId==RAIL) {
-                for (VirusModel.Virus v:m.viruses) if (inRail(m,v)) return true;
-                return false;
+                for (VirusModel.Virus v:m.viruses) if (inRail(m,v)) return ActionState.READY;
+                return ActionState.NO_TARGET;
             }
-            return target(m,reserveId)!=null;
+            return target(m,reserveId)==null?ActionState.NO_TARGET:ActionState.READY;
+        }
+
+        boolean canFireReserve(VirusModel m) {
+            return reserveState(m)==ActionState.READY;
         }
 
         boolean fireReserve(VirusModel m) {
@@ -152,16 +187,28 @@ final class VirusRebuildEquipment {
         if (i>=0) m.hit(i,damage);
     }
 
-    private static boolean live(VirusModel m) {
-        return m.state==VirusModel.RUNNING&&(m.spawned>0||!m.viruses.isEmpty());
+    private static ActionState battleState(VirusModel m) {
+        if (m.state==VirusModel.READY) return ActionState.PREPARING;
+        if (m.state!=VirusModel.RUNNING) return ActionState.BATTLE_ENDED;
+        return m.spawned==0&&m.viruses.isEmpty()?ActionState.PREPARING:ActionState.READY;
+    }
+
+    private static boolean hasJamTarget(VirusModel m) {
+        for (VirusModel.Virus v:m.viruses) if (canJam(v)) return true;
+        return false;
+    }
+
+    private static boolean canJam(VirusModel.Virus v) {
+        // The original controls could burn a charge on spent bombs or expired healers.
+        // Leave an already-disabled foe alone until a refresh would materially help.
+        if (!onScreen(v)||v.y<44f+v.r||v.y>VirusModel.H-4f||v.tactics.jam>=.55f) return false;
+        return v.type==VirusModel.SHIELD
+                ||v.type==VirusModel.HEALER&&v.tactics.healCharges>0
+                ||v.type==VirusModel.EXPLOSIVE&&!v.tactics.spent;
     }
 
     private static boolean onScreen(VirusModel.Virus v) {
         return v.hp>0&&v.y+v.r>=44f&&v.y-v.r<VirusModel.H;
-    }
-
-    private static boolean susceptible(VirusModel.Virus v) {
-        return v.type==VirusModel.HEALER||v.type==VirusModel.SHIELD||v.type==VirusModel.EXPLOSIVE;
     }
 
     private static boolean inRail(VirusModel m,VirusModel.Virus v) {

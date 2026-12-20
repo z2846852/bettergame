@@ -33,7 +33,7 @@ final class VirusRun {
     int stars(){return !settled||model.state!=VirusModel.WON?0:rescued?1:model.shieldSerial==0?3:2;}
     int reward(){return baseGold;}
     String supportProgress(){
-        return "波次支援 "+model.relay.success+(model.mode==VirusBalance.ENDLESS?" 次":" / "+model.waveCount());
+        return "波次支援 "+model.relay.success+(model.mode==VirusBalance.ENDLESS?" 次":" / "+model.supportWaveCount());
     }
     boolean claim(int choice,VirusProfile profile){
         if(!settled||claimed||model.state!=VirusModel.WON)return false;

@@ -22,7 +22,8 @@ final class VirusModel {
     boolean rebuilt;
     VirusStagePlan plan;
     int planWave, planCursor, waveDamageAtStart;
-    float planClock;
+    float planClock, fieldSupplyUntil;
+    String fieldSupplyHint="";
     long healthUnit=1, unspawnedHp;
     int expeditionPressure=1;
     int damageSerial,counterSerial,lastDamage,dodgeWarningSerial,bossArrivalSerial,bossCastSerial;
@@ -110,7 +111,7 @@ final class VirusModel {
         total=VirusBalance.count(this.level);spawnClock=VirusBalance.launchDelay(this.level,mode);shotClock=sideClock=time=comboClock=0;
         shipX=targetX=W/2;shipY=targetY=H-65;state=RUNNING;relay.start();stageChallenge.reset(this.level);
         damageSerial=counterSerial=lastDamage=dodgeWarningSerial=bossArrivalSerial=bossCastSerial=0;counterGlow=0;
-        roles.reset();
+        roles.reset();fieldSupplyUntil=0;fieldSupplyHint="";
         if(rebuilt) primePlan(false);
     }
     void configure(int mode,int side2,int lv2,int coreBonus,boolean assist){
@@ -134,6 +135,16 @@ final class VirusModel {
     void aim(float x,float y){targetX=clamp(x,SHIP_R+3,W-SHIP_R-3);targetY=clamp(y,44,H-18);}
     int wave(){return rebuilt&&plan!=null?planWave+1:spawned==0?1:1+Math.min(2,(spawned-1)/waveSize());}
     int waveCount(){return rebuilt&&plan!=null?plan.waves.size():3;}
+    int tacticalLesson(){
+        return rebuilt&&plan!=null?plan.waves.get(planWave).encounter:VirusStagePlan.LESSON_NONE;
+    }
+    boolean isTacticalWave(){return tacticalLesson()!=VirusStagePlan.LESSON_NONE;}
+    int supportWaveCount(){
+        if(!rebuilt||plan==null)return 3;
+        int available=0;
+        for(VirusStagePlan.Wave wave:plan.waves)if(wave.encounter==VirusStagePlan.LESSON_NONE)available++;
+        return available;
+    }
     long displayHp(long simulationHp){return Math.max(0L,simulationHp)*healthUnit;}
     long stageHp(){return plan==null?0:plan.totalHp*expeditionPressure;}
     long remainingHp(){
@@ -156,9 +167,10 @@ final class VirusModel {
         VirusStagePlan.Wave phase=plan.waves.get(planWave);
         if(planCursor>=phase.spawns.size()){
             if(!viruses.isEmpty()||roles.hasPendingBlasts()||planWave+1>=plan.waves.size())return;
-            loadout.onWaveCleared(damageSerial==waveDamageAtStart);
+            refillFieldSupply(damageSerial==waveDamageAtStart);
             waveDamageAtStart=damageSerial;
             planWave++;planCursor=0;planClock=0;hazards.clear();
+            if(isTacticalWave())relay.suspendTactical();
             effect(FX_ENTRY,W/2,65,130,.55f,TYPE_COLORS[planWave%TYPE_COLORS.length]);
             return;
         }
@@ -178,6 +190,23 @@ final class VirusModel {
             unspawnedHp-=entry.hp*expeditionPressure;planCursor++;spawned++;
         }
     }
+    private void refillFieldSupply(boolean clean){
+        if(!clean)return;
+        int repair=loadout.remaining(0),jam=loadout.remaining(1),phase=loadout.remaining(2);
+        float cooldown=loadout.reserveRemaining();
+        loadout.onWaveCleared(true);
+        String added=loadout.remaining(1)>jam?"干扰 +1":loadout.remaining(2)>phase?"相位 +1"
+                :loadout.remaining(0)>repair?"修复 +1":loadout.reserveRemaining()<cooldown-.01f?"副武器冷却缩短":"";
+        if(!added.isEmpty()){fieldSupplyHint="无伤补给 · "+added;fieldSupplyUntil=time+1.55f;}
+    }
+    String tacticalRetryHint(){
+        switch(tacticalLesson()){
+            case VirusStagePlan.LESSON_PURSUIT:return "下一次：拖向绿色医疗体，往上追近再打，别只扫前排。";
+            case VirusStagePlan.LESSON_FLANK:return "下一次：沿蓝线找盾源，从侧面靠近再回身射击，或用干扰断线。";
+            case VirusStagePlan.LESSON_BAIT:return "下一次：靠近橙核，把爆圈引向重壳；锁定后先退出圈。";
+            default:return "";
+        }
+    }
     private void spawnPlanned(VirusStagePlan.Spawn entry){
         int type=entry.role;
         float r=type==BOSS?41:type==HEAVY?26:type==FAST?12:type==SHIELD?18:type==HEALER?16:type==EXPLOSIVE?17:15;
@@ -187,6 +216,8 @@ final class VirusModel {
         float x=clamp(W*entry.lane,r,W-r);
         Virus v=new Virus(x,42-r,entry.drift,speed,r,(int)(entry.hp/healthUnit)*expeditionPressure,0,TYPE_COLORS[type]);
         v.type=type;
+        v.tactics.lesson=entry.encounter;
+        v.escortGroup=entry.group;
         if(type==BOSS){
             v.bossKind=VirusBoss.kind(level);v.color=VirusBoss.COLORS[v.bossKind];v.skillClock=1.10f;
         }
@@ -321,7 +352,7 @@ final class VirusModel {
         fireSerial++;
         int damage=scaled(mainShotDamage());
         int count=rebuilt?VirusRebuildBalance.lanes(power):VirusBalance.lanes(power);
-        relay.spread(this,damage);
+        if(!isTacticalWave())relay.spread(this,damage);
         effect(FX_MUZZLE,shipX,shipY-13,29+count*3,.12f,0xFF78F5FF);
         for(int i=0;i<count;i++){
             float d=i-(count-1)*.5f;
@@ -555,7 +586,7 @@ final class VirusModel {
         }
         shake=Math.max(0,shake-dt);screenFlash=Math.max(0,screenFlash-dt);
         followAim(dt);
-        if(!rebuilt||planWave>0&&!viruses.isEmpty()&&level>=8)pulseTick(dt);
+        if(!rebuilt||!isTacticalWave()&&planWave>0&&!viruses.isEmpty()&&level>=8)pulseTick(dt);
         spawnClock-=dt;bossAlert=Math.max(0,bossAlert-dt);
         if(rebuilt){
             plannedSpawns(dt);
@@ -563,7 +594,7 @@ final class VirusModel {
             if(state!=RUNNING)return;
             loadout.tick(dt);
         }else if(spawned<total&&spawnClock<=0){spawnBatch();}
-        relay.step(this,dt);
+        if(!isTacticalWave())relay.step(this,dt);
         shotClock-=dt;
         if(shotClock<=0){fire();shotClock+=1/(1.25f*shotCadence()*(1+gearRate/100f)*(rateBoost>0?2:1));}
         sideClock-=dt;
@@ -593,7 +624,7 @@ final class VirusModel {
                 }
             }
             v.slow=Math.max(0,v.slow-dt);float speed=v.slow>0?.48f:1;if(rebuilt&&v.tactics.charge>0)speed*=.18f;float mag=(float)Math.hypot(v.vx,v.vy);if(mag>250){v.vx*=250/mag;v.vy*=250/mag;}
-            v.x+=v.vx*dt*speed;v.y+=v.vy*dt*speed;v.flash=Math.max(0,v.flash-dt);
+            v.x+=v.vx*dt*speed;v.y+=v.vy*dt*speed*(rebuilt?roles.movementScale(v):1f);v.flash=Math.max(0,v.flash-dt);
             if(v.x<v.r){v.x=v.r;v.vx=Math.abs(v.vx);}
             if(v.x>W-v.r){v.x=W-v.r;v.vx=-Math.abs(v.vx);}
             if(v.y<44-v.r-70&&v.vy<0){v.y=44-v.r-70;v.vy=Math.abs(v.vy);}
@@ -636,7 +667,7 @@ final class VirusModel {
                 }
             }
             s.x+=s.vx*dt;s.y+=s.vy*dt;
-            if(!s.charged)relay.shot(this,s);
+            if(!s.charged&&!isTacticalWave())relay.shot(this,s);
             if(s.y<30||s.y>H+10||s.x<0||s.x>W){shots.remove(i);continue;}
             for(int j=viruses.size()-1;j>=0;j--){
                 Virus v=viruses.get(j);
@@ -680,6 +711,6 @@ final class VirusModel {
         }
         for(Virus v:viruses)if(invulnerable<=0&&overlap(shipX,shipY,SHIP_R,v.x,v.y,v.r*.83f)){if(takeHit(DAMAGE_CONTACT))return;v.vy=-Math.abs(v.vy)-40;break;}
         if(!rebuilt)stageChallengeTick(dt);
-        if(spawned==total&&viruses.isEmpty()&&(!rebuilt||!roles.hasPendingBlasts())){if(mode==VirusBalance.ENDLESS){endlessCleared++;relay.next();endlessGold=Math.min(Integer.MAX_VALUE,endlessGold+VirusBalance.gold(level));if(level<Integer.MAX_VALUE-1)level++;pulseClock=3.3f;bossAnnounced=false;bossAlert=0;volley=0;spawnClock=.4f;spawned=0;total=VirusBalance.count(level);hazards.clear();shields=Math.min(Math.max(2,maxShields),shields+1);skillCharges=Math.min(maxSkills,skillCharges+1);if(rebuilt){loadout.onWaveCleared(true);primePlan(true);}}else state=WON;}
+        if(spawned==total&&viruses.isEmpty()&&(!rebuilt||!roles.hasPendingBlasts())){if(mode==VirusBalance.ENDLESS){endlessCleared++;relay.next();endlessGold=Math.min(Integer.MAX_VALUE,endlessGold+VirusBalance.gold(level));if(level<Integer.MAX_VALUE-1)level++;pulseClock=3.3f;bossAnnounced=false;bossAlert=0;volley=0;spawnClock=.4f;spawned=0;total=VirusBalance.count(level);hazards.clear();shields=Math.min(Math.max(2,maxShields),shields+1);skillCharges=Math.min(maxSkills,skillCharges+1);if(rebuilt){refillFieldSupply(true);primePlan(true);}}else state=WON;}
     }
 }

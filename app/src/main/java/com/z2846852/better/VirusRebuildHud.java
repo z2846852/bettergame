@@ -195,6 +195,19 @@ final class VirusRebuildHud {
         }
     }
 
+    /** Health pulses only connect the exact recipients selected by the simulation. */
+    void drawHealLink(Canvas c,float sourceX,float sourceY,float x,float y) {
+        float dx=x-sourceX, dy=y-sourceY;
+        if(Math.hypot(dx,dy)<20)return;
+        stroke(0xa636694e,4.0f);
+        c.drawLine(sourceX,sourceY,x,y,paint);
+        stroke(HEAL,2);
+        for(int i=1;i<=3;i++){
+            float s=i*.25f, px=sourceX+dx*s, py=sourceY+dy*s;
+            c.drawLine(px-3,py,px+3,py,paint); c.drawLine(px,py-3,px,py+3,paint);
+        }
+    }
+
     /** Role symbols remain present with reduced motion, and use different silhouettes, not just colors. */
     void drawEnemyTactics(Canvas c, float x, float y, float r, boolean healer, boolean emitter, boolean exploder,
                           boolean protectedLinked, float healed, float charge, float blastX, float blastY,
@@ -267,4 +280,199 @@ final class VirusRebuildHud {
         c.drawLine(x, y - r * .4f, x, y + r * .06f, paint);
         fill(BURST); c.drawCircle(x, y + r * .37f, 1, paint);
     }
+
+    /** One native-height status cell in the battle navigation row. Never paints over enemies. */
+    static final class StatusStrip extends android.view.View {
+        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Typeface type = Typeface.create("sans-serif", Typeface.BOLD);
+        private int level, wave, waves, shields;
+        private long power, remaining, total;
+        private String title = "", meter = "", defense = "";
+
+        StatusStrip(android.content.Context context) {
+            super(context);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        }
+
+        void update(int level, int wave, int waves, long power, long remaining, long total, int shields) {
+            if (this.level == level && this.wave == wave && this.waves == waves && this.power == power
+                    && this.remaining == remaining && this.total == total && this.shields == shields) return;
+            if (this.level != level || this.wave != wave || this.waves != waves) title = stageLine(level, wave, waves);
+            if (this.remaining != remaining || this.total != total || meter.isEmpty()) meter = total > 0
+                    ? "敌方 " + healthText(remaining, total) : "敌方无固定总量";
+            if (this.shields != shields || defense.isEmpty()) defense = "盾 " + Math.max(0, shields);
+            this.level = level; this.wave = wave; this.waves = waves; this.power = power;
+            this.remaining = remaining; this.total = total; this.shields = shields;
+            invalidate();
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            if (level > 0) info.setContentDescription(battleDescription(level, wave, waves, power, remaining, total, shields));
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            if (title.isEmpty()) return;
+            float density = getResources().getDisplayMetrics().density;
+            float font = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 1f,
+                    getResources().getDisplayMetrics());
+            float x = 7 * density, right = getWidth() - x, w = right - x;
+            float middle = getHeight() * .5f;
+            put(c, title, getWidth() * .5f, middle - 7*density, 15*font, w, TEXT, Paint.Align.CENTER);
+            // Equal fixed time/position: the changing HP digits never shove the wave or shield label sideways.
+            put(c, meter, x, middle + 10*density, 11.5f*font, Math.max(1,w-39*density), HEALTH, Paint.Align.LEFT);
+            put(c, defense, right, middle + 10*density, 11.5f*font, 35*density, SHIELD, Paint.Align.RIGHT);
+            if (total > 0 && w > 0) {
+                float y = middle + 15*density, h = 2.5f*density;
+                ink.setColor(EMPTY); c.drawRoundRect(x,y,right,y+h,h,h,ink);
+                float progress = healthFraction(remaining,total);
+                if (progress > 0) {
+                    ink.setColor(HEALTH); c.drawRoundRect(x,y,x+w*progress,y+h,h,h,ink);
+                }
+            }
+        }
+
+        private void put(Canvas c, String text, float x, float y, float sp, float width, int color, Paint.Align align) {
+            if (width <= 0) return;
+            ink.setTypeface(type); ink.setColor(color); ink.setTextAlign(align);
+            ink.setTextSize(sp);
+            float measured = ink.measureText(text);
+            if (measured > width) ink.setTextSize(sp * width / measured);
+            c.drawText(text,x,y,ink);
+        }
+    }
+
+    static String stageLine(int level, int wave, int waves) {
+        return "第 " + level + " 关 · " + (waves > 0 ? wave + "/" + waves + " 波" : "无尽");
+    }
+
+    static int fitControlSeconds(float seconds) {
+        if (!Float.isFinite(seconds)) return 0;
+        return (int)Math.max(0,Math.min(999,Math.ceil(seconds)));
+    }
+
+    static String controlFootnote(boolean ready, String blocked, float cooldownSeconds) {
+        if (ready) return "可用";
+        int secs = fitControlSeconds(cooldownSeconds);
+        return secs > 0 ? "冷却 " + secs + "s" : blocked;
+    }
+
+    private static final int[] ACTION_COLORS = {0xffffb38e, 0xffc7b9ff, 0xff7ee8e3, 0xffffd895};
+    /** Present the rule's actual reason; don't infer anything from the artwork or from a gray button. */
+    static void presentAction(android.widget.Button button, int slot, String label, String spokenName, int charges,
+                              float cooldownSeconds, boolean ready, String blocked, String explanation) {
+        String title = charges < 0 ? label : label + " ×" + charges;
+        String note = controlFootnote(ready, blocked, cooldownSeconds);
+        String spoken = spokenName + (charges < 0 ? "" : "，剩余 " + charges + " 次")
+                + "，" + (ready ? "可用" : (explanation.isEmpty() ? note : explanation))
+                + (!ready && cooldownSeconds > 0 ? "，" + note : "");
+        String key = title + '\n' + note + '\n' + spoken + '\n' + ready;
+        if (key.equals(button.getTag())) return;
+        button.setTag(key);
+        int color = ACTION_COLORS[Math.max(0, Math.min(ACTION_COLORS.length-1,slot))];
+        float density = button.getResources().getDisplayMetrics().density;
+        android.text.SpannableString lines = new android.text.SpannableString(title + "\n" + note);
+        int priority = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+        lines.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),0,title.length(),priority);
+        lines.setSpan(new android.text.style.ForegroundColorSpan(ready ? color : 0xffdee8f5),0,title.length(),priority);
+        if (!note.isEmpty()) {
+            int from = title.length()+1;
+            lines.setSpan(new android.text.style.RelativeSizeSpan(.79f),from,lines.length(),priority);
+            lines.setSpan(new android.text.style.ForegroundColorSpan(ready ? 0xffb5c5d8 : 0xffb8c5d7),from,lines.length(),priority);
+        }
+        button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,14);
+        button.setIncludeFontPadding(false);
+        button.setAllCaps(false);
+        button.setGravity(android.view.Gravity.CENTER);
+        button.setMaxLines(2);
+        button.setLineSpacing(density,1);
+        button.setCompoundDrawablesRelative(null,null,null,null);
+        int pad = Math.round(3*density);
+        button.setPadding(pad,pad,pad,pad);
+        button.setText(lines);
+        button.setContentDescription(spoken);
+        button.setEnabled(ready);
+        android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
+        surface.setCornerRadius(12*density);
+        surface.setColor(ready ? (0xff171f32 | ((color & 0x00606060) >> 3)) : 0xff121925);
+        surface.setStroke(Math.max(1,Math.round(density)),ready ? (0xa0000000 | (color&0xffffff)) : 0xff344258);
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x35000000 | (color & 0xffffff)),surface,null));
+        button.setPadding(pad,pad,pad,pad);
+    }
+
+    /** Brief world cue only during an actual encounter event, not a pre-reserved empty row. */
+    void drawEncounterHint(Canvas c, String title, int ink, float base) {
+        if (title == null || title.isEmpty()) return;
+        paint.setTypeface(strong); paint.setTextSize(15);
+        float width = Math.max(80,Math.min(328,paint.measureText(title)+24));
+        fill(0xe01a2435); c.drawRoundRect(180-width/2,base-17,180+width/2,base+8,8,8,paint);
+        stroke(alpha(ink,155),1.15f);
+        c.drawRoundRect(180-width/2,base-17,180+width/2,base+8,8,8,paint);
+        label(c,title,180,base+1,15,width-17,ink,Paint.Align.CENTER,true);
+    }
+
+    /** A single label on the actor chosen by the actual state, with a pointer to its centerline. */
+    void drawPriorityTarget(Canvas c, float x, float y, float r, String callout, int ink) {
+        float reach = r+7, left = x-reach, right = x+reach, top = y-reach, bottom = y+reach;
+        float arm = 8;
+        stroke(0xef101a2d,5.1f);
+        brackets(c,left,top,right,bottom,arm);
+        stroke(ink,2.4f);
+        brackets(c,left,top,right,bottom,arm);
+        float tightX = Math.max(45,Math.min(315,x));
+        float labelY = y-reach >= 33 ? y-reach-13 : y+reach+15;
+        if (labelY > 583) labelY = y-reach-13;
+        stroke(ink,1.9f);
+        float nearestY = labelY < y ? top : bottom;
+        c.drawLine(tightX,labelY+(labelY<y?8:-10),x,nearestY,paint);
+        fill(0xee101c2f); c.drawRoundRect(tightX-39,labelY-10,tightX+39,labelY+8,6,6,paint);
+        stroke(ink,1.3f); c.drawRoundRect(tightX-39,labelY-10,tightX+39,labelY+8,6,6,paint);
+        label(c,callout,tightX,labelY+4,13,70,0xfff0f8ff,Paint.Align.CENTER,true);
+    }
+
+    /** A geometric flank invitation, not a path or targeting command. */
+    void drawFlankSlot(Canvas c, float x, float y, float side, float depth, int ink) {
+        float toward=side>x?1:-1;
+        float start=x+toward*36, length=Math.abs(side-start);
+        stroke(alpha(ink,170),2.1f);
+        for(float offset=0;offset<length;offset+=11) {
+            float end=Math.min(length,offset+5);
+            c.drawLine(start+offset*toward,y+9,start+end*toward,y+9,paint);
+        }
+        c.drawLine(side,y+10,side,depth-18,paint);
+        c.drawLine(side,depth-8,side-4,depth-16,paint);
+        c.drawLine(side,depth-8,side+4,depth-16,paint);
+        fill(alpha(ink,36));
+        c.drawRoundRect(side-10,depth-5,side+10,depth+6,3,3,paint);
+        stroke(ink,2f);
+        c.drawLine(side-10,depth,side-10,depth+6,paint);
+        c.drawLine(side-10,depth+6,side-3,depth+6,paint);
+        c.drawLine(side+10,depth,side+10,depth+6,paint);
+        c.drawLine(side+10,depth+6,side+3,depth+6,paint);
+    }
+
+    private void brackets(Canvas c, float l, float t, float r, float b, float a) {
+        shape.rewind();
+        shape.moveTo(l,t+a); shape.lineTo(l,t); shape.lineTo(l+a,t);
+        shape.moveTo(r-a,t); shape.lineTo(r,t); shape.lineTo(r,t+a);
+        shape.moveTo(r,b-a); shape.lineTo(r,b); shape.lineTo(r-a,b);
+        shape.moveTo(l+a,b); shape.lineTo(l,b); shape.lineTo(l,b-a);
+        c.drawPath(shape,paint);
+    }
+
+    /** Ordinary enemies still communicate damage but their digits no longer replace the character. */
+    void drawEnemyLife(Canvas c,float x,float y,float radius,int hp,int maxHp) {
+        if (y < 6 || y > 590 || maxHp <= 0) return;
+        float half=Math.max(6,Math.min(radius*.56f,17));
+        float l=x-half, r=x+half, top=y+radius*.67f, bot=top+3;
+        float fraction=healthFraction(hp,maxHp);
+        if (fraction>=1) return; // quiet until a hit conveys information
+        fill(0xe0162134); c.drawRoundRect(l-1,top-1,r+1,bot+1,3,3,paint);
+        if (fraction>0) {
+            fill(0xffc0d0e6); c.drawRoundRect(l,top,l+(r-l)*fraction,bot,2,2,paint);
+        }
+    }
+
 }
