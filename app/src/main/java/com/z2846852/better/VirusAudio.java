@@ -27,9 +27,14 @@ final class VirusAudio {
         "boss_03_arrive.wav","boss_04_arrive.wav","boss_05_arrive.wav","boss_06_arrive.wav",
         "boss_07_arrive.wav","boss_08_arrive.wav","chain_reward.wav"};
     private static final int CAMPAIGN_SLOT=BASE.length+EVENTS.length;
-    private final int[] ids=new int[CAMPAIGN_SLOT+CAMPAIGN.length];
+    private static final int REUSE_SLOT=CAMPAIGN_SLOT+CAMPAIGN.length;
+    // Keep this lane order paired with VirusReuseAudioCatalog.GROUPS.
+    private static final int[] REUSE_CUES={SHOT,HIT,POP,SPLIT,CRIT,SHIELD,DODGE_WARNING,SHIELD_BREAK,
+            WAVE,REWARD,SPREAD,MISSILE,LASER,CHAIN,GRAVITY,FROST,FISSION,TURRET,BLADE};
+    private final int[] ids=new int[REUSE_SLOT+VirusReuseAudioCatalog.cueCount()];
+    private final int[] accepted=new int[LABELS.length];
     private final VirusScore score;
-    private int bossKind=-1;
+    private int bossKind=-1, battleChapter, battleStage;
     private boolean inBattle;
     private final boolean[] ready=new boolean[ids.length];
     private final long[] last=new long[LABELS.length];
@@ -76,6 +81,16 @@ final class VirusAudio {
                     android.util.Log.w("VirusAudio","Campaign sound unavailable: "+CAMPAIGN[i],ex);
                 }
             }
+            // Short PCM sounds are preloaded asynchronously by SoundPool, like
+            // existing cues. Until ready, playback stays on the semantic original.
+            for(int i=0;i<VirusReuseAudioCatalog.cueCount();i++){
+                String name=VirusReuseAudioCatalog.cue(i);
+                try(AssetFileDescriptor asset=c.getAssets().openFd(name)){
+                    ids[REUSE_SLOT+i]=pool.load(asset,1);
+                }catch(IOException|RuntimeException ex){
+                    android.util.Log.w("VirusAudio","Reusable sound unavailable: "+name,ex);
+                }
+            }
         } catch(Exception ex) {
             android.util.Log.e("VirusAudio","SoundPool setup failed",ex);
             release();
@@ -104,12 +119,17 @@ final class VirusAudio {
 
     void configureMusic(boolean on,int percent){score.configure(on,percent);}
     void startBattle(int chapter,int stage){
-        inBattle=true;bossKind=-1;
+        inBattle=true;bossKind=-1;battleChapter=chapter;battleStage=stage;
+        java.util.Arrays.fill(accepted,0);
         score.startSector(chapter,stage);
         play(LAUNCH);
     }
-    void nextSector(int chapter){bossKind=-1;score.nextSector(chapter);}
-    void enterBoss(int kind){bossKind=Math.floorMod(kind,8);score.boss(bossKind);}
+    void nextSector(int chapter){nextSector(chapter,battleStage+5*Math.floorMod(chapter-battleChapter,5));}
+    void nextSector(int chapter,int stage){
+        bossKind=-1;battleChapter=chapter;battleStage=stage;
+        score.nextSector(chapter,stage);
+    }
+    void enterBoss(int kind){bossKind=Math.floorMod(kind,8);score.boss(bossKind,battleStage);}
     void resumeBattle(){if(inBattle)score.resume();}
     void leaveBattle(){inBattle=false;bossKind=-1;score.leave();}
 
@@ -134,7 +154,9 @@ final class VirusAudio {
 
     private void emit(int cue,int slot) {
         SoundPool p=pool;
-        if(!enabled||volume<=0||p==null||cue<0||cue>=LABELS.length||!ready[slot])return;
+        if(!enabled||volume<=0||p==null||cue<0||cue>=LABELS.length)return;
+        int assetSlot=inBattle?reuseSlot(cue,slot):slot;
+        if(!ready[assetSlot])return;
         long now=SystemClock.uptimeMillis();
         if(last[cue]!=0&&now-last[cue]<GAP[cue])return;
         boolean danger=cue==WARNING||cue==DODGE_WARNING||cue==BOSS_ARRIVAL;
@@ -160,8 +182,9 @@ final class VirusAudio {
         // routine shots, but doesn't interrupt the already announced warning.
         if(danger||finish||armorImpact)stopMixed(p);
         if(finish)stopPriority(p);
-        int stream=p.play(ids[slot],v,v,priority,0,rate);
+        int stream=p.play(ids[assetSlot],v,v,priority,0,rate);
         if(stream!=0) {
+            accepted[cue]=(accepted[cue]+1)%VirusReuseAudioCatalog.CUE_VARIANTS;
             last[cue]=now;
             if(critical){cueUntil=now+115;lastAttention=now;}
             if(danger)dangerUntil=now+155;
@@ -175,6 +198,15 @@ final class VirusAudio {
                 nextMixedStream=(nextMixedStream+1)%mixedStreams.length;
             }
         }
+    }
+
+    private int reuseSlot(int cue,int original){
+        for(int group=0;group<REUSE_CUES.length;group++)if(REUSE_CUES[group]==cue){
+            int index=VirusReuseAudioCatalog.cueIndex(group,accepted[cue],battleChapter);
+            int candidate=REUSE_SLOT+index;
+            return ready[candidate]?candidate:original;
+        }
+        return original;
     }
 
     private void stopMixed(SoundPool p){

@@ -14,9 +14,10 @@ final class VirusScore {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Runnable restore=()->{ducked=false;mix();};
     private MediaPlayer player;
-    private String scene, unavailable;
+    private String scene, legacy;
+    private boolean primaryUnavailable, legacyUnavailable;
     private boolean prepared, seeking, active, master=true, ducked;
-    private int entryMs;
+    private int primaryEntryMs, legacyEntryMs;
     private int level=VirusScoreCatalog.DEFAULT_VOLUME;
 
     VirusScore(Context context){app=context.getApplicationContext();}
@@ -29,16 +30,31 @@ final class VirusScore {
     }
     void startSector(int chapter,int stage){
         active=true;
-        unavailable=null;
-        select(VirusScoreCatalog.sector(chapter),VirusScoreCatalog.sectorEntryMs(chapter,stage));
+        // A retry can recover a transient decoder error instead of caching failure.
+        if(primaryUnavailable||legacyUnavailable){scene=null;dropPlayer();}
+        select(VirusReuseAudioCatalog.sector(chapter,stage),VirusReuseAudioCatalog.sectorEntryMs(chapter,stage),
+                VirusScoreCatalog.ROOT+VirusScoreCatalog.sector(chapter),VirusScoreCatalog.sectorEntryMs(chapter,stage));
     }
-    void nextSector(int chapter){select(VirusScoreCatalog.sector(chapter),0);}
-    void boss(int kind){select(VirusScoreCatalog.boss(kind),0);}
-    private void select(String track,int entry){
-        if(!track.equals(scene)||entry!=entryMs){
-            scene=track;entryMs=entry;unavailable=null;dropPlayer();
+    void nextSector(int chapter,int stage){
+        select(VirusReuseAudioCatalog.sector(chapter,stage),VirusReuseAudioCatalog.sectorEntryMs(chapter,stage),
+                VirusScoreCatalog.ROOT+VirusScoreCatalog.sector(chapter),0);
+    }
+    void boss(int kind,int stage){
+        String original=VirusScoreCatalog.ROOT+VirusScoreCatalog.boss(kind);
+        select(VirusReuseAudioCatalog.boss(kind,stage,original),VirusReuseAudioCatalog.bossEntryMs(kind,stage),original,0);
+    }
+    private void select(String track,int entry,String fallback,int fallbackEntry){
+        if(!track.equals(scene)||entry!=primaryEntryMs||!fallback.equals(legacy)||fallbackEntry!=legacyEntryMs){
+            scene=track;primaryEntryMs=entry;legacy=fallback;legacyEntryMs=fallbackEntry;
+            primaryUnavailable=false;legacyUnavailable=false;dropPlayer();
         }
         maybePlay();
+    }
+    private void failed(String track){
+        if(track.equals(scene))primaryUnavailable=true;
+        if(track.equals(legacy))legacyUnavailable=true;
+        dropPlayer();
+        maybePlay(); // At most one fallback attempt, still gated by pause/mute.
     }
     void suspend(){
         active=false;
@@ -48,7 +64,7 @@ final class VirusScore {
     }
     void resume(){active=true;maybePlay();}
     void leave(){
-        scene=null;unavailable=null;active=false;ducked=false;
+        scene=null;legacy=null;primaryUnavailable=false;legacyUnavailable=false;active=false;ducked=false;
         ui.removeCallbacks(restore);
         dropPlayer();
     }
@@ -63,15 +79,17 @@ final class VirusScore {
         try{player.setVolume(gain,gain);}catch(IllegalStateException ex){dropPlayer();}
     }
     private void maybePlay(){
-        if(!active||!master||level==0||scene==null||scene.equals(unavailable))return;
+        if(!active||!master||level==0||scene==null)return;
         if(player!=null){
             if(prepared)startPrepared();
             return;
         }
         // AAPT stores Ogg assets without compression; Android can stream the APK FD directly.
-        String track=scene;
+        if(primaryUnavailable&&legacyUnavailable)return;
+        String track=primaryUnavailable?legacy:scene;
+        int entryMs=primaryUnavailable?legacyEntryMs:primaryEntryMs;
         MediaPlayer candidate=null;
-        try(AssetFileDescriptor asset=app.getAssets().openFd(VirusScoreCatalog.ROOT+track)){
+        try(AssetFileDescriptor asset=app.getAssets().openFd(track)){
             candidate=new MediaPlayer();
             player=candidate;
             candidate.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
@@ -80,7 +98,7 @@ final class VirusScore {
             candidate.setOnErrorListener((p,what,extra)->{
                 if(p==player){
                     Log.w("VirusScore","Local score decoder failed: "+track+" ("+what+", "+extra+")");
-                    unavailable=track;dropPlayer();
+                    failed(track);
                 }
                 return true; // Optional music must never stop combat.
             });
@@ -99,21 +117,20 @@ final class VirusScore {
                         p.seekTo(entryMs);
                         return;
                     }
-                }catch(IllegalStateException ex){unavailable=track;dropPlayer();return;}
+                }catch(IllegalStateException ex){failed(track);return;}
                 startPrepared();
             });
             candidate.prepareAsync();
         }catch(Exception ex){
             Log.w("VirusScore","Local score unavailable: "+track,ex);
-            unavailable=track;
-            if(candidate==player)dropPlayer();
+            if(candidate==player)failed(track);
         }
     }
     private void startPrepared(){
         if(!prepared||seeking||!active||!master||level==0)return;
         mix();
         if(player==null)return;
-        try{if(!player.isPlaying())player.start();}catch(IllegalStateException ex){unavailable=scene;dropPlayer();}
+        try{if(!player.isPlaying())player.start();}catch(IllegalStateException ex){failed(primaryUnavailable?legacy:scene);}
     }
     private void dropPlayer(){
         MediaPlayer current=player;player=null;prepared=false;seeking=false;
