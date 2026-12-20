@@ -1387,7 +1387,7 @@ public final class VirusActivity extends Activity {
         wallet(statRow, "击破", m.kills, CYAN);
         wallet(statRow, "最高连击", m.peakCombo, GOLD);
         wallet(statRow, "积分", m.score, 0xFFCBBEFF);
-        if(m.relay.success>0)label(content, "波次支援 "+m.relay.success+(mode==VirusBalance.ENDLESS?" 次":" / 3")
+        if(m.relay.success>0)label(content,ticket.supportProgress()
                 +"    金币 +"+m.relay.gold+"（已计入）",13,GOLD);
         if (mode == VirusBalance.ENDLESS) label(content, "完成 " + m.endlessCleared + " 波", 12, Ui.MUTED);
         if (!loot.isEmpty()) label(content, loot, 14, CYAN);
