@@ -65,9 +65,10 @@ def expected():
         entries[f"audio/boss_{kind:02d}.ogg"] = {
             "trigger": f"live boss {kind}, recurring new-score rotation"}
     for family in CUES:
+        trigger = "shield skill activation" if family=="shield" else family
         for i in range(1,4):
             entries[f"audio/{family}_{i}.wav"] = {
-                "trigger": f"existing {family} event, voice {i} of repeated cue rotation"}
+                "trigger": f"{trigger} event, voice {i} of repeated cue rotation"}
     return entries
 
 def main():

@@ -18,6 +18,7 @@ final class VirusModel {
     final VirusStageChallenge stageChallenge=new VirusStageChallenge();
     static final int DAMAGE_UNKNOWN=0,DAMAGE_PULSE=1,DAMAGE_CONTACT=2,DAMAGE_BOSS=3;
     int damageSerial,counterSerial,lastDamage,dodgeWarningSerial,bossArrivalSerial,bossCastSerial;
+    int lastSkillKind=-1;
     float counterGlow;
     static final class Virus {
         float x,y,vx,vy,r,flash,courseTime;
@@ -96,7 +97,7 @@ final class VirusModel {
         this.sideLevel=VirusBalance.limit(sideLevel,1,VirusBalance.MAX_UPGRADE);side2=NONE;side2Level=1;mode=0;coreBonus=0;shields=1;skillCharges=3;peakCombo=0;bossSerial=0;side2Clock=boost=rateBoost=invulnerable=shake=0;
         random.setSeed(81731L*this.level+91);
         detonations.clear();viruses.clear();shots.clear();bursts.clear();hazards.clear();numbers.clear();fx.clear();bossAlert=0;pulseClock=VirusBalance.firstPulse(this.level,mode);bossAnnounced=false;volley=0;recycleCount=0;screenFlash=0;endlessCleared=link=critSerial=gearCrit=gearRate=gearCooldown=gearLife=0;endlessGold=0;linkClock=0;maxShields=1;maxSkills=3;
-        coins=score=kills=spawned=combo=0;hitSerial=killSerial=0;fireSerial=splitSerial=shieldSerial=skillSerial=warningSerial=boostSerial=0;java.util.Arrays.fill(weaponSerial,0);
+        coins=score=kills=spawned=combo=0;hitSerial=killSerial=0;fireSerial=splitSerial=shieldSerial=skillSerial=warningSerial=boostSerial=0;lastSkillKind=-1;java.util.Arrays.fill(weaponSerial,0);
         total=VirusBalance.count(this.level);spawnClock=VirusBalance.launchDelay(this.level,mode);shotClock=sideClock=time=comboClock=0;
         shipX=targetX=W/2;shipY=targetY=H-65;state=RUNNING;relay.start();stageChallenge.reset(this.level);
         damageSerial=counterSerial=lastDamage=dodgeWarningSerial=bossArrivalSerial=bossCastSerial=0;counterGlow=0;
@@ -116,7 +117,7 @@ final class VirusModel {
         // The two additive boosts retain their existing stacking behaviour.
         return kind!=2||invulnerable<2.25f;
     }
-    void skill(int kind){if(!canSkill(kind))return;skillCharges--;skillSerial++;effect(kind==2?FX_SHIELD:FX_COMBO,shipX,shipY,132,.65f,0xFF79FAE1);if(kind==0){boost+=6;}else if(kind==1){rateBoost+=6;}else{invulnerable=Math.max(invulnerable,2.5f);for(Virus v:viruses){float dx=v.x-shipX,dy=v.y-shipY;float len=Math.max(1,(float)Math.hypot(dx,dy));v.vx+=dx/len*180;v.vy+=dy/len*180;}explode(shipX,shipY,0xFF79FAE1,35);}}
+    void skill(int kind){if(!canSkill(kind))return;skillCharges--;lastSkillKind=kind;skillSerial++;effect(kind==2?FX_SHIELD:FX_COMBO,shipX,shipY,132,.65f,0xFF79FAE1);if(kind==0){boost+=6;}else if(kind==1){rateBoost+=6;}else{invulnerable=Math.max(invulnerable,2.5f);for(Virus v:viruses){float dx=v.x-shipX,dy=v.y-shipY;float len=Math.max(1,(float)Math.hypot(dx,dy));v.vx+=dx/len*180;v.vy+=dy/len*180;}explode(shipX,shipY,0xFF79FAE1,35);}}
     void aim(float x,float y){targetX=clamp(x,SHIP_R+3,W-SHIP_R-3);targetY=clamp(y,44,H-18);}
     int wave(){return spawned==0?1:1+Math.min(2,(spawned-1)/waveSize());}
     private int waveSize(){return level==1?9:(total+2)/3;}
