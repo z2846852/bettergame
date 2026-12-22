@@ -26,6 +26,12 @@ final class VirusReuseAudioCatalog {
         return ROOT+SECTORS[Math.floorMod(chapter,SECTORS.length)][arrangement(index)];
     }
     private static int arrangement(int index){return (index%5+index/25)%CUE_VARIANTS;}
+    static int sectorTempo(int chapter,int stage){
+        return BPM[Math.floorMod(chapter,BPM.length)][arrangement(Math.max(1,stage)-1)];
+    }
+    static int sectorMeter(int chapter){return METER[Math.floorMod(chapter,METER.length)];}
+    static int bossTempo(int kind){return BOSS_BPM[Math.floorMod(kind,BOSS_BPM.length)];}
+    static int bossMeter(int kind){return BOSS_METER[Math.floorMod(kind,BOSS_METER.length)];}
     static int sectorEntryMs(int chapter,int stage){
         int index=Math.max(1,stage)-1;
         int n=Math.floorMod(chapter,SECTORS.length);

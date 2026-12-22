@@ -14,13 +14,15 @@ final class VirusScore {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Runnable restore=()->{ducked=false;mix();};
     private MediaPlayer player;
+    private final VirusGroovePlayer drums;
+    private int primaryBpm,primaryMeter,legacyBpm,legacyMeter;
     private String scene, legacy;
     private boolean primaryUnavailable, legacyUnavailable;
     private boolean prepared, seeking, active, master=true, ducked;
     private int primaryEntryMs, legacyEntryMs;
     private int level=VirusScoreCatalog.DEFAULT_VOLUME;
 
-    VirusScore(Context context){app=context.getApplicationContext();}
+    VirusScore(Context context){app=context.getApplicationContext();drums=new VirusGroovePlayer(app);}
 
     void configure(boolean on,int volume){
         master=on;
@@ -32,17 +34,39 @@ final class VirusScore {
         active=true;
         // A retry can recover a transient decoder error instead of caching failure.
         if(primaryUnavailable||legacyUnavailable){scene=null;dropPlayer();}
+        sectorClock(chapter,stage);
         select(VirusReuseAudioCatalog.sector(chapter,stage),VirusReuseAudioCatalog.sectorEntryMs(chapter,stage),
                 VirusScoreCatalog.ROOT+VirusScoreCatalog.sector(chapter),VirusScoreCatalog.sectorEntryMs(chapter,stage));
     }
     void nextSector(int chapter,int stage){
+        sectorClock(chapter,stage);
         select(VirusReuseAudioCatalog.sector(chapter,stage),VirusReuseAudioCatalog.sectorEntryMs(chapter,stage),
                 VirusScoreCatalog.ROOT+VirusScoreCatalog.sector(chapter),0);
     }
     void boss(int kind,int stage){
         String original=VirusScoreCatalog.ROOT+VirusScoreCatalog.boss(kind);
-        select(VirusReuseAudioCatalog.boss(kind,stage,original),VirusReuseAudioCatalog.bossEntryMs(kind,stage),original,0);
+        String selected=VirusReuseAudioCatalog.boss(kind,stage,original);
+        legacyBpm=VirusScoreCatalog.bossTempo(kind);legacyMeter=VirusScoreCatalog.bossMeter(kind);
+        primaryBpm=selected.equals(original)?legacyBpm:VirusReuseAudioCatalog.bossTempo(kind);
+        primaryMeter=selected.equals(original)?legacyMeter:VirusReuseAudioCatalog.bossMeter(kind);
+        select(selected,VirusReuseAudioCatalog.bossEntryMs(kind,stage),original,0);
     }
+    private void sectorClock(int chapter,int stage){
+        primaryBpm=VirusReuseAudioCatalog.sectorTempo(chapter,stage);
+        primaryMeter=VirusReuseAudioCatalog.sectorMeter(chapter);
+        legacyBpm=VirusScoreCatalog.sectorTempo(chapter);legacyMeter=VirusScoreCatalog.sectorMeter(chapter);
+    }
+    // Position is the decoder clock, already adjusted for stage entry point and loop.
+    // The groove follows the track actually playing, including optional fallback.
+    void beat(int mood){
+        if(!active||!master||level==0||!prepared||player==null||seeking||ducked||!drums.shouldPoll(android.os.SystemClock.uptimeMillis()))return;
+        try{
+            if(player.isPlaying())drums.beat(player.getCurrentPosition(),
+                    primaryUnavailable?legacyBpm:primaryBpm,primaryUnavailable?legacyMeter:primaryMeter,
+                    mood,VirusScoreCatalog.gain(level,false));
+        }catch(IllegalStateException ex){/* optional layer skips a transitioning decoder */}
+    }
+    void release(){leave();drums.release();}
     private void select(String track,int entry,String fallback,int fallbackEntry){
         if(!track.equals(scene)||entry!=primaryEntryMs||!fallback.equals(legacy)||fallbackEntry!=legacyEntryMs){
             scene=track;primaryEntryMs=entry;legacy=fallback;legacyEntryMs=fallbackEntry;
@@ -57,7 +81,7 @@ final class VirusScore {
         maybePlay(); // At most one fallback attempt, still gated by pause/mute.
     }
     void suspend(){
-        active=false;
+        drums.stop();active=false;
         if(player!=null&&prepared){
             try{if(player.isPlaying())player.pause();}catch(IllegalStateException ex){dropPlayer();}
         }
@@ -70,7 +94,7 @@ final class VirusScore {
     }
     void duck(int ms){
         if(!active||!master||level==0)return;
-        ducked=true;mix();
+        drums.stop();ducked=true;mix();
         ui.removeCallbacks(restore);ui.postDelayed(restore,ms);
     }
     private void mix(){
@@ -133,6 +157,7 @@ final class VirusScore {
         try{if(!player.isPlaying())player.start();}catch(IllegalStateException ex){failed(primaryUnavailable?legacy:scene);}
     }
     private void dropPlayer(){
+        drums.reset();
         MediaPlayer current=player;player=null;prepared=false;seeking=false;
         if(current!=null)current.release();
     }

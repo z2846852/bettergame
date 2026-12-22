@@ -15,6 +15,12 @@ final class VirusScoreCatalog {
     private VirusScoreCatalog(){}
     static String sector(int n){return SECTOR[Math.floorMod(n,SECTOR.length)];}
     static String boss(int n){return BOSS[Math.floorMod(n,BOSS.length)];}
+    private static final int[] BOSS_BPM={149,119,174,136,168,105,115,143};
+    private static final int[] BOSS_METER={4,5,6,7,6,4,4,4};
+    static int sectorTempo(int chapter){return SECTOR_BPM[Math.floorMod(chapter,SECTOR_BPM.length)];}
+    static int sectorMeter(int chapter){return SECTOR_BEATS[Math.floorMod(chapter,SECTOR_BEATS.length)];}
+    static int bossTempo(int kind){return BOSS_BPM[Math.floorMod(kind,BOSS_BPM.length)];}
+    static int bossMeter(int kind){return BOSS_METER[Math.floorMod(kind,BOSS_METER.length)];}
     static int sectorEntryMs(int chapter,int stage){
         int sector=Math.floorMod(chapter,SECTOR.length);
         int part=(Math.max(1,stage)-1)%5;

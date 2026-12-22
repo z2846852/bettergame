@@ -41,6 +41,13 @@ final class VirusView extends View {
     private int formationKey = -1;
     private String formationName = "", formationTitle = "", formationHint = "";
     private float formationUntil;
+    private int seenCoreBlastAudio,seenCoreGuardAudio,pendingHaptic=-1;
+    private final Runnable hapticEcho=()->{
+        int kind=pendingHaptic;pendingHaptic=-1;
+        if(kind>=0&&canEcho()) performHapticFeedback(kind);
+    };
+    private boolean canEcho(){return haptics&&!released&&!suspended&&isAttachedToWindow()&&hasWindowFocus();}
+    private void cancelHapticEcho(){removeCallbacks(hapticEcho);pendingHaptic=-1;}
     private float lastHaptic=-1,downX,downY,strikeX,strikeY;
     private boolean dragging;
     private long strikeTime;
@@ -99,6 +106,7 @@ final class VirusView extends View {
     }
     void setShipSkin(int skin){shipSkin=skin;}
     void start(int level,int power,int rate,int side,int sideLevel){
+        seenCoreBlastAudio=seenCoreGuardAudio=0;cancelHapticEcho();
         presentationLevel=-1;
         formationKey = -1;
         formationUntil = 0;
@@ -112,16 +120,16 @@ final class VirusView extends View {
         if(reuseActors!=null)reuseActors.prepare(model.level,shipSkin);
         if(reuseFx!=null)reuseFx.prepare(model.level,model.side,model.side2);
     }
-    void suspend(boolean value){suspended=value;prepareUntil=0;clearGesture(value);last=0;accumulator=0;invalidate();}
+    void suspend(boolean value){if(value)cancelHapticEcho();suspended=value;prepareUntil=0;clearGesture(value);last=0;accumulator=0;invalidate();}
     void prepareResume(){
         suspend(false);
         prepareUntil=SystemClock.uptimeMillis()+PREPARE_MS;
     }
     boolean isPreparing(){return prepareUntil!=0;}
-    void setHaptics(boolean value){haptics=value;}
+    void setHaptics(boolean value){haptics=value;if(!value)cancelHapticEcho();}
     void setMissionHints(boolean value){missionHints=value;}
     void release(){
-        released=true;
+        cancelHapticEcho();released=true;
         suspended=true;
         if(archive!=null)archive.close();
         if(reuseArenas!=null)reuseArenas.close();
@@ -305,7 +313,12 @@ final class VirusView extends View {
     }
     private void feel(int event){
         if(!haptics||event==VirusFeedback.NONE)return;
-        performHapticFeedback(VirusFeedback.androidFeedback(event,android.os.Build.VERSION.SDK_INT));
+        // Do not bypass the user's system touch-feedback or accessibility preference.
+        cancelHapticEcho();
+        int sdk=android.os.Build.VERSION.SDK_INT;
+        if(performHapticFeedback(VirusFeedback.androidFeedback(event,sdk))&&VirusFeedback.echoDelay(event)>0){
+            pendingHaptic=VirusFeedback.echo(event,sdk);postDelayed(hapticEcho,VirusFeedback.echoDelay(event));
+        }
         lastHaptic=model.time;
     }
     private void dispatchBattleEvents(){
@@ -316,16 +329,25 @@ final class VirusView extends View {
         boolean damage=seenDamage!=model.damageSerial;
         boolean boss=seenBoss!=model.bossSerial;
         boolean kill=seenKill!=model.killSerial;
+        boolean countered=seenCounter!=model.counterSerial;
+        boolean coreBlast=seenCoreBlastAudio!=model.salvage.blastSerial;
+        boolean coreGuard=seenCoreGuardAudio!=model.salvage.guardSerial;
+        seenCoreBlastAudio=model.salvage.blastSerial;seenCoreGuardAudio=model.salvage.guardSerial;
         seenDodge=model.dodgeWarningSerial;seenArrival=model.bossArrivalSerial;
         seenCast=model.bossCastSerial;seenDamage=model.damageSerial;seenBoss=model.bossSerial;
         // The first audible event in this frame wins the danger window. Settlement is
         // one sound in onDraw, even when boss death, pop and win share the frame.
         if(!settles){
             if(arrival)audio.enterBoss(VirusBoss.kind(model.level));
-            if(dodge)audio.play(VirusAudio.DODGE_WARNING);
+            if(dodge){
+                VirusModel.Hazard source=imminentPulse();
+                audio.playAt(VirusAudio.DODGE_WARNING,source==null?0:VirusBattleGroove.pan(source.x,VirusModel.W));
+            }
             else if(cast)audio.play(VirusAudio.WARNING);
             else if(arrival)audio.play(VirusAudio.BOSS_ARRIVAL);
             if(boss)audio.play(VirusAudio.BOSS);
+            if(coreBlast)audio.playAt(VirusAudio.CORE_BLAST,VirusBattleGroove.pan(model.salvage.x,VirusModel.W));
+            if(coreGuard)audio.playAt(VirusAudio.CORE_GUARD,VirusBattleGroove.pan(model.shipX,VirusModel.W));
         }
         VirusRelay a=model.relay;
         boolean reward=a.wave>0&&seenRelay!=a.serial;
@@ -368,7 +390,18 @@ final class VirusView extends View {
         }
         if(!settles){
             if(weapons!=0)audio.weapons(weapons);
-            feel(VirusFeedback.combat(damage,dodge,boss,reward,kill&&model.time-lastHaptic>.18f));
+            boolean risk=false;
+            // Debris across the arena isn't an emergency. Only a close hazard, or a
+            // descending enemy within reach of the ship, drives the double heartbeat.
+            for(VirusModel.Hazard h:model.hazards){
+                if(Math.hypot(h.x-model.shipX,h.y-model.shipY)<h.r+92){risk=true;break;}
+            }
+            if(!risk)for(VirusModel.Virus v:model.viruses){
+                if(Math.hypot(v.x-model.shipX,v.y-model.shipY)<v.r+96){risk=true;break;}
+            }
+            audio.groove(VirusBattleGroove.mood(!model.viruses.isEmpty(),model.boost>0||model.rateBoost>0,risk,model.combo));
+            feel(VirusFeedback.combatPhrase(damage,dodge,countered,coreBlast,coreGuard,boss,reward,
+                    kill&&model.time-lastHaptic>.30f));
         }
     }
     private VirusModel.Hazard imminentPulse(){

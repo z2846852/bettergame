@@ -45,7 +45,10 @@ const array=(key)=>new RegExp(key+"\\s*=\\{([^}]*)\\}").exec(java)[1].split(",")
 assert.equal(array("BASE").length,25);
 assert.deepEqual(array("EVENTS").slice().sort(),names.slice().sort());
 const launchCue=33;
-const nativeLabelCount=launchCue+1;
+const coreGuardCue=35;
+const nativeLabelCount=coreGuardCue+1;
+assert.match(java,/CORE_BLAST\s*=\s*34/);
+assert.match(java,/CORE_GUARD\s*=\s*35/);
 assert.equal(array("LABELS").length,nativeLabelCount);
 assert.equal(array("GAP").length,nativeLabelCount);
 assert.equal(array("GAIN").length,nativeLabelCount);
@@ -103,6 +106,12 @@ const readNativeZip=()=>{
   return wavs;
 };
 const combatWavs=readNativeZip();
+const grooveNames=["kick","rim","shake","tom","click","core_blast","core_guard"];
+const grooveDir=path.join(nativeDir,"..","groove");
+assert.deepEqual(fs.readdirSync(grooveDir).sort(),grooveNames.map(x=>x+".wav").sort());
+for(const name of grooveNames)readWave(fs.readFileSync(path.join(grooveDir,name+".wav")),name,{
+  channels:1,rate:32000,minSeconds:.08,maxSeconds:.65,floor:19000,ceiling:22000
+});
 assert.deepEqual([...combatWavs.keys()].sort(),array("BASE").slice().sort());
 const samplePeak=(name)=>{
   const b=combatWavs.get(name+".wav");
@@ -163,7 +172,7 @@ const fx=context.PulseAudio;
   await fx.unlock();
   assert.equal(resumeCount,1);
   assert.equal(decoded,16);
-  assert.equal(digests.size,names.length+campaignCues.length+combatWavs.size+16);
+  assert.equal(digests.size,names.length+campaignCues.length+combatWavs.size+grooveNames.length+16);
   assert.equal(fx.play("warn"),true);
   assert.equal(fx.play("click"),false,"key cue takes priority over menu chatter");
   clock+=121;
@@ -189,5 +198,5 @@ const fx=context.PulseAudio;
   assert.equal(voices.at(-1).stopped,true);
   assert.equal(fx.play("lifE"),false);
   assert.equal(fx.play("life"),false);
-  console.log("25 native combat WAV, 11 native event WAV, 10 campaign WAV and 16 Pulse WAV buffers: valid, unique and bounded; Pulse offline unlock, cue priority, hit textures, mute and visibility passed.");
+  console.log("25 native combat WAV, 11 native event WAV, 10 campaign WAV 7 reactive mix WAV and 16 Pulse WAV buffers: valid, unique and bounded; Pulse offline unlock, cue priority, hit textures, mute and visibility passed.");
 })().catch(e=>{console.error(e);process.exitCode=1;});
