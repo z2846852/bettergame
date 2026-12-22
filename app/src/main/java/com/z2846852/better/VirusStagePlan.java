@@ -57,7 +57,7 @@ final class VirusStagePlan {
 
     static final class Wave {
         /** One-based index, like the combat HUD. */
-        final int index, encounter;
+        final int index, encounter, gateSlot, gatePattern;
         final String name, hint;
         final List<Spawn> spawns;
         final long totalHp;
@@ -67,7 +67,13 @@ final class VirusStagePlan {
         }
 
         private Wave(int index, String name, String hint, int encounter, List<Spawn> spawns) {
+            this(index, name, hint, encounter, spawns, -1, 0);
+        }
+
+        private Wave(int index, String name, String hint, int encounter, List<Spawn> spawns, int gateSlot, int gatePattern) {
             this.index = index;
+            this.gateSlot = gateSlot;
+            this.gatePattern = gatePattern;
             this.encounter = encounter;
             this.name = name;
             this.hint = hint;
@@ -301,7 +307,30 @@ final class VirusStagePlan {
             time += packBeat(pack, stage, mode, p);
         }
         Pack lead = PACKS[packs[0]];
+        // Slot is chosen in the schedule (not by finding an arbitrary live target).
+        // Exactly one non-support carrier; no extra spawns, HP, or overlapping gate attacks.
+        int gate = gateFor(stage, index);
+        if (gate != 0) {
+            int slot = -1;
+            for (int i = 0; i < spawns.size(); i++) {
+                int role = spawns.get(i).role;
+                if (role == HEAVY) { slot = i; break; }
+                if (slot < 0 && (role == BASIC || role == FAST)) slot = i;
+            }
+            if (slot >= 0) {
+                String title = gate == 1 ? "锁线哨" : gate == 2 ? "双闸" : "三棱闸";
+                waves.add(new Wave(index, lead.title + " · " + title, "红带锁住后侧移，或对准带菱标的闸哨连射打断。", LESSON_NONE, spawns, slot, gate));
+                return;
+            }
+        }
         waves.add(new Wave(index, lead.title, lead.tactic, spawns));
+    }
+
+    private static int gateFor(int stage, int wave) {
+        if (stage == 4 && wave == 2 || stage == 7 && wave == 1) return 1;
+        if (stage < 11 || wave != (stage % 3 == 1 ? 1 : 2)) return 0;
+        if (stage < 21) return stage % 3 == 0 ? 1 : 2;
+        return 1 + (stage + stage / 10) % 3;
     }
 
     private static void addBoss(List<Wave> waves, int stage, int mode, int escort) {
@@ -316,7 +345,7 @@ final class VirusStagePlan {
             addPack(spawns, pack, stage, mode, index, 0, time + 2650);
             tactic = "首领带" + pack.title + "；" + pack.tactic;
         }
-        waves.add(new Wave(index, "首领战", tactic, spawns));
+        waves.add(new Wave(index, "首领战", tactic + "；半血后留心双闸。", spawns));
     }
 
     private static int openAt(int stage, int mode, int index) {

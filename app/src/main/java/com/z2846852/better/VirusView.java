@@ -32,6 +32,7 @@ final class VirusView extends View {
     private final VirusImpactArt impactArt=new VirusImpactArt();
     private final VirusRelayArt relayArt=new VirusRelayArt();
     private final VirusBossIntentArt bossIntent=new VirusBossIntentArt();
+    private final VirusGateArt gateArt=new VirusGateArt();
     private final VirusSignalArt signalArt=new VirusSignalArt();
     private final VirusSalvageArt salvageArt=new VirusSalvageArt();
     private final VirusChallengeArt challengeArt=new VirusChallengeArt(signalArt);
@@ -257,6 +258,7 @@ final class VirusView extends View {
         }
         impactArt.under(c,model,motion);
         if(!done){
+            if(model.rebuilt)gateArt.draw(c,model,motion);
             for(VirusModel.Virus v:model.viruses)
                 if(v.type==VirusModel.BOSS&&v.warning>0)bossIntent.drawBossIntent(c,v,motion);
             if(model.mode==VirusBalance.NORMAL)challengeArt.drawUnder(c,model.stageChallenge,motion);

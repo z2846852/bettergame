@@ -18,7 +18,7 @@ final class VirusRebuildEquipment {
     static final int REPAIR=0, JAMMER=1, PHASE=2;
     static final String[] ITEM_NAMES={"修复","干扰","相位"};
     static final String[] ITEM_TIPS={
-            "恢复一格已损护盾，满盾不消耗", "让屏幕内的支援和爆炸敌人停机 3.5 秒", "1.45 秒免伤，穿过封路"
+            "恢复一格已损护盾，满盾不消耗", "打断闸阵，或让支援和爆炸敌人停机 3.5 秒", "1.45 秒免伤，穿过封路"
     };
 
     /** Shared decision used by both the gameplay command and the HUD. */
@@ -202,7 +202,7 @@ final class VirusRebuildEquipment {
         // The original controls could burn a charge on spent bombs or expired healers.
         // Leave an already-disabled foe alone until a refresh would materially help.
         if (!onScreen(v)||v.y<44f+v.r||v.y>VirusModel.H-4f||v.tactics.jam>=.55f) return false;
-        return v.type==VirusModel.SHIELD
+        return v.gate.state==VirusGateFormation.WINDUP || v.type==VirusModel.SHIELD
                 ||v.type==VirusModel.HEALER&&v.tactics.healCharges>0
                 ||v.type==VirusModel.EXPLOSIVE&&!v.tactics.spent;
     }

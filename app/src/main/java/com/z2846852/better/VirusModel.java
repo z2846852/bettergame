@@ -17,7 +17,7 @@ final class VirusModel {
     final VirusSalvageCore salvage=new VirusSalvageCore();
     final VirusRelay relay=new VirusRelay();
     final VirusStageChallenge stageChallenge=new VirusStageChallenge();
-    static final int DAMAGE_UNKNOWN=0,DAMAGE_PULSE=1,DAMAGE_CONTACT=2,DAMAGE_BOSS=3,DAMAGE_EXPLOSIVE=4;
+    static final int DAMAGE_UNKNOWN=0,DAMAGE_PULSE=1,DAMAGE_CONTACT=2,DAMAGE_BOSS=3,DAMAGE_EXPLOSIVE=4,DAMAGE_GATE=5;
     final VirusRoleCombat roles=new VirusRoleCombat();
     final VirusRebuildEquipment.Run loadout=new VirusRebuildEquipment.Run();
     boolean rebuilt;
@@ -34,6 +34,7 @@ final class VirusModel {
         float x,y,vx,vy,r,flash,courseTime;
         int course, escortGroup;
         final VirusRoleCombat.Tactics tactics=new VirusRoleCombat.Tactics();
+        final VirusGateFormation gate=new VirusGateFormation();
         boolean escortSignal;
         int hp,maxHp,depth,color,type=0,shield=0,phase=0,bossKind=0,casts=0,passes=0; float skillClock=3,slow=0,warning=0,aimX,aimY;
         Virus(float x,float y,float vx,float vy,float r,int hp,int depth,int color){
@@ -220,6 +221,8 @@ final class VirusModel {
         v.type=type;
         v.tactics.lesson=entry.encounter;
         v.escortGroup=entry.group;
+        VirusStagePlan.Wave wave=plan.waves.get(planWave);
+        if(planCursor==wave.gateSlot)v.gate.pattern=wave.gatePattern;
         if(type==BOSS){
             v.bossKind=VirusBoss.kind(level);v.color=VirusBoss.COLORS[v.bossKind];v.skillClock=1.10f;
         }
@@ -412,6 +415,7 @@ final class VirusModel {
         if(rebuilt&&roles.blocksHit(this,v))return;
         if(v.shield>0){int used=Math.min(v.shield,damage);v.shield-=used;damage-=used;}
         damage=damageRoll(damage);v.hp-=damage;v.flash=.055f;hitSerial++;recordDamage(v,damage);
+        if(rebuilt&&damage>0)v.gate.damage(this,v,damage);
         if(v.hp>0){if(hitSerial%3==0)effect(FX_STAR,v.x,v.y,Math.max(14,v.r*.85f),.15f,0xFFFFFFFF);return;}
         viruses.remove(index);kills++;killSerial++;combo++;comboClock=1.5f;
         coins=(int)Math.min(Integer.MAX_VALUE,(long)coins+(v.type==BOSS?20:v.depth+1));score=(int)Math.min(Integer.MAX_VALUE,(long)score+v.maxHp+combo);peakCombo=Math.max(peakCombo,combo);shake=v.type==BOSS?.45f:v.depth>0?.10f:shake;
@@ -472,6 +476,7 @@ final class VirusModel {
     void bossTick(Virus v,float dt){
         boolean enraged=v.hp<v.maxHp/2;
         if(enraged&&v.phase==0){v.phase=1;explode(v.x,v.y,v.color,30);v.skillClock=Math.min(v.skillClock,1.3f);}
+        if(rebuilt && v.gate.bossTurn(this,v))return;
         if(v.warning>0){
             v.warning-=dt;if(v.warning>0)return;
             v.casts++;float dx=v.aimX-v.x,dy=v.aimY-v.y,len=Math.max(1,(float)Math.hypot(dx,dy));
@@ -516,6 +521,7 @@ final class VirusModel {
         switch(lastDamage){
             case DAMAGE_PULSE:return "被锁定红圈击中";
             case DAMAGE_CONTACT:return "撞上病毒";
+            case DAMAGE_GATE:return "留在闸阵锁定的光带内";
             case DAMAGE_BOSS:return "被首领技能击中";
             case DAMAGE_EXPLOSIVE:return "进入了爆裂体的引爆范围";
             default:return "机体受损";
@@ -525,6 +531,7 @@ final class VirusModel {
         switch(lastDamage){
             case DAMAGE_PULSE:return "红圈收拢前，先拖出圈外。";
             case DAMAGE_CONTACT:return "与病毒拉开距离，不要贴着敌群横移。";
+            case DAMAGE_GATE:return "闸线不会追人。横移出红带，或连续命中菱标敌人打断蓄力。";
             case DAMAGE_BOSS:return "看到首领的蓄力标记，先让开危险路线。";
             case DAMAGE_EXPLOSIVE:return "爆裂体开始蓄力时先出圈，也可以提前击破，爆风会伤到旁边的敌人。";
             default:return "";
@@ -588,7 +595,7 @@ final class VirusModel {
         }
         shake=Math.max(0,shake-dt);screenFlash=Math.max(0,screenFlash-dt);
         followAim(dt);
-        if(!rebuilt||!isTacticalWave()&&planWave>0&&!viruses.isEmpty()&&level>=8)pulseTick(dt);
+        if(!rebuilt||!isTacticalWave()&&planWave>0&&!viruses.isEmpty()&&level>=8&&!VirusGateFormation.winding(this))pulseTick(dt);
         spawnClock-=dt;bossAlert=Math.max(0,bossAlert-dt);
         if(rebuilt){
             plannedSpawns(dt);
@@ -682,7 +689,15 @@ final class VirusModel {
             }
         }
         // Resolve after all attack iterators finish; only explosive units trigger another pulse.
-        if(rebuilt)roles.resolveDeaths(this,dt);
+        if(rebuilt){
+            roles.resolveDeaths(this,dt);
+            // Resolve after the final projectile/chain on this frame; a destroyed or
+            // disrupted transmitter cannot produce a phantom strike.
+            for(Virus v:viruses)if(v.gate.pattern!=0||v.type==BOSS){
+                v.gate.tick(this,v,dt);
+                if(state!=RUNNING)return;
+            }
+        }
         else for(int d=0;d<detonations.size();d++){
             Virus origin=detonations.get(d);
             effect(FX_RING,origin.x,origin.y,205,.42f,origin.color);
