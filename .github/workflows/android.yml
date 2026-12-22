@@ -87,5 +87,5 @@ jobs:
             gh release upload "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --clobber
             gh release edit "$tag" --latest
           else
-            gh release create "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --target "$GITHUB_SHA" --title "Game $tag" --notes "新增《脉冲幻兽 · 数码宝贝》离线卡牌玩法，更新病毒大作战的航程与战斗。APK 签名及差分校验通过后发布。" --latest
+            gh release create "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --target "$GITHUB_SHA" --title "Game $tag" --notes "消灭病毒：闸阵、战场双用核心、三类副武器技巧追击、显微战场、动态声音与出战工坊重构。APK 签名及差分校验通过后发布。" --latest
           fi

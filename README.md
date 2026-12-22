@@ -7,6 +7,7 @@
 [下载 APK](https://github.com/z2846852/bettergame/releases/latest/download/better-game-lab.apk) · [发行历史](https://github.com/z2846852/bettergame/releases) · [构建进度](https://github.com/z2846852/bettergame/actions)
 
 ## 小游戏
+- [病毒大作战：闸阵与战场核心](docs/virus-astra-tactics.md)：战场双用核心、逐级闸阵、三种副武器技巧追击、显微战场、动态配乐与出战工坊分屏。
 - [消灭病毒：离线完整版](docs/virus-offline-edition.md)：150 关渐进战役、原创战场和配乐，以及可随时打开的离线战术影像。
 - [1024 定序试炼](docs/merge-trials.md)：有限投球、提前看两球、一次交换，保留经典倾斜和障碍玩法。
 - [离线三维探索](docs/offline-exploration.md)：后室任选两台继电器开门；无垠宇宙跨层测绘，保留旧收藏。
