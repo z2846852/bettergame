@@ -4,6 +4,8 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 
 /** Local vector impact kit; combat silhouettes and hazard outlines are drawn over this layer. */
 final class VirusImpactArt {
@@ -12,6 +14,10 @@ final class VirusImpactArt {
     private static final int[] SIGNS={-1,1};
     private final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path cut=new Path();
+    private final RadialGradient plasma=new RadialGradient(0,0,1,
+            new int[]{0xaafff6db,0x69f3c68d,0x347686e8,0x001b527b},null,Shader.TileMode.CLAMP);
+    private final RadialGradient nova=new RadialGradient(0,0,1,
+            new int[]{0xf4fff6cb,0xa4ffbe63,0x5eca698a,0x003e4479},null,Shader.TileMode.CLAMP);
 
     VirusImpactArt(){
         pen.setStrokeCap(Paint.Cap.ROUND);
@@ -79,6 +85,26 @@ final class VirusImpactArt {
         boolean elite=!boss&&f.size>=76f;
         int accent=boss?HONEY:f.color, sectors=boss?6:elite?5:4;
         float rot=boss?-90:18+(f.angle%35);
+        // A localized luminous core becomes a crown of ejecta, then a thin shock ring.
+        // It never recolors the whole board or disguises the red danger circle.
+        float bloom=core*(boss?1.85f:1.17f)*(1f+.51f*q);
+        c.save();c.translate(x,y);c.scale(bloom,bloom*(boss?.83f:.78f));
+        pen(0xffffffff,220*(1-p)*(1-p),0);pen.setShader(boss?nova:plasma);
+        c.drawCircle(0,0,1,pen);pen.setShader(null);c.restore();
+        if(motion){
+            int petals=boss?11:elite?7:5;
+            for(int i=0;i<petals;i++){
+                float a=rad(rot+i*360f/petals),dx=cos(a),dy=sin(a),twist=(i%2==0?1:-1);
+                float near=core*(.25f+.52f*q);
+                float tip=core*(.56f+(boss?1.31f:1.04f)*q)*(1+(i%3)*.10f);
+                float width=core*(boss?.20f:.15f)*(1-p);
+                cut.rewind();cut.moveTo(x+near*dx-width*dy,y+near*dy+width*dx);
+                cut.quadTo(x+(tip*.70f)*dx-width*dy*twist,y+(tip*.70f)*dy+width*dx*twist,
+                        x+tip*dx,y+tip*dy);
+                cut.lineTo(x+near*dx+width*.36f*dy,y+near*dy-width*.36f*dx);cut.close();
+                pen(i%3==0?PEARL:accent,(boss?174:147)*opacity,0);c.drawPath(cut,pen);
+            }
+        }
         for(int i=0;i<sectors;i++){
             float angle=rot+i*360f/sectors;
             pen(accent,(boss?54:48)*opacity,boss?8:4);
@@ -113,7 +139,11 @@ final class VirusImpactArt {
             cut.lineTo(f.x+cos(t2)*(a+2),f.y+sin(t2)*(a+2));
             cut.lineTo(f.x+cos(t3)*(a+6),f.y+sin(t3)*(a+6));
             cut.lineTo(f.x+cos(t4)*a,f.y+sin(t4)*a);
-            pen(ICE,54*fade,7.2f);c.drawPath(cut,pen);
+            // The broken pane itself is translucent; it cannot look like a still-active dome.
+            cut.lineTo(f.x+cos(t3)*(a-4),f.y+sin(t3)*(a-4));
+            cut.lineTo(f.x+cos(t2)*(a-7),f.y+sin(t2)*(a-7));cut.close();
+            pen(i%2==0?ICE:VIOLET,106*fade,0);c.drawPath(cut,pen);
+            pen(ICE,54*fade,4.4f);c.drawPath(cut,pen);
             pen(ICE,222*fade,2.6f);c.drawPath(cut,pen);
             diamond(c,f.x,f.y,turn+8,a+12,motion?6.5f:3.4f,2.1f,VIOLET,160*fade);
         }

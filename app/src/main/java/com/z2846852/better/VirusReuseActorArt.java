@@ -39,6 +39,7 @@ final class VirusReuseActorArt {
 
     private final AssetManager assets;
     private final Runnable redraw;
+    private final int actorSample;
     private final Rect source = new Rect();
     private final RectF target = new RectF();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -52,6 +53,7 @@ final class VirusReuseActorArt {
     VirusReuseActorArt(Context context, Runnable redraw) {
         this.assets = context.getApplicationContext().getAssets();
         this.redraw = redraw;
+        actorSample = context.getResources().getDisplayMetrics().widthPixels >= 720 ? 2 : 4;
     }
 
     static String enemyFile(int kind) { return "enemy-" + kind + ".webp"; }
@@ -140,7 +142,7 @@ final class VirusReuseActorArt {
     private Bitmap load(String file) {
         try (InputStream stream = assets.open(DIR + file, AssetManager.ACCESS_STREAMING)) {
             BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = file.startsWith("boss-") ? 2 : 4;
+            opts.inSampleSize = file.startsWith("boss-") ? Math.max(1, actorSample / 2) : actorSample;
             opts.inScaled = false;
             Bitmap bitmap = BitmapFactory.decodeStream(stream, null, opts);
             if (bitmap == null || bitmap.getWidth() % COLUMNS != 0

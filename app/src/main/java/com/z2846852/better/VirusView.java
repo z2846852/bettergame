@@ -28,6 +28,7 @@ final class VirusView extends View {
     private final VirusReuseActorArt reuseActors;
     private final VirusReuseFx reuseFx;
     private final VirusWeaponArt weaponArt;
+    private final VirusMicrolensArt microlens;
     private final VirusImpactArt impactArt=new VirusImpactArt();
     private final VirusRelayArt relayArt=new VirusRelayArt();
     private final VirusBossIntentArt bossIntent=new VirusBossIntentArt();
@@ -88,6 +89,7 @@ final class VirusView extends View {
         setFocusable(true);
         this.audio=audio;
         art=new VirusArt(c,pack);
+        microlens=new VirusMicrolensArt(c,pack);
         archive=pack?new VirusArchiveArt(c,this::postInvalidate):null;
         reuseArenas=pack?new VirusReuseArenas(c,this::postInvalidate):null;
         reuseActors=pack?new VirusReuseActorArt(c,this::postInvalidate):null;
@@ -228,6 +230,7 @@ final class VirusView extends View {
         }
         c.clipRect(0,0,360,600);
         drawStage(c);
+        microlens.environment(c,model.level,model.mode,model.shipX,model.time,motion);
         if(compactHud()&&cue>=0) drawCompactCue(c,cue);
         if(compactHud()&&!done&&model.fieldSupplyUntil>model.time&&!model.fieldSupplyHint.isEmpty()){
             float size=legible(13,11);
@@ -703,6 +706,7 @@ final class VirusView extends View {
         }
         color((col&0x00FFFFFF)|0x22000000);c.drawCircle(v.x,v.y,r*1.24f,paint);
         if(v.slow>0)art.drawAlpha(c,art.fx(VirusModel.FX_FROST),v.x,v.y,r*2.6f,r*2.6f,model.time*35,120);
+        if(model.rebuilt)microlens.role(c,v,model.time,motion);
         if(reuseActors==null||!reuseActors.drawEnemy(c,v,model.time,motion))
             art.rotated(c,art.enemy(v),v.x,v.y,r*2.32f*(1+squash),r*2.32f*(1-squash),motion?(float)Math.sin(model.time*1.5f+v.x*.03f)*8:0);
         if(!compactHud()||v.type==VirusModel.BOSS){
