@@ -117,7 +117,7 @@ public final class VirusActivity extends Activity {
         LinearLayout content=sheet(CYAN,true);
         Dialog dialog=overlay;
         label(content,"主动副武器",22,Ui.INK);
-        label(content,"整趟只装一把。底部独立按键手动发射，自动副炮不受影响。",14,Ui.MUTED);
+        label(content,"整趟只装一把。打出技巧后，原按键会短暂变成追击。追击命中三只，少等 2 秒。",14,Ui.MUTED);
         for(int i=0;i<VirusRebuildEquipment.RESERVE_NAMES.length;i++){
             final int choice=i;
             btn(row(content),(i==reserveChoice()?"✓  ":"")+VirusRebuildEquipment.RESERVE_NAMES[i],()->{
@@ -148,7 +148,7 @@ public final class VirusActivity extends Activity {
                     disabled!=null?"可以操作时恢复。":state.explanation+VirusRebuildEquipment.ITEM_TIPS[i]);
         }
         int id=m.loadout.reserveId();
-        String weapon=VirusRebuildEquipment.RESERVE_NAMES[id];
+        String weapon=m.loadout.actionName(m);
         VirusRebuildEquipment.ActionState state=m.loadout.reserveState(m);
         float cooldown=disabled==null&&state==VirusRebuildEquipment.ActionState.COOLDOWN?m.loadout.reserveRemaining():0;
         String explanation=disabled!=null?"可以操作时恢复。":state.explanation;
@@ -156,6 +156,8 @@ public final class VirusActivity extends Activity {
             explanation+=VirusRebuildEquipment.RESERVE_AIM_HINTS[id];
         String blocked=disabled!=null?disabled:state==VirusRebuildEquipment.ActionState.NO_TARGET
                 ?(id==VirusRebuildEquipment.RAIL?"待对准":"靠近目标"):state.label;
+        if (m.loadout.hasFollow(m)&&disabled==null&&state==VirusRebuildEquipment.ActionState.READY)
+            weapon+=" "+VirusRebuildHud.fitControlSeconds(m.loadout.actionSeconds(m))+"s";
         VirusRebuildHud.presentAction(skills[3],3,weapon,"副武器，"+weapon,-1,cooldown,
                 disabled==null&&state==VirusRebuildEquipment.ActionState.READY,blocked,explanation);
     }

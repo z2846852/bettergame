@@ -212,7 +212,7 @@ final class VirusView extends View {
                 skillState=skillState*31+model.loadout.remaining(i);
             }
             skillState=skillState*31+model.loadout.reserveState(model).ordinal();
-            skillState=skillState*31+VirusRebuildHud.fitControlSeconds(model.loadout.reserveRemaining());
+            skillState=skillState*31+VirusRebuildHud.fitControlSeconds(model.loadout.actionSeconds(model));
         }
         if(shownSkillState!=skillState){
             shownSkillState=skillState;int charges=model.skillCharges;
@@ -534,8 +534,8 @@ final class VirusView extends View {
     private void drawRails(Canvas c){
         if(model.rebuilt){
             rebuildHud.drawLoadout(c,model.loadout.remaining(0),model.loadout.remaining(1),model.loadout.remaining(2),
-                    VirusRebuildEquipment.RESERVE_NAMES[model.loadout.reserveId()],
-                    model.loadout.reserveRemaining(),model.loadout.reserveCooldown(),
+                    model.loadout.actionName(model),
+                    model.loadout.hasFollow(model)?0:model.loadout.reserveRemaining(),model.loadout.reserveCooldown(),
                     !suspended&&!isPreparing()&&model.loadout.canFireReserve(model));
         }else{
             float y=-50;
@@ -740,7 +740,7 @@ final class VirusView extends View {
             c.drawLine(v.x,v.y,v.x-v.vx*.20f,v.y-v.vy*.20f,paint);
         }
         color((col&0x00FFFFFF)|0x22000000);c.drawCircle(v.x,v.y,r*1.24f,paint);
-        if(v.slow>0)art.drawAlpha(c,art.fx(VirusModel.FX_FROST),v.x,v.y,r*2.6f,r*2.6f,model.time*35,120);
+        if(v.slowed())art.drawAlpha(c,art.fx(VirusModel.FX_FROST),v.x,v.y,r*2.6f,r*2.6f,model.time*35,120);
         if(model.rebuilt)microlens.role(c,v,model.time,motion);
         if(reuseActors==null||!reuseActors.drawEnemy(c,v,model.time,motion))
             art.rotated(c,art.enemy(v),v.x,v.y,r*2.32f*(1+squash),r*2.32f*(1-squash),motion?(float)Math.sin(model.time*1.5f+v.x*.03f)*8:0);

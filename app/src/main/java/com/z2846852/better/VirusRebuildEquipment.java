@@ -8,9 +8,9 @@ final class VirusRebuildEquipment {
     static final int RAIL=0, ARC=1, CRYO=2;
     static final String[] RESERVE_NAMES={"贯穿光矛","断链电弧","冷凝冲击"};
     static final String[] RESERVE_TIPS={
-            "对准纵列再打，贯穿最多四只；重甲多吃伤害",
-            "优先锁定支援并让其停机；可中断回血、护盾和引爆",
-            "在近处敌群中爆开，使附近敌人减速 3.2 秒"
+            "对齐一列贯穿，重甲吃额外伤害。连穿两只后，横移到另一列再按一次，免费追射。",
+            "优先打断敌方支援或爆炸体。打断后再按一次，电流从它的位置跳向最多三个邻敌。",
+            "给近处敌群挂冰减速 3.2 秒。冻住两只时可再按一次碎冰增伤，代价是提前解冻。"
     };
     static final String[] RESERVE_AIM_HINTS={
             "横移到目标这一列，让机头对准敌人。", "靠近敌人，进入电弧射程。", "靠近敌群，进入冷凝冲击射程。"
@@ -31,6 +31,10 @@ final class VirusRebuildEquipment {
         NO_TARGET("无目标","当前没有合适的目标。"),
         FIELD_RECOVERY("缓冲","刚用了一个道具，稍等再用。"),
         ALREADY_PHASED("免伤中","已在免伤状态，不会重复消耗相位。"),
+        FOLLOW_ARMING("已蓄能","技巧追击已装填。"),
+        CHANGE_LANE("换一列","横移到另一列，瞄准新的目标再按。"),
+        AIM_NEW("对准新敌","对准未被刚才那一矛击中的敌人。"),
+        WAIT_CHAIN("等邻敌","等敌人进入刚被打断的目标附近，再点按跳链。"),
         COOLDOWN("冷却","主动副武器正在冷却。");
 
         final String label, explanation;
@@ -55,13 +59,14 @@ final class VirusRebuildEquipment {
         private final int[] maxPack=STOCK.clone();
         private int reserveId=RAIL;
         private float reserveLeft, fieldLock;
+        private final VirusReserveTechnique follow=new VirusReserveTechnique();
 
         void begin(int selected) { begin(selected,0); }
 
         /** The defensive equipment set earns extra consumables, never a repeatable damage buff. */
         void begin(int selected,int gearBonus) {
             reserveId=normalizeReserve(selected);
-            reserveLeft=fieldLock=0;
+            reserveLeft=fieldLock=0;follow.reset();
             System.arraycopy(STOCK,0,maxPack,0,maxPack.length);
             if (gearBonus>0) maxPack[REPAIR]++;
             if (gearBonus>1) maxPack[JAMMER]++;
@@ -71,9 +76,13 @@ final class VirusRebuildEquipment {
         void tick(float dt) {
             if (!(dt>0f)||!Float.isFinite(dt)) return;
             reserveLeft=Math.max(0,reserveLeft-dt);
+            follow.tick(dt);
             fieldLock=Math.max(0,fieldLock-dt);
         }
 
+        boolean hasFollow(VirusModel m) { return follow.active(m); }
+        String actionName(VirusModel m) { return hasFollow(m)?follow.name():RESERVE_NAMES[reserveId]; }
+        float actionSeconds(VirusModel m) { return hasFollow(m)?follow.seconds():reserveLeft; }
         int reserveId() { return reserveId; }
         float reserveRemaining() { return reserveLeft; }
         float reserveCooldown() { return COOLDOWN[reserveId]; }
@@ -130,6 +139,7 @@ final class VirusRebuildEquipment {
         ActionState reserveState(VirusModel m) {
             ActionState battle=battleState(m);
             if (battle!=ActionState.READY) return battle;
+            if (follow.active(m)) return follow.state(m);
             if (reserveLeft>READY_EPSILON) return ActionState.COOLDOWN;
             if (reserveId==RAIL) {
                 for (VirusModel.Virus v:m.viruses) if (inRail(m,v)) return ActionState.READY;
@@ -144,8 +154,13 @@ final class VirusRebuildEquipment {
 
         boolean fireReserve(VirusModel m) {
             if (!canFireReserve(m)) return false;
-            reserveLeft=COOLDOWN[reserveId];
             int damage=reserveDamage(m.mainShotDamage(),m.coreBonus,reserveId,m.boost>0f);
+            if (follow.active(m)) {
+                int hits=follow.fire(m,damage);
+                if (hits>=3) reserveLeft=Math.max(0,reserveLeft-2f);
+                return true;
+            }
+            follow.reset();reserveLeft=COOLDOWN[reserveId];
             if (reserveId==RAIL) {
                 m.weaponSerial[VirusModel.LASER]++;
                 m.effect(VirusModel.FX_SIDE+VirusModel.LASER-1,m.shipX,m.shipY,m.shipX,
@@ -155,15 +170,18 @@ final class VirusRebuildEquipment {
                 line.sort(Comparator.comparingDouble(v->-v.y));
                 for (int i=0;i<Math.min(4,line.size());i++) {
                     VirusModel.Virus v=line.get(i);
-                    applyDamage(m,v,v.type==VirusModel.HEAVY?damage+damage/2:damage);
+                    if(applyDamage(m,v,v.type==VirusModel.HEAVY?damage+damage/2:damage)) follow.tag(v);
                 }
+                follow.prime(m,RAIL,null);
             } else {
                 VirusModel.Virus anchor=target(m,reserveId);
                 if (reserveId==ARC) {
                     m.weaponSerial[VirusModel.CHAIN]++;
+                    boolean interrupted=canJam(anchor);
                     VirusRoleCombat.jam(anchor,ARC_JAM);
                     m.effect(VirusModel.FX_SIDE+VirusModel.CHAIN-1,m.shipX,m.shipY,anchor.x,anchor.y,16f,.45f,GOLD);
                     applyDamage(m,anchor,damage);
+                    if(interrupted) follow.prime(m,ARC,anchor);
                 } else {
                     m.weaponSerial[VirusModel.FROST]++;
                     m.effect(VirusModel.FX_SIDE+VirusModel.FROST-1,anchor.x,anchor.y,CRYO_RADIUS*2,.68f,FROST_BLUE);
@@ -172,19 +190,23 @@ final class VirusRebuildEquipment {
                     cluster.sort(Comparator.comparingDouble(v->distance2(v,anchor.x,anchor.y)));
                     for (int i=0;i<Math.min(6,cluster.size());i++) {
                         VirusModel.Virus v=cluster.get(i);
-                        v.slow=Math.max(v.slow,3.2f);
+                        v.reserveIce=Math.max(v.reserveIce,3.2f);
                         applyDamage(m,v,damage);
+                        if(onScreen(v)&&m.viruses.contains(v)) follow.tag(v);
                     }
+                    follow.prime(m,CRYO,null);
                 }
             }
             return true;
         }
     }
 
-    private static void applyDamage(VirusModel m,VirusModel.Virus v,int damage) {
+    static boolean applyDamage(VirusModel m,VirusModel.Virus v,int damage) {
         // Killing split/escort enemies can alter the roster; only use an index resolved at attack time.
         int i=m.viruses.indexOf(v);
+        int before=m.hitSerial;
         if (i>=0) m.hit(i,damage);
+        return before!=m.hitSerial;
     }
 
     private static ActionState battleState(VirusModel m) {
@@ -207,16 +229,16 @@ final class VirusRebuildEquipment {
                 ||v.type==VirusModel.EXPLOSIVE&&!v.tactics.spent;
     }
 
-    private static boolean onScreen(VirusModel.Virus v) {
+    static boolean onScreen(VirusModel.Virus v) {
         return v.hp>0&&v.y+v.r>=44f&&v.y-v.r<VirusModel.H;
     }
 
-    private static boolean inRail(VirusModel m,VirusModel.Virus v) {
+    static boolean inRail(VirusModel m,VirusModel.Virus v) {
         return onScreen(v)&&v.y<m.shipY&&v.y+v.r>=Math.max(44f,m.shipY-RAIL_LENGTH)
                 &&Math.abs(v.x-m.shipX)<v.r+RAIL_HALF_WIDTH;
     }
 
-    private static float distance2(VirusModel.Virus v,float x,float y) {
+    static float distance2(VirusModel.Virus v,float x,float y) {
         float dx=v.x-x,dy=v.y-y;
         return dx*dx+dy*dy;
     }
@@ -231,6 +253,7 @@ final class VirusRebuildEquipment {
             float d=distance2(v,m.shipX,m.shipY);
             if (d>range*range) continue;
             int tier=id==ARC?(v.type==VirusModel.SHIELD?3:v.type==VirusModel.HEALER?2:v.type==VirusModel.EXPLOSIVE?1:0):0;
+            if(id==ARC&&canJam(v))tier+=4;
             if (tier>bestTier||(tier==bestTier&&d<bestDist)) { bestTier=tier;bestDist=d;best=v; }
         }
         return best;

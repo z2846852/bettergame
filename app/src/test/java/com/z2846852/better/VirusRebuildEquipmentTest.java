@@ -111,10 +111,10 @@ public class VirusRebuildEquipmentTest {
         VirusModel.Virus nearby=enemy(m,VirusModel.BASIC,m.shipX+66,405);
         VirusModel.Virus outside=enemy(m,VirusModel.BASIC,m.shipX+135,340);
         assertTrue(m.loadout.fireReserve(m));
-        assertTrue(first.slow>=3.2f);
-        assertTrue(nearby.slow>=3.2f);
+        assertTrue(first.reserveIce>=3.2f);
+        assertTrue(nearby.reserveIce>=3.2f);
         assertTrue(nearby.hp<1_000);
-        assertEquals(0f,outside.slow,0.001f);
+        assertEquals(0f,outside.reserveIce,0.001f);
         assertEquals(1_000,outside.hp);
     }
 

@@ -36,7 +36,9 @@ final class VirusModel {
         final VirusRoleCombat.Tactics tactics=new VirusRoleCombat.Tactics();
         final VirusGateFormation gate=new VirusGateFormation();
         boolean escortSignal;
-        int hp,maxHp,depth,color,type=0,shield=0,phase=0,bossKind=0,casts=0,passes=0; float skillClock=3,slow=0,warning=0,aimX,aimY;
+        int hp,maxHp,depth,color,type=0,shield=0,phase=0,bossKind=0,casts=0,passes=0; float reserveIce;
+        boolean slowed() { return slow>0||reserveIce>0; }
+        float skillClock=3,slow=0,warning=0,aimX,aimY;
         Virus(float x,float y,float vx,float vy,float r,int hp,int depth,int color){
             this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.r=r;
             this.hp=this.maxHp=hp;this.depth=depth;this.color=color;
@@ -629,17 +631,17 @@ final class VirusModel {
                 v.courseTime+=dt;
                 if(Math.abs(v.vx)<114f){
                     float bend=v.courseTime<.68f?21f:-91f;
-                    v.vx+=v.course*bend*dt*(v.slow>0?.45f:1f);
+                    v.vx+=v.course*bend*dt*(v.slowed()?.45f:1f);
                 }
             }
-            v.slow=Math.max(0,v.slow-dt);float speed=v.slow>0?.48f:1;if(rebuilt&&v.tactics.charge>0)speed*=.18f;float mag=(float)Math.hypot(v.vx,v.vy);if(mag>250){v.vx*=250/mag;v.vy*=250/mag;}
+            v.slow=Math.max(0,v.slow-dt);v.reserveIce=Math.max(0,v.reserveIce-dt);float speed=v.slowed()?.48f:1;if(rebuilt&&v.tactics.charge>0)speed*=.18f;float mag=(float)Math.hypot(v.vx,v.vy);if(mag>250){v.vx*=250/mag;v.vy*=250/mag;}
             v.x+=v.vx*dt*speed;v.y+=v.vy*dt*speed*(rebuilt?roles.movementScale(v):1f);v.flash=Math.max(0,v.flash-dt);
             if(v.x<v.r){v.x=v.r;v.vx=Math.abs(v.vx);}
             if(v.x>W-v.r){v.x=W-v.r;v.vx=-Math.abs(v.vx);}
             if(v.y<44-v.r-70&&v.vy<0){v.y=44-v.r-70;v.vy=Math.abs(v.vy);}
             if(v.vy<25)v.vy=Math.min(25,v.vy+dt*110);
             if(v.y-v.r>H){
-                v.passes++;recycleCount++;v.y=44-v.r-10;v.vy=Math.max(65,Math.abs(v.vy));
+                v.passes++;v.reserveIce=0;recycleCount++;v.y=44-v.r-10;v.vy=Math.max(65,Math.abs(v.vy));
                 if(mode==VirusBalance.NORMAL&&(rebuilt?planCursor>=plan.waves.get(planWave).spawns.size():spawned>=total)&&viruses.size()<=2&&v.passes>=2&&v.type!=BOSS){
                     // Give a lingering straggler a readable second approach, not an automatic kill.
                     v.x=clamp(shipX,v.r+12,W-v.r-12);v.vx=0;
