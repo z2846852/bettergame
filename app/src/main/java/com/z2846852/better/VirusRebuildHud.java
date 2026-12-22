@@ -287,7 +287,7 @@ final class VirusRebuildHud {
         private final Typeface type = Typeface.create("sans-serif", Typeface.BOLD);
         private int level, wave, waves, shields;
         private long power, remaining, total;
-        private String title = "", meter = "", defense = "";
+        private String title = "", meter = "", defense = "", strength = "";
 
         StatusStrip(android.content.Context context) {
             super(context);
@@ -301,6 +301,7 @@ final class VirusRebuildHud {
             if (this.remaining != remaining || this.total != total || meter.isEmpty()) meter = total > 0
                     ? "敌方 " + healthText(remaining, total) : "敌方无固定总量";
             if (this.shields != shields || defense.isEmpty()) defense = "盾 " + Math.max(0, shields);
+            if (this.power != power || strength.isEmpty()) strength = "战力 " + compact(power);
             this.level = level; this.wave = wave; this.waves = waves; this.power = power;
             this.remaining = remaining; this.total = total; this.shields = shields;
             invalidate();
@@ -319,7 +320,9 @@ final class VirusRebuildHud {
                     getResources().getDisplayMetrics());
             float x = 7 * density, right = getWidth() - x, w = right - x;
             float middle = getHeight() * .5f;
-            put(c, title, getWidth() * .5f, middle - 7*density, 15*font, w, TEXT, Paint.Align.CENTER);
+            // Two fixed columns keep damage ticks and upgrades from moving the controls.
+            put(c, title, x, middle - 7*density, 14*font, w*.57f, TEXT, Paint.Align.LEFT);
+            put(c, strength, right, middle - 7*density, 12*font, w*.39f, POWER, Paint.Align.RIGHT);
             // Equal fixed time/position: the changing HP digits never shove the wave or shield label sideways.
             put(c, meter, x, middle + 10*density, 11.5f*font, Math.max(1,w-39*density), HEALTH, Paint.Align.LEFT);
             put(c, defense, right, middle + 10*density, 11.5f*font, 35*density, SHIELD, Paint.Align.RIGHT);

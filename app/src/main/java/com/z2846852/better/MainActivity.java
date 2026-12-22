@@ -31,7 +31,7 @@ public final class MainActivity extends Activity {
         LinearLayout words=column();words.addView(text("精选  /  竖屏街机",11,Ui.ACCENT,true));words.addView(text("病毒大作战",25,Ui.INK,true));words.addView(text("150 关 · 双副武器 · 无尽挑战",13,Ui.MUTED,false));
         head.addView(words,new LinearLayout.LayoutParams(0,-2,1));
         ImageView ship=new ImageView(this);ship.setImageBitmap(VirusArt.shipPreview(this,0,true));ship.setScaleType(ImageView.ScaleType.FIT_CENTER);ship.setContentDescription("战机");head.addView(ship,new LinearLayout.LayoutParams(dp(80),dp(80)));hero.addView(head);
-        Button play=Ui.button(this,"进入工坊  ›",Ui.ACCENT);Ui.primary(play);LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-1,dp(50));action.topMargin=dp(12);hero.addView(play,action);play.setOnClickListener(v->open("virus"));
+        Button play=Ui.button(this,"进入航线  ›",Ui.ACCENT);Ui.primary(play);LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-1,dp(50));action.topMargin=dp(12);hero.addView(play,action);play.setOnClickListener(v->open("virus"));
         header(root,"实用工具");
         card(root,"模拟定位 · 开发测试","地图选点 · 前台测试","location_test",R.drawable.game_kit_compass,0xFF78E6EA);
         header(root,"游戏库");

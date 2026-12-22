@@ -16,6 +16,10 @@ final class VirusGuide {
         return state == REPLAY_PENDING || (state == NEW && !sandbox && unlocked <= 2 && clears <= 1);
     }
 
+    static boolean inlineBrief(int value, boolean sandbox, int unlocked, int clears) {
+        return status(value) == NEW && shouldBriefBeforeLaunch(value, sandbox, unlocked, clears);
+    }
+
     static boolean hintsEnabled(int value) {
         return status(value) < SKIPPED_NEW && status(value) != SKIPPED;
     }
