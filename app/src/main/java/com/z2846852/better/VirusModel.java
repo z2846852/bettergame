@@ -14,6 +14,7 @@ final class VirusModel {
     static final int BASIC=0,FAST=1,HEAVY=2,SPLIT=3,HEALER=4,SHIELD=5,EXPLOSIVE=6,BOSS=7,SUMMONER=8;
     static final int READY=0, RUNNING=1, WON=2, LOST=3;
     static final int[] COLORS={0xFFFE6B91,0xFF9F83FF,0xFFFFBD59,0xFF49D9AA,0xFF5EB8FF};
+    final VirusSalvageCore salvage=new VirusSalvageCore();
     final VirusRelay relay=new VirusRelay();
     final VirusStageChallenge stageChallenge=new VirusStageChallenge();
     static final int DAMAGE_UNKNOWN=0,DAMAGE_PULSE=1,DAMAGE_CONTACT=2,DAMAGE_BOSS=3,DAMAGE_EXPLOSIVE=4;
@@ -111,6 +112,7 @@ final class VirusModel {
         total=VirusBalance.count(this.level);spawnClock=VirusBalance.launchDelay(this.level,mode);shotClock=sideClock=time=comboClock=0;
         shipX=targetX=W/2;shipY=targetY=H-65;state=RUNNING;relay.start();stageChallenge.reset(this.level);
         damageSerial=counterSerial=lastDamage=dodgeWarningSerial=bossArrivalSerial=bossCastSerial=0;counterGlow=0;
+        salvage.reset();
         roles.reset();fieldSupplyUntil=0;fieldSupplyHint="";
         if(rebuilt) primePlan(false);
     }
@@ -433,7 +435,7 @@ final class VirusModel {
                 Virus child=new Virus(x,y,v.vx*.45f+sign*78,Math.max(35,Math.abs(v.vy)*.7f+sign*28),r,Math.max(1,v.maxHp/3),depth,v.color);child.type=depth>0?SPLIT:BASIC;viruses.add(child);
             }
         }
-        if(rebuilt)roles.onKilled(this,v);
+        if(rebuilt){roles.onKilled(this,v);salvage.onBreak(this,v);}
         else if(v.type==EXPLOSIVE)detonations.add(v);
         if(!rebuilt&&v.type==EXPLOSIVE||v.type==BOSS){for(Virus other:viruses){if(Math.hypot(other.x-v.x,other.y-v.y)<95){other.vx+=(other.x-v.x)*2;other.vy+=(other.y-v.y)*2;other.slow=1;}}}
     }
@@ -710,6 +712,7 @@ final class VirusModel {
             if(invulnerable<=0&&overlap(shipX,shipY,SHIP_R,h.x,h.y,h.r)){hazards.remove(i);if(takeHit(h.pulse?DAMAGE_PULSE:DAMAGE_BOSS))return;}
         }
         for(Virus v:viruses)if(invulnerable<=0&&overlap(shipX,shipY,SHIP_R,v.x,v.y,v.r*.83f)){if(takeHit(DAMAGE_CONTACT))return;v.vy=-Math.abs(v.vy)-40;break;}
+        if(rebuilt)salvage.step(this,dt);
         if(!rebuilt)stageChallengeTick(dt);
         if(spawned==total&&viruses.isEmpty()&&(!rebuilt||!roles.hasPendingBlasts())){if(mode==VirusBalance.ENDLESS){endlessCleared++;relay.next();endlessGold=Math.min(Integer.MAX_VALUE,endlessGold+VirusBalance.gold(level));if(level<Integer.MAX_VALUE-1)level++;pulseClock=3.3f;bossAnnounced=false;bossAlert=0;volley=0;spawnClock=.4f;spawned=0;total=VirusBalance.count(level);hazards.clear();shields=Math.min(Math.max(2,maxShields),shields+1);skillCharges=Math.min(maxSkills,skillCharges+1);if(rebuilt){refillFieldSupply(true);primePlan(true);}}else state=WON;}
     }

@@ -32,6 +32,7 @@ final class VirusView extends View {
     private final VirusRelayArt relayArt=new VirusRelayArt();
     private final VirusBossIntentArt bossIntent=new VirusBossIntentArt();
     private final VirusSignalArt signalArt=new VirusSignalArt();
+    private final VirusSalvageArt salvageArt=new VirusSalvageArt();
     private final VirusChallengeArt challengeArt=new VirusChallengeArt(signalArt);
     private int seenChallenge,seenCounter;
     private int seenRelay,seenStage,seenTask;
@@ -42,7 +43,7 @@ final class VirusView extends View {
     private float lastHaptic=-1,downX,downY,strikeX,strikeY;
     private boolean dragging;
     private long strikeTime;
-    private int strikePointer=-1;
+    private int strikePointer=-1, armedCore=-1;
     private static final float STEER_SLOP=4f, STRIKE_SLOP=9f;
     private static final long STRIKE_TAP_MS=330;
     private final float platformTouchSlop;
@@ -276,6 +277,7 @@ final class VirusView extends View {
         for(VirusModel.Virus v:model.viruses)drawVirus(c,v);
         c.restore();
         for(VirusModel.Fx f:model.fx)if(!VirusWeaponArt.owns(f.kind)&&!VirusImpactArt.owns(f.kind)&&f.kind!=VirusModel.FX_GRAVITY&&f.kind!=VirusModel.FX_FROST&&f.kind!=VirusModel.FX_ENTRY&&f.kind!=VirusModel.FX_RING&&f.kind!=VirusModel.FX_STAR)drawFx(c,f);
+        if(!done&&model.rebuilt)salvageArt.draw(c,model,motion,missionHints);
         drawNumbers(c);
         for(VirusModel.Virus v:model.viruses)if(v.type==VirusModel.BOSS&&v.warning>0)drawBossWarning(c,v);
         // Place health and the lock-on hazard over the decorative layers.
@@ -808,7 +810,7 @@ final class VirusView extends View {
     }
     private void clearGesture(boolean stopSteering){
         if(stopSteering&&pointer>=0)model.aim(model.shipX,model.shipY);
-        pointer=strikePointer=-1;
+        pointer=strikePointer=armedCore=-1;
         dragging=false;
     }
     private float strikeSlop(){return Math.max(STRIKE_SLOP*scale,platformTouchSlop);}
@@ -827,9 +829,12 @@ final class VirusView extends View {
         return x>=ox&&x<=ox+VirusModel.W*scale&&y>=oy+44*scale&&y<=oy+VirusModel.H*scale;
     }
     private void armStrike(MotionEvent e,int index){
-        strikePointer=-1;
+        strikePointer=armedCore=-1;
         float x=e.getX(index),y=e.getY(index);
-        if(!isPreparing()&&model.relay.open&&model.relay.kind==VirusRelay.STRIKE&&insideField(x,y)){
+        if(isPreparing()||!insideField(x,y))return;
+        if(model.rebuilt&&model.salvage.accepts((x-ox)/scale,(y-oy)/scale))
+            armedCore=model.salvage.serial;
+        if(armedCore>=0||model.relay.open&&model.relay.kind==VirusRelay.STRIKE){
             strikePointer=e.getPointerId(index);strikeX=x;strikeY=y;strikeTime=e.getEventTime();
         }
     }
@@ -843,7 +848,9 @@ final class VirusView extends View {
         strikePointer=-1;
         float x=e.getX(index),y=e.getY(index);
         if(e.getEventTime()-strikeTime<=STRIKE_TAP_MS&&Math.hypot(x-strikeX,y-strikeY)<=strikeSlop()&&insideField(x,y)){
-            model.relay.tap(model,(x-ox)/scale,(y-oy)/scale);
+            // A claimed/expired pod is a consumed tap, not a different relay strike.
+            if(armedCore>=0)model.salvage.detonate(model,armedCore);
+            else model.relay.tap(model,(x-ox)/scale,(y-oy)/scale);
         }
     }
     @Override public boolean onTouchEvent(MotionEvent e){
