@@ -1,0 +1,33 @@
+// Actual DOM interaction suite. Install jsdom@26 in a temporary directory and set V2_JSDOM_PATH to its module.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const {JSDOM}=require(process.env.V2_JSDOM_PATH||'jsdom');
+const root=path.resolve(import.meta.dirname,'..'),dir=path.join(root,'app/src/main/assets/virus2');
+const html=fs.readFileSync(path.join(dir,'index.html'),'utf8'),script=fs.readFileSync(path.join(dir,'app.js'),'utf8');
+let checks=0;function check(name,fn){fn();checks++;console.log('PASS '+name)}
+const dom=new JSDOM(html,{url:'https://appassets.androidplatform.net/assets/virus2/index.html',runScripts:'outside-only',pretendToBeVisual:true});
+const w=dom.window,d=w.document;let raf=null,now=0,consumes=0,stops=0;
+w.requestAnimationFrame=fn=>{raf=fn;return 1};
+w.HTMLElement.prototype.getBoundingClientRect=()=>({width:360,height:600,left:0,top:0,right:360,bottom:600});
+class World{constructor(level){Object.assign(this,{level,phase:'playing',wave:1,waveCount:3,time:0,score:0,combo:0,bestCombo:0,enemies:[],events:[],choices:[],leaks:0,maxLeaks:8});this.player={x:240,y:680,hp:3,maxHp:3,shield:1,energy:0,maxEnergy:100,weapon:'ricochet'};}update(dt,input){this.time+=dt;this.lastInput=input;if(input.active){this.player.x=input.x;this.player.y=input.y;}if(input.skill){this.fired=true;this.player.energy=0;}if(input.choice!==null){this.chosen=input.choice;this.phase='playing';}}}
+class Audio{unlock(){return Promise.resolve()}setEnabled(){}setMusicEnabled(){}setHaptics(){}consume(){consumes++}stop(){stops++}}
+w.V2={World,Renderer:class{frame(){}resize(){}},Audio,levels:{count:18,get:n=>({name:'关卡'+n})}};
+w.eval(script);
+const $=id=>d.getElementById(id), click=id=>$(id).click(),tick=()=>{now+=16.667;raf(now)};
+function pointer(type,id,x,y){const e=new w.Event(type,{bubbles:true,cancelable:true});Object.assign(e,{pointerId:id,clientX:x,clientY:y});$('canvas').dispatchEvent(e);}
+check('home loads and three persistent loadouts visible',()=>{assert.equal(w.V2App.state().screen,'home');assert.equal($('loadouts').children.length,3);$('loadouts').children[1].click();assert.equal(JSON.parse(w.localStorage.getItem('bettergame.virus2.v1')).loadout,'orbit');});
+check('one-tap start uses selected loadout and no finger teleport',()=>{click('start');assert.equal(w.V2App.getWorld().player.weapon,'orbit');tick();pointer('pointerdown',1,30,30);tick();assert.equal(w.V2App.getWorld().player.x,240);});
+check('relative drag and pointer cancellation',()=>{pointer('pointermove',1,105,-45);tick();assert.equal(w.V2App.getWorld().player.x,340);assert.equal(w.V2App.getWorld().player.y,580);pointer('pointercancel',1,105,-45);tick();assert.equal(w.V2App.getWorld().lastInput.active,false);});
+check('charged skill activates once',()=>{w.V2App.getWorld().player.energy=100;click('skill');tick();assert.equal(w.V2App.getWorld().fired,true);assert.equal(w.V2App.getWorld().player.energy,0);});
+check('pause freezes updates and does not restart audio',()=>{click('pause');const t=w.V2App.getWorld().time,c=consumes;tick();tick();assert.equal(w.V2App.getWorld().time,t);assert.equal(consumes,c);assert.equal(w.V2App.state().modal,'pause');});
+check('hardware back resumes pause rather than exits',()=>{assert.equal(w.V2App.back(),true);tick();assert.equal(w.V2App.state().paused,false);});
+check('upgrade choice zero applies and returns to play',()=>{const world=w.V2App.getWorld();world.phase='upgrade';world.choices=[{id:'a',title:'进化A',desc:'描述A'},{id:'b',title:'进化B',desc:'描述B'}];tick();assert.equal(w.V2App.state().modal,'upgrade');$('panel').querySelector('button').click();tick();assert.equal(world.chosen,0);assert.equal(world.phase,'playing');});
+check('background pause requires deliberate resume',()=>{w.V2App.pause();w.V2App.resume();tick();assert.equal(w.V2App.state().paused,true);w.V2App.back();});
+check('terminal stinger is not stopped; win unlocks next',()=>{const world=w.V2App.getWorld();world.phase='won';world.score=1234;world.bestCombo=9;world.events.push({type:'victory'});const before=stops;tick();assert.equal(stops,before);assert.equal(w.V2App.state().modal,'result');const save=JSON.parse(w.localStorage.getItem('bettergame.virus2.v1'));assert.equal(save.unlocked,2);assert.equal(save.best,1234);});
+check('next stage starts; replay stays separate from old saves',()=>{$('panel').querySelector('button').click();assert.equal(w.V2App.getWorld().level,2);assert.equal(w.localStorage.length,1);});
+check('infection defeat explains the right cause',()=>{const world=w.V2App.getWorld();world.leaks=world.maxLeaks;world.phase='lost';tick();assert.ok($('panel').textContent.includes('漏网过多'));});
+check('home and level selector work after result',()=>{w.V2App.back();assert.equal(w.V2App.state().screen,'home');click('choose-level');assert.equal($('panel').querySelectorAll('.level-cell').length,18);assert.equal($('panel').querySelectorAll('.level-cell:not(:disabled)').length,2);});
+console.log(`${checks} DOM interaction checks passed`);dom.window.close();

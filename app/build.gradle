@@ -34,3 +34,12 @@ dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'
     testImplementation 'junit:junit:4.13.2'
 }
+
+// Offline Virus 2 has its own deterministic JS tests; run with our existing Android CI gate.
+def virus2OfflineTests = tasks.register('virus2OfflineTests', Exec) {
+    workingDir rootProject.projectDir
+    commandLine 'node', 'scripts/test_virus2_integration.cjs'
+}
+tasks.matching { it.name == 'testDebugUnitTest' }.configureEach {
+    dependsOn virus2OfflineTests
+}

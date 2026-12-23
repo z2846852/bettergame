@@ -32,6 +32,8 @@ public final class MainActivity extends Activity {
         head.addView(words,new LinearLayout.LayoutParams(0,-2,1));
         ImageView ship=new ImageView(this);ship.setImageBitmap(VirusArt.shipPreview(this,0,true));ship.setScaleType(ImageView.ScaleType.FIT_CENTER);ship.setContentDescription("战机");head.addView(ship,new LinearLayout.LayoutParams(dp(80),dp(80)));hero.addView(head);
         Button play=Ui.button(this,"进入航线  ›",Ui.ACCENT);Ui.primary(play);LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-1,dp(50));action.topMargin=dp(12);hero.addView(play,action);play.setOnClickListener(v->open("virus"));
+        header(root,"全新独立游戏");
+        card(root,"消灭病毒2 · 裂隙","全新手感 · 三种进化副武器 · 18 关","virus2",R.drawable.virus2_icon,0xFF70FFC1);
         header(root,"实用工具");
         card(root,"模拟定位 · 开发测试","地图选点 · 前台测试","location_test",R.drawable.game_kit_compass,0xFF78E6EA);
         header(root,"游戏库");
@@ -55,5 +57,5 @@ public final class MainActivity extends Activity {
         TextView arrow=text("›",24,Ui.MUTED,false);item.addView(arrow);item.setContentDescription(name+"，"+description);item.setOnClickListener(v->open(mode));
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.bottomMargin=dp(6);root.addView(item,ip);
     }
-    private void open(String mode){Intent i=new Intent(this,mode.equals("location_test")?LocationTestActivity.class:mode.equals("virus")?VirusActivity.class:(mode.equals("webgames")||mode.startsWith("puzzle_"))?WebGamesActivity.class:DemoActivity.class);i.putExtra("mode",mode);startActivity(i);}
+    private void open(String mode){Intent i=new Intent(this,mode.equals("virus2")?Virus2Activity.class:mode.equals("location_test")?LocationTestActivity.class:mode.equals("virus")?VirusActivity.class:(mode.equals("webgames")||mode.startsWith("puzzle_"))?WebGamesActivity.class:DemoActivity.class);i.putExtra("mode",mode);startActivity(i);}
 }
