@@ -19,10 +19,24 @@
   }
 
   class World {
-    constructor(level = 1, seed = 1) {
+    constructor(level = 1, seed = 1, options = {}) {
       this.w = 480; this.h = 800;
       this.level = Math.max(1, Math.floor(num(level, 1)));
       this.seed = (num(seed, 1) >>> 0) || 1;
+      this.initialSeed = this.seed;
+      // Legacy trials deliberately opt out: no run settings or power can leak
+      // across this boundary. Only an explicitly marked sandbox accepts tuning.
+      options = options || {};
+      this.runMode = ['run', 'gm'].includes(options.mode) ? options.mode : 'classic';
+      const gm = this.runMode === 'gm';
+      this.runConfig = Object.freeze({
+        density: gm ? clamp(num(options.density, 1), 0.5, 3) : 1,
+        pressure: gm ? clamp(num(options.pressure, 1), 0.8, 1.3) : 1,
+        startWave: gm ? clamp(Math.floor(num(options.startWave, 1)), 1, 6) : 1,
+        invulnerable: gm && options.invulnerable === true
+      });
+      this.run = null;
+      this._threatKills = 0; this._lastMedicalWave = 0;
       this.phase = 'playing';
       this.time = 0; this.stageTime = 0; this.waveTime = 0;
       this.score = 0; this.combo = 0; this.bestCombo = 0;
@@ -41,20 +55,33 @@
       };
       this._nextId = 1; this._spawnCursor = 0;
       this._comboTime = 0; this._fallbackFire = 0;
-      this._stage = V2.levels && typeof V2.levels.get === 'function'
-        ? V2.levels.get(this.level) : null;
-      if (!this._stage || !Array.isArray(this._stage.waves) || !this._stage.waves.length) {
-        // A functional, small development fixture if content is not loaded.
-        this._stage = { name: '初航', waves: [{ duration: 8, spawns: [
-          { at: 0.5, type: 'mote', x: 0.25 },
-          { at: 1.2, type: 'mote', x: 0.5 },
-          { at: 1.9, type: 'mote', x: 0.75 }
-        ] }] };
+      if (this.runMode !== 'classic') {
+        if (!V2.runs || !V2.horde) throw new Error('未加载远征模块');
+        this.run = V2.runs.create(this.initialSeed, {sandbox: gm});
+        this.maxLeaks = 8;
+        this._stage = null;
+        this.stageName = '裂隙远征';
+        this.waveCount = 6;
+      } else {
+        this._stage = V2.levels && typeof V2.levels.get === 'function'
+          ? V2.levels.get(this.level) : null;
+        if (!this._stage || !Array.isArray(this._stage.waves) || !this._stage.waves.length) {
+          // A functional, small development fixture if content is not loaded.
+          this._stage = { name: '初航', waves: [{ duration: 8, spawns: [
+            { at: 0.5, type: 'mote', x: 0.25 },
+            { at: 1.2, type: 'mote', x: 0.5 },
+            { at: 1.9, type: 'mote', x: 0.75 }
+          ] }] };
+        }
+        this.stageName = this._stage.name || `第 ${this.level} 关`;
+        this.waveCount = this._stage.waves.length;
       }
-      this.stageName = this._stage.name || `第 ${this.level} 关`;
-      this.waveCount = this._stage.waves.length;
       if (V2.weapons && typeof V2.weapons.init === 'function') V2.weapons.init(this);
-      this._beginWave(0);
+      this._beginWave(this.runConfig.startWave - 1);
+    }
+
+    getRunSummary() {
+      return this.run ? V2.runs.summary(this) : null;
     }
 
     random() {
@@ -155,13 +182,24 @@
         if (V2.levels && typeof V2.levels.onDeath === 'function') V2.levels.onDeath(this, e);
         // Small field rewards give movement a purpose; no mandatory currency grind.
         if (this.kills % 5 === 0 && e.type !== 'queen') this.spawnPickup(e.x, e.y, 'energy', 8);
-        if (this.kills % 17 === 0 && this.player.hp < this.player.maxHp) this.spawnPickup(e.x, e.y, 'heal', 1);
+        if (this.run) {
+          // Density controls ambient targets, not the supply of medical kits.
+          // Intercept real threats; the kit still has to be collected in flight.
+          if (e.breachCost > 0) {
+            this._threatKills++;
+            if (this.player.hp < this.player.maxHp && this._lastMedicalWave !== this.wave &&
+                (e.type === 'medic' || this._threatKills % 4 === 0)) {
+              this._lastMedicalWave = this.wave;
+              this.spawnPickup(e.x, e.y, 'heal', 1);
+            }
+          }
+        } else if (this.kills % 17 === 0 && this.player.hp < this.player.maxHp) this.spawnPickup(e.x, e.y, 'heal', 1);
       }
       return dealt + absorbed;
     }
 
     damagePlayer(amount = 1) {
-      if (this.phase !== 'playing' || this.player.invuln > 0) return false;
+      if (this.phase !== 'playing' || this.player.invuln > 0 || this.runConfig.invulnerable) return false;
       amount = Math.max(0, num(amount, 1));
       if (!amount) return false;
       const p = this.player;
@@ -188,15 +226,30 @@
       if (!Number.isFinite(dt) || dt <= 0) return;
       // A resume after backgrounding must not fast-forward hazards into the ship.
       dt = Math.min(dt, 0.1);
-      this.time += dt;
+      if (!this.run || this.phase === 'playing') this.time += dt;
+      if (this.phase === 'route') {
+        const route = Number.isInteger(input.choice) && this.choices[input.choice];
+        if (route && V2.runs.chooseRoute(this, route.id)) {
+          this.emit('route-picked', this.player.x, this.player.y, route.title, this.wave);
+          this.choices = [];
+          this._beginWave(this.wave);
+        }
+        return;
+      }
       if (this.phase === 'upgrade') {
         if (Number.isInteger(input.choice) && input.choice >= 0 && input.choice < this.choices.length) {
           const picked = this.choices[input.choice];
           if (V2.weapons && typeof V2.weapons.apply === 'function') V2.weapons.apply(this, picked.id);
           else this._applyFallbackChoice(picked.id);
           this.emit('upgrade-picked', this.player.x, this.player.y, picked.id, this.wave);
-          this.choices = [];
-          this._beginWave(this.wave);
+          const routes = this.run ? V2.runs.routeOptions(this) : [];
+          this.choices = routes;
+          if (routes.length) {
+            this.phase = 'route';
+            this.emit('route', this.w / 2, 320, '', this.wave);
+          } else {
+            this._beginWave(this.wave);
+          }
         }
         return;
       }
@@ -251,10 +304,14 @@
 
     _recordLeak(e) {
       if (e._leakRecorded || e.dead || this.phase !== 'playing') return;
-      e._leakRecorded = true; this.leaks++; this.combo = 0;
+      e._leakRecorded = true;
+      // Only breach enemies damage a run's defense. Crossing without clearing
+      // every cheap swarmling is a viable strategy, not an instant failure.
+      if (this.run && e.breachCost === 0) return;
+      this.leaks++; this.combo = 0;
       if (V2.levels && typeof V2.levels.onEscape === 'function') V2.levels.onEscape(this, e);
       this.emit('leak', clamp(e.x, 16, this.w - 16), this.h - 30, e.type, this.leaks);
-      if (this.leaks >= this.maxLeaks) {
+      if (this.leaks >= this.maxLeaks && !this.runConfig.invulnerable) {
         this.phase = 'lost';
         this.emit('defeat', this.w / 2, this.h - 80, 'breach', this.score);
       }
@@ -360,16 +417,30 @@
     _beginWave(index) {
       this.wave = index + 1; this.waveTime = 0; this.waveProgress = 0;
       this.phase = 'playing'; this._spawnCursor = 0;
-      this._waveSpec = this._stage.waves[index];
+      if (this.run) {
+        // Keep the encounter's seed independent of the combat RNG. Timing a
+        // pickup differently must not silently replace a player's chosen route.
+        const route = V2.runs.waveParams(this, this.wave);
+        this._waveSpec = V2.horde.wave({
+          seed: this.initialSeed, wave: this.wave, total: this.waveCount,
+          density: this.runConfig.density,
+          pressure: this.runConfig.pressure * route.pressure,
+          encounter: route.encounter
+        });
+      } else this._waveSpec = this._stage.waves[index];
       this._spawns = (this._waveSpec.spawns || []).map(s => Object.assign({}, s, { at: Math.max(0, num(s.at, 0)) })).sort((a, b) => a.at - b.at);
       this.player.invuln = Math.max(this.player.invuln, 0.75);
       this.emit('wave-start', this.w / 2, 200, this._waveSpec.name || '', this.wave);
     }
 
     _finishWave() {
-      for (const item of this.pickups) this._collect(item);
+      for (const item of this.pickups) if (!this.run || (item.kind !== 'heal' && item.kind !== 'health')) this._collect(item);
       this.pickups.length = 0; this.bullets.length = 0;
       this.emit('wave-clear', this.w / 2, 220, '', this.wave);
+      if (this.run) {
+        const payoff = V2.runs.onClear(this);
+        if (payoff) this.emit('route-reward', this.player.x, this.player.y, payoff, this.wave);
+      }
       if (this.wave >= this.waveCount) {
         this.phase = 'won';
         this.score += Math.round(250 * this.player.hp + this.bestCombo * 10);
@@ -404,6 +475,6 @@
     }
   }
   V2.World = World;
-  V2.engineVersion = '1.0.0';
+  V2.engineVersion = '1.1.0';
   if (typeof module !== 'undefined' && module.exports) module.exports = V2;
 })(typeof window !== 'undefined' ? window : globalThis);

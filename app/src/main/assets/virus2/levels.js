@@ -12,7 +12,10 @@
     medic: Object.freeze({ name: '愈核', role: '为受伤邻居回血', r: 22, hp: 48, speed: 45, color: '#8be895', score: 180 }),
     volatile: Object.freeze({ name: '爆胞', role: '击破引爆附近敌人', r: 21, hp: 30, speed: 57, color: '#ffce67', score: 140 }),
     prism: Object.freeze({ name: '棱晶', role: '瞄准后发射三连弹', r: 23, hp: 52, speed: 48, color: '#c8a0ff', score: 160 }),
-    queen: Object.freeze({ name: '母巢', role: '扇射与闸道交替', r: 48, hp: 740, speed: 58, color: '#ff758e', score: 1800 })
+    queen: Object.freeze({ name: '母巢', role: '扇射与闸道交替', r: 48, hp: 740, speed: 58, color: '#ff758e', score: 1800 }),
+    drift: Object.freeze({ name:'轻潮孢', role:'随潮列队；漏过不侵蚀', r:10, hp:8, speed:126, color:'#7de7e6', score:30 }),
+    skate: Object.freeze({ name:'巡哨', role:'边路突进；锁定后点射，漏过侵蚀', r:14, hp:46, speed:150, color:'#ff9f67', score:125 }),
+    lantern: Object.freeze({ name:'浮灯', role:'击破清除周围敌弹并释放能量；可放过', r:19, hp:48, speed:64, color:'#ffe7a2', score:235 })
   });
 
   // All x values are logical pixels in a 480 × 800 playfield.
@@ -185,6 +188,44 @@
     e.y += (e.y<entryY?Math.max(220,e.speed*3):e.speed) * dt;
     e.x=clamp(s.baseX + Math.sin(s.age*1.7)*11, e.r+8,480-e.r-8);
   }
+  // Integrate lateral flow as a delta; gravity/knockback from a build must not
+  // snap back to a prerecorded x coordinate on the very next simulation tick.
+  function updateDrift(w,e,s,dt) {
+    const flow=finite(e.flow,1), phase=finite(e.phaseOffset,0);
+    const tide=t=>Math.sin(t*1.55+phase)*13 + Math.sin(t*.48)*flow*27;
+    e.x=clamp(e.x+tide(s.age)-tide(s.age-dt),e.r+4,480-e.r-4);
+    const entry=finite(e.entryY,145);
+    e.y+=dt*(e.y<entry?240:e.speed);
+  }
+  function updateSkate(w,e,s,dt) {
+    if(s.mode==='mark'){
+      s.charge-=dt; syncTelegraph(e,s);
+      if(s.charge<=0){
+        // One locked shot never chases the ship after the warning. The patrol
+        // itself continues straight down its own flank.
+        const angle=Math.atan2(e.aimX-e.x,e.aimY-e.y);
+        shoot(w,e,angle,275,'patrol');clearTelegraph(e);s.mode='leave';e.phase='attack';
+        emit(w,'attack',e,'patrol',1);
+      }
+      return;
+    }
+    e.y+=dt*(s.mode==='approach'?195:e.speed);
+    if(s.mode==='approach' && e.y>190){
+      if(canAim(w,e)){s.mode='mark';beginAim(w,e,s,1,'patrol');}
+      else{s.mode='leave';e.phase='attack';}
+    }
+  }
+  function updateLantern(w,e,s,dt) {
+    if(s.mode==='approach'){
+      e.y+=dt*180;
+      if(e.y>=145){s.mode='cross';e.phase='courier';s.timer=0;s.side=finite(e.travel,e.x<240?1:-1);}
+      return;
+    }
+    s.timer+=dt;e.x+=dt*s.side*e.speed;
+    e.y+=dt*(22+Math.cos(s.timer*2)*18);
+    // Optional opportunity: escaping to an edge isn't a counted breach.
+    if(e.x < -e.r || e.x > 480+e.r)e.remove=true;
+  }
   function updateDart(w,e,s,dt) {
     if (s.mode==='approach') {
       e.y+=(e.y<145?220:e.speed)*dt;
@@ -293,6 +334,9 @@
     dt=clamp(finite(dt,0),0,0.1); if(!dt) return;
     const s=start(w,e); s.age+=dt;
     switch(e.type) {
+      case 'skate':updateSkate(w,e,s,dt);break;
+      case 'drift':updateDrift(w,e,s,dt);break;
+      case 'lantern':updateLantern(w,e,s,dt);break;
       case 'dart':updateDart(w,e,s,dt);break;
       case 'bulwark':updateBulwark(w,e,s,dt);break;
       case 'medic':updateMedic(w,e,s,dt);break;
@@ -310,6 +354,12 @@
   function onDeath(w,e) {
     if(!e || e._v2DeathEffectDone) return; e._v2DeathEffectDone=true; clearTelegraph(e);
     if(e.type==='bulwark') {unlinkShields(w,e);emit(w,'shieldBreak',e,'bulwark',1);}
+    if(e.type==='lantern') {
+      // The visible pulse is local, not bullet immunity for the whole screen.
+      for(const b of w.bullets||[]) if(b.team==='enemy'&&(b.x-e.x)**2+(b.y-e.y)**2<=155*155)b.dead=true;
+      emit(w,'blast',e,'lantern',155);
+      if(w.spawnPickup)w.spawnPickup(e.x,e.y,'energy',24);
+    }
     if(e.type==='volatile') {
       emit(w,'blast',e,'volatile',112);
       const damage=42*(1+Math.min(17,(w.level||1)-1)*0.055);

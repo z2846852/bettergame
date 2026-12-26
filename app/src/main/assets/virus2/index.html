@@ -11,21 +11,25 @@
 <body>
 <main id="app">
 <section id="home" class="screen home-screen">
-  <header class="home-top"><button id="exit" class="text-button">‹ 游戏库</button><span class="offline">离线 · 无广告</span><button id="home-settings" class="icon-button" aria-label="设置">☷</button></header>
-  <div class="hero-art" aria-hidden="true"><i class="orbit orbit-a"></i><i class="orbit orbit-b"></i><i class="virus v-a"></i><i class="virus v-b"></i><i class="virus v-c"></i><div class="hero-ship"><span></span></div><div class="hero-beam"></div></div>
-  <div class="home-title"><p class="eyebrow">全新独立战场</p><h1>消灭病毒<span>2</span></h1><p class="subtitle">切开弹幕，让连锁爆炸替你开路。</p></div>
-  <div class="launch-panel"><div class="launch-line"><div><span class="muted">继续挑战</span><h2 id="launch-title">第 1 关</h2></div><button id="choose-level" class="pill-button">选关 ›</button></div><p id="launch-name" class="launch-name"></p><div id="loadouts" class="loadouts" aria-label="选择副武器"></div><p id="loadout-hint" class="loadout-hint"></p><button id="start" class="primary big">出击 <span>↗</span></button><p class="control-hint">拖动移动 · 自动开火 · 蓄满点副武器</p></div>
-  <footer class="home-foot"><span>最高分 <strong id="best">0</strong></span><span>无需刷数值，靠选择和走位</span></footer>
+  <header class="home-top"><button id="exit" class="text-button">‹ 游戏库</button><span class="offline"><i></i>离线可玩</span><button id="home-settings" class="icon-button" aria-label="声音与反馈">☷</button></header>
+  <div class="run-cover">
+    <div class="cover-copy"><p class="eyebrow">裂隙航线 <span> / </span> 02</p><h1>消灭病毒<span>2</span></h1><p class="subtitle">闯过六波病毒潮，击破终点首领。</p></div>
+    <svg class="cover-scope" viewBox="0 0 240 180" aria-hidden="true"><defs><radialGradient id="cell"><stop offset="0" stop-color="#ffb4a0"/><stop offset=".15" stop-color="#c65e76"/><stop offset=".63" stop-color="#542238"/><stop offset="1" stop-color="#fe927f"/></radialGradient></defs><g fill="none" stroke="#57ada3" stroke-width=".7" opacity=".4"><ellipse cx="161" cy="86" rx="71" ry="59" transform="rotate(-25 161 86)"/><ellipse cx="161" cy="86" rx="90" ry="78" stroke-dasharray="2 7"/><path d="M40 145 204 35M66 21l114 132"/></g><g fill="url(#cell)" stroke="#d87a80"><path d="m158 46 9 2 8-6 6 12 11 3-1 12 10 7-5 10 5 13-12 5-3 14-13 1-10 10-10-7-14 2-6-12-13-5 2-12-8-10 7-10-1-12 12-4 8-12 10 2z"/><circle cx="212" cy="44" r="8"/><circle cx="113" cy="35" r="4"/><circle cx="210" cy="121" r="5"/></g><g fill="none" stroke="#abffe1" stroke-linecap="round"><path d="m72 126 32-22m-20 16 26-18" stroke-width="2.2"/><path d="m99 99 11-7m1 2 9-6" stroke-width="1"/></g><path d="m47 147 23-28-3 11 11 1z" fill="#93ffda"/><path d="m47 147 9-8-16 14z" fill="#28b2b0"/><g fill="#75dfbd"><circle cx="67" cy="68" r="1.4"/><circle cx="231" cy="78" r="1.3"/><circle cx="128" cy="151" r="1.4"/></g></svg>
+  </div>
+  <section class="launch-panel"><div class="launch-line"><div><span class="muted">本局配置</span><h2>选择起手副武器</h2></div><span class="run-chip">每局重置</span></div><div id="loadouts" class="loadouts" aria-label="选择副武器"></div><p id="loadout-hint" class="loadout-hint"></p><div class="flight-route" aria-label="本局六波，第二和第四波后选路线，第六波迎战首领"><span>01</span><i></i><b>02 分岔</b><i></i><b>04 分岔</b><i></i><strong>06 首领</strong></div><button id="run-launch" class="primary big">开始新一局 <span>↗</span></button><p class="control-hint">单指拖动，自动射击。每波后选强化，分岔处选路线。</p></section>
+  <div class="home-options"><button id="gm-open" class="entry-tile"><small>GM / 沙盒</small><strong>试调敌人密度 <span>›</span></strong></button><button id="choose-level" class="entry-tile"><small>经典 / 18 关</small><strong>关卡挑战 <span>›</span></strong></button></div>
+  <footer class="home-foot"><span>肉鸽最佳 <strong id="best">—</strong></span><span>仅记录正式远征</span></footer>
 </section>
 <section id="game" class="screen game-screen" hidden>
   <header class="hud"><div class="stage"><b id="stage-label">01</b><div><strong id="stage-name">初次接触</strong><span id="wave-label">波次 1/3</span></div></div><div class="health" id="health" aria-label="生命"></div><button id="pause" class="pause-button" aria-label="暂停">Ⅱ</button></header>
-  <div class="battle-meta"><span id="score">0</span><span id="combo"></span><span id="enemy-count"></span></div>
+  <div class="battle-meta"><span id="run-badge" hidden></span><span id="score">0</span><span id="combo"></span><span id="enemy-count"></span></div>
+  <div id="wave-guide" class="wave-guide" hidden><b>航讯</b><span id="wave-guide-text"></span></div>
   <div id="playfield"><canvas id="canvas" width="480" height="800" aria-label="战场：拖动移动，自动射击"></canvas><div id="toast" role="status"></div><p id="first-hint">在战场任意位置拖动</p></div>
-  <footer class="combat-footer"><div class="weapon-copy"><small>副武器</small><b id="weapon-label">折射飞梭</b><span id="skill-hint">命中与擦弹充能</span></div><button id="skill" class="skill-button"><span id="skill-fill"></span><span class="skill-inner"><b id="skill-label">充能</b><small id="energy-label">0%</small></span></button></footer>
+  <footer class="combat-footer"><div class="weapon-copy"><small id="build-label">副武器</small><b id="weapon-label">折射飞梭</b><span id="skill-hint">命中与擦弹充能</span></div><button id="skill" class="skill-button"><span id="skill-fill"></span><span class="skill-inner"><b id="skill-label">充能</b><small id="energy-label">0%</small></span></button></footer>
 </section>
 <div id="overlay" class="overlay" hidden><section id="panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title"></section></div>
 <div id="boot-error" hidden><h2>战场没有成功启动</h2><p id="error-text"></p><button id="reload">重新打开</button></div>
 </main>
-<script src="levels.js"></script><script src="weapons.js"></script><script src="core.js"></script><script src="render.js"></script><script src="audio.js"></script><script src="app.js"></script>
+<script src="levels.js"></script><script src="weapons.js"></script><script src="horde.js"></script><script src="runs.js"></script><script src="core.js"></script><script src="render.js"></script><script src="audio.js"></script><script src="app.js"></script>
 </body>
 </html>

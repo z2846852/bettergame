@@ -11,7 +11,7 @@
   function poly(ctx,n,r,rot=0){ctx.beginPath();for(let i=0;i<n;i++){let a=rot+i*TAU/n;let x=Math.cos(a)*r,y=Math.sin(a)*r;i?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.closePath();}
   function circle(ctx,x,y,r){ctx.beginPath();ctx.arc(x,y,Math.max(.01,r),0,TAU);}
   function fmt(v){v=Math.max(0,num(v));if(v>=1e12)return(v/1e12).toFixed(v>=1e13?0:1)+'T';if(v>=1e9)return(v/1e9).toFixed(v>=1e10?0:1)+'B';if(v>=1e6)return(v/1e6).toFixed(v>=1e7?0:1)+'M';if(v>=1e3)return(v/1e3).toFixed(v>=1e4?0:1)+'k';return String(Math.ceil(v));}
-  const typeColor=t=>({mote:C.coral,dart:C.gold,bulwark:C.cyan,medic:C.green,volatile:C.red,prism:C.violet,queen:C.coral}[t]||C.coral);
+  const typeColor=t=>({mote:C.coral,dart:C.gold,bulwark:C.cyan,medic:C.green,volatile:C.red,prism:C.violet,queen:C.coral,lantern:C.gold,drift:C.cyan}[t]||C.coral);
   const weaponColor=t=>/orbit|blade/.test(t||'')?C.mint:/implos|singul|seed/.test(t||'')?C.violet:C.gold;
 
   class Renderer {
@@ -98,7 +98,9 @@
     }
     drawBackground(world){const c=this.ctx,t=this.low?0:this.t;
       const themes=[['#102d38','#0a1925','#16373a','65,178,181'],['#302234','#181628','#332335','161,109,190'],['#352922','#1d1a21','#343029','198,144,83'],['#142736','#111c2a','#1c3448','83,145,195']];
-      const theme=themes[Math.floor(Math.max(0,num(world.level,1)-1)/3)%themes.length];
+      const zone={fuse:0,ribbon:3,guard:3,garden:0,prism:1,harbor:0,alarm:2,crown:1};
+      const theme=themes[world.run&&Number.isInteger(zone[world._waveSpec?.key])
+        ?zone[world._waveSpec.key]:Math.floor(Math.max(0,num(world.level,1)-1)/3)%themes.length];
       const sky=c.createLinearGradient(0,0,0,H);sky.addColorStop(0,theme[0]);sky.addColorStop(.48,theme[1]);sky.addColorStop(1,theme[2]);c.fillStyle=sky;c.fillRect(0,0,W,H);
       const glow=c.createRadialGradient(365,185,8,365,185,330);glow.addColorStop(0,`rgba(${theme[3]},.17)`);glow.addColorStop(1,`rgba(${theme[3]},0)`);c.fillStyle=glow;c.fillRect(0,0,W,H);
       // Large, slow membranes create parallax depth, never a gameplay grid.
@@ -116,6 +118,30 @@
         else {circle(c,f.x,f.y,num(f.radius,70)*(.4+p*.6));c.fill();c.stroke();}c.restore();}
     }
     drawEnemy(e){const c=this.ctx,r=Math.max(9,num(e.r,22))*1.2,x=num(e.x),y=num(e.y),type=e.type||'mote',color=typeColor(type),t=this.low?0:this.t;
+      if(type==='drift'){
+        // Distinguish these optional swarms from breach carriers by silhouette.
+        // No shadow, per-instance gradients, text or tiny health bars on drones.
+        const lean=clamp(num(e.flow)*1.6,-4,4);
+        c.fillStyle=e.flash>0?'#edffff':'#2b6979';c.strokeStyle='#8ddcde';c.lineWidth=1.4;
+        c.beginPath();c.moveTo(x+lean,y-r*.82);c.quadraticCurveTo(x+r,y-r*.34,x+r*.72,y+r*.40);
+        c.lineTo(x,y+r);c.lineTo(x-r*.72,y+r*.40);c.quadraticCurveTo(x-r,y-r*.34,x+lean,y-r*.82);
+        c.closePath();c.fill();c.stroke();c.fillStyle='#edffff';c.fillRect(x-1.8,y-1.4,3.6,2.8);
+        if(num(e.shield)>0){c.strokeStyle=C.cyan;circle(c,x,y,r+3);c.stroke();}return;
+      }
+      if(type==='skate'){
+        c.save();c.translate(x,y);c.fillStyle=e.flash>0?'#fff5c6':'#914831';c.strokeStyle='#ffa56e';c.lineWidth=2;
+        c.beginPath();c.moveTo(0,r*1.18);c.lineTo(-r,-r*.8);c.lineTo(0,-r*.3);c.lineTo(r,-r*.8);c.closePath();c.fill();c.stroke();
+        c.strokeStyle='#ffedbd';for(let i=0;i<2;i++){c.beginPath();c.moveTo(-r*.40,-r*.6+i*5);
+          c.lineTo(0,-r*.6+i*5+4);c.lineTo(r*.40,-r*.6+i*5);c.stroke();}
+        if(num(e.shield)>0){c.strokeStyle=C.cyan;circle(c,0,0,r+3);c.stroke();}c.restore();return;
+      }
+      if(type==='lantern'){
+        c.save();c.translate(x,y);c.strokeStyle=C.gold;c.lineWidth=2;c.fillStyle='#624524';
+        poly(c,6,r,Math.PI/6);c.fill();c.stroke();c.strokeStyle='#ffe6a0';circle(c,0,0,r*.47);c.stroke();
+        c.fillStyle=C.paper;poly(c,4,r*.27,0);c.fill();c.beginPath();
+        c.moveTo(-r*.62,r*.86);c.lineTo(-r*.31,r*1.19);c.moveTo(r*.62,r*.86);c.lineTo(r*.31,r*1.19);c.stroke();
+        if(num(e.shield)>0){c.strokeStyle=C.cyan;circle(c,0,0,r+4);c.stroke();}c.restore();return;
+      }
       c.save();c.translate(x,y);const turn=type==='prism'?t*.35:type==='volatile'?-t*.24:Math.sin(t*1.7+num(e.id))*.07;c.rotate(turn);
       c.shadowColor='rgba(0,0,0,.7)';c.shadowBlur=10;c.shadowOffsetY=5;
       const fill=c.createRadialGradient(-r*.3,-r*.4,0,0,0,r*1.2);fill.addColorStop(0,type==='medic'?'#2c785d':type==='bulwark'?'#28687c':type==='prism'?'#634c84':type==='dart'?'#886039':'#853f49');fill.addColorStop(1,'#172c39');c.fillStyle=fill;c.strokeStyle=color;c.lineWidth=2.4;
@@ -136,6 +162,12 @@
       else {c.fillStyle='#06131e';c.beginPath();c.ellipse(-r*.24,-r*.06,r*.17,r*.22,0,0,TAU);c.ellipse(r*.24,-r*.06,r*.17,r*.22,0,0,TAU);c.fill();c.fillStyle=C.paper;circle(c,-r*.21,-r*.11,r*.055);c.fill();circle(c,r*.27,-r*.11,r*.055);c.fill();}
       // Separate shield silhouette so protected targets never look damageable.
       if(num(e.shield)>0||e.shielded){c.strokeStyle=C.cyan;c.lineWidth=3.2;c.globalAlpha=.72;circle(c,0,0,r+7);c.stroke();c.globalAlpha=.18;c.fillStyle=C.cyan;circle(c,0,0,r+7);c.fill();c.globalAlpha=1;}
+      if(e.breachCost>0&&type!=='queen'){
+        // A pair of down-strokes distinguishes mandatory intercepts even with
+        // colour vision deficiency. Ambient swarms have no braces.
+        c.strokeStyle='#ffd18c';c.lineWidth=2.4;c.beginPath();
+        c.moveTo(-6,-r-11);c.lineTo(0,-r-7);c.lineTo(6,-r-11);c.stroke();
+      }
       c.restore();
       const hp=num(e.hp),max=Math.max(1,num(e.maxHp,1));if(hp<max||type==='queen'||type==='bulwark'){
         const bw=Math.max(24,r*1.85),by=y-r-13;c.fillStyle='#04101a';round(c,x-bw/2-1,by-1,bw+2,6,3);c.fill();c.fillStyle=color;round(c,x-bw/2,by,Math.max(1,bw*clamp(hp/max,0,1)),4,2);c.fill();
