@@ -1,9 +1,9 @@
-// Actual DOM interaction suite. Install jsdom@26 in a temporary directory and set V2_JSDOM_PATH to its module.
+// Actual DOM interaction suite; install locked test dependencies with npm --prefix tests ci.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
-const require=createRequire(import.meta.url);
+const require=createRequire(new URL('../tests/package.json', import.meta.url));
 const {JSDOM}=require(process.env.V2_JSDOM_PATH||'jsdom');
 const root=path.resolve(import.meta.dirname,'..'),dir=path.join(root,'app/src/main/assets/virus2');
 const html=fs.readFileSync(path.join(dir,'index.html'),'utf8'),script=fs.readFileSync(path.join(dir,'app.js'),'utf8');

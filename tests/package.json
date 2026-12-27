@@ -1,0 +1,8 @@
+{
+  "name": "bettergame-regression-tests",
+  "private": true,
+  "description": "Node-only dependencies for local and CI regression tests. Not shipped in the Android app.",
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}
