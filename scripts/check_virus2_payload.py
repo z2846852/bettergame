@@ -2,16 +2,25 @@
 import argparse
 from collections import Counter
 from pathlib import Path
+import re
 import zipfile
 
 SOURCE = Path(__file__).resolve().parents[1] / "app/src/main/assets/virus2"
 PREFIX = "assets/virus2/"
+ART_REF = re.compile(r"(?<![\w/])art/[\w.-]+(?:/[\w.-]+)*\.(?:webp|png|jpe?g|svg)(?![\w.-])", re.I)
 
 
 def check_payload(apk: Path, source: Path = SOURCE) -> int:
     files = {p.relative_to(source).as_posix(): p for p in source.rglob("*") if p.is_file()}
     if "index.html" not in files:
         raise ValueError("Virus 2 source has no index.html")
+    # A missing illustration in the checkout must also fail. Otherwise there
+    # would be no file to iterate over when comparing the final signed APK.
+    for filename, path in files.items():
+        if path.suffix in {".html", ".css", ".js"}:
+            for ref in set(ART_REF.findall(path.read_text(encoding="utf-8"))):
+                if ref not in files:
+                    raise ValueError(f"{filename}: referenced artwork is absent: {ref}")
     with zipfile.ZipFile(apk) as archive:
         names = Counter(archive.namelist())
         for name, path in sorted(files.items()):

@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.WindowManager;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -34,12 +35,15 @@ public final class Virus2Activity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(0xFF060E17);
-        getWindow().setNavigationBarColor(0xFF060E17);
+        getWindow().setStatusBarColor(0xFFF1E0B6);
+        getWindow().setNavigationBarColor(Build.VERSION.SDK_INT >= 26 ? 0xFFF1E0B6 : 0xFF594331);
+        int chrome = getWindow().getDecorView().getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (Build.VERSION.SDK_INT >= 26) chrome |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(chrome);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         web = new WebView(this);
-        web.setBackgroundColor(0xFF060E17);
+        web.setBackgroundColor(0xFFF1E0B6);
         web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         web.setImportantForAccessibility(WebView.IMPORTANT_FOR_ACCESSIBILITY_YES);
         setContentView(web);

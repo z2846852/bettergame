@@ -78,7 +78,7 @@
     $('loadouts').replaceChildren();
     for(const item of list){
       const b=action('',()=>{save.starter=item.id;persist();renderLoadouts();},'loadout-chip'+(active.id===item.id?' selected':''));
-      b.setAttribute('aria-pressed',String(active.id===item.id));b.setAttribute('aria-label',item.title);b.append(element('i',glyphs[item.id]||'◇'),element('span',item.title));$('loadouts').append(b);
+      b.setAttribute('aria-pressed',String(active.id===item.id));b.setAttribute('aria-label',item.title);b.append(element('i',glyphs[item.id]||'◇','starter-emblem emblem-'+item.id),element('span',item.title));$('loadouts').append(b);
     }
     $('loadout-hint').textContent=(active.desc||'自动攻击')+(active.evolution?' 满级进化：'+active.evolution+'。':'');
   }
@@ -119,7 +119,7 @@
   function element(tag, text, cls) { const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e; }
   function action(text, handler, cls='secondary') { const b=element('button',text,cls);b.addEventListener('click',handler);return b; }
   function panel(kind,title,subtitle) {
-    modal=kind;releaseInput();focusBeforeModal=document.activeElement;$('panel').replaceChildren();
+    modal=kind;releaseInput();focusBeforeModal=document.activeElement;$('panel').replaceChildren();$('panel').setAttribute('data-kind',kind);
     const heading=element('h2',title);heading.id='panel-title';$('panel').append(heading);
     if(subtitle)$('panel').append(element('p',subtitle,'panel-subtitle'));
     $('overlay').hidden=false;
@@ -153,7 +153,7 @@
     const group=element('section',null,'gear-kit'),head=element('div',null,'gear-head');head.append(element('b','本局装备'),element('small','击破敌人掉落 · 每局重置'));group.append(head);
     const slots=element('div',null,'gear-slots');for(const slot of g.slots){
       const it=slot.item,cell=element('div',null,'gear-slot'+(it?' filled':''));
-      cell.append(element('small',slot.title),element('b',it?it.title:'空位'));if(it)cell.append(element('span',it.summary||''));
+      const cap=element('small',null,'slot-caption');cap.append(element('i',slot.id==='shell'?'◇':'','slot-icon icon-'+slot.id),element('span',slot.title));cell.append(cap,element('b',it?it.title:'空位'));if(it){cell.setAttribute('data-rarity',it.rarity||'普通');cell.append(element('span',it.summary||''));}
       slots.append(cell);
     }
     group.append(slots);
@@ -161,7 +161,7 @@
     if(!bag.length)group.append(element('p','没有备用装备。首次获得时会自动穿上。','gear-tip'));
     for(const it of bag){
       const row=element('div',null,'bag-row'),body=element('div',null,'bag-body'),title=element('div',null,'bag-title');
-      title.append(element('b',it.title),element('small',it.rarity+' · '+it.slotTitle));body.append(title,element('span',it.summary||''));
+      title.setAttribute('data-rarity',it.rarity||'普通');title.append(element('b',it.title),element('small',it.rarity+' · '+it.slotTitle));body.append(title,element('span',it.summary||''));
       if(editable){
         const compare=root.V2.runs.compareGear?.(world,it.id);if(compare){
           const diff=(compare.changes||[]).filter(x=>x.delta!==0).map(x=>x.text).join(' / ');
@@ -263,7 +263,7 @@
     world.choices.forEach((c,i)=>{
       const evolves=!!c.evolution&&!!c.maxRank&&c.nextRank===c.maxRank;
       const b=action('',()=>{if(world.phase!==(isRoute?'route':'upgrade')||choicePending!==null)return;closeModal();choicePending=i;paused=false;unlockAudio();},isRoute?'choice route-choice':'choice'+(evolves?' evo-choice':''));
-      const head=element('div',null,'choice-title');head.append(element('strong',c.title));
+      const head=element('div',null,'choice-title');if(!classic&&!isRoute)head.append(element('i',c.category==='weapon'?'✦':c.category==='buff'?'✿':c.category==='relic'?'◆':c.category==='secondary'?'➵':'✚','choice-ornament '+('ornament-'+String(c.category||'misc'))+(c.itemId?' emblem-'+c.itemId:'')));head.append(element('strong',c.title));
       if(evolves)head.append(element('small','满级进化'));else if(c.tag)head.append(element('small',c.tag));b.append(head,element('span',c.desc));
       const rank=Number.isFinite(c.nextRank)&&Number.isFinite(c.maxRank)?(c.rank?c.rank+' → '+c.nextRank:'新装备 '+c.nextRank)+' / '+c.maxRank:'';
       if(rank||c.synergy)b.append(element('em',[rank,c.synergy].filter(Boolean).join(' · ')));p.append(b);

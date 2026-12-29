@@ -50,3 +50,24 @@ class Virus2Payload(unittest.TestCase):
     def test_empty_source_is_not_a_passing_check(self):
         with self.assertRaisesRegex(ValueError, "index.html"):
             check_payload(self.apk, self.root / "absent")
+
+    def test_referenced_art_must_exist_in_source(self):
+        (self.root / "index.html").write_text('<img src="art/home.webp">', encoding="utf-8")
+        self.package([b"// tested content"])
+        with self.assertRaisesRegex(ValueError, "referenced artwork is absent: art/home.webp"):
+            check_payload(self.apk, self.root)
+
+    def test_nested_binary_art_requires_exact_signed_payload(self):
+        sprite = self.root / "art" / "sprite.png"
+        sprite.parent.mkdir()
+        sprite.write_bytes(b"\x89PNG\r\n\x1a\noriginal")
+        (self.root / "runs.js").write_bytes(b'const image = "art/sprite.png";')
+        self.package([(self.root / "runs.js").read_bytes()])
+        with self.assertRaisesRegex(ValueError, "sprite.png.*found 0"):
+            check_payload(self.apk, self.root)
+        with zipfile.ZipFile(self.apk, "a") as archive:
+            archive.writestr(PREFIX + "art/sprite.png", sprite.read_bytes())
+        self.assertEqual(check_payload(self.apk, self.root), 3)
+        sprite.write_bytes(b"\x89PNG\r\n\x1a\nnew illustration")
+        with self.assertRaisesRegex(ValueError, "sprite.png.*differs"):
+            check_payload(self.apk, self.root)

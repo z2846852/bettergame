@@ -1,5 +1,5 @@
-/* Virus 2 / tideglass visual system. Original procedural Canvas artwork.
- * No game-state mutation, network, images, fonts or old-game dependencies. */
+/* Virus 2 – illustrated adventure. Local art is optional; original procedural primitives are fallbacks.
+ * No game-state mutation, external network, fonts or old-game dependencies. */
 (function (g) {
   'use strict';
   const V2 = g.V2 = g.V2 || {};
@@ -14,6 +14,7 @@
   const typeColor=t=>({mote:C.coral,dart:C.gold,bulwark:C.cyan,medic:C.green,volatile:C.red,prism:C.violet,queen:C.coral,lantern:C.gold,drift:C.cyan}[t]||C.coral);
   const effects={fire:['#ffad79','灼烧'],frost:['#9bdeff','减速'],shock:['#d5adff','感电'],fracture:['#ffd785','破甲'],physical:['#e0fff0','']};
   const statusKeys=['fire','frost','shock','fracture'];
+  const ART_CELLS=['player','mote','dart','bulwark','medic','volatile','prism','queen','lantern','drift','xp','heal','energy','chest','attack','ring'];
   const weaponColor=t=>t==='arc'?C.cyan:t==='lance'?'#f7a6db':t==='nova'?'#ff987c':t==='mine'?C.gold:/orbit|blade/.test(t||'')?C.mint:/implos|singul|seed/.test(t||'')?C.violet:C.gold;
 
   class Renderer {
@@ -23,7 +24,32 @@
       this.t=0;this.fx=[];this.dust=[];this.float=[];this.telegraphs=[];this.shake=0;this.flash=0;this.breachFlash=0;this.shipTrail=[];this.seed=23719;this.hitSerial=0;this.focusHit=null;
       this.options={};this.background=null;this.oldW=0;this.oldH=0;
       for(let i=0;i<68;i++)this.dust.push({x:this.rand()*W,y:this.rand()*H,r:.5+this.rand()*1.4,s:7+this.rand()*24,a:.12+this.rand()*.4});
-      this.resize();
+      this.resize();this.art=Object.create(null);this.spriteCells=null;this.loadArtwork();
+    }
+    loadArtwork(){
+      if(typeof g.Image!=='function')return;
+      const backdrop=new g.Image();backdrop.onload=()=>{if(backdrop.naturalWidth&&backdrop.naturalHeight)this.art.arena=backdrop;};backdrop.src='art/arena.webp';
+      const atlas=new g.Image();atlas.onload=()=>{
+        const iw=atlas.naturalWidth,ih=atlas.naturalHeight;if(iw<16||ih<16)return;
+        const cw=iw/4,ch=ih/4;
+        const cells=Object.create(null);for(let i=0;i<ART_CELLS.length;i++){const col=i%4,row=Math.floor(i/4),x0=Math.floor(col*cw),y0=Math.floor(row*ch);cells[ART_CELLS[i]]=[x0,y0,Math.floor((col+1)*cw)-x0,Math.floor((row+1)*ch)-y0];}
+        // Trim the transparent gutter once. The atlas itself stays lossless on disk;
+        // cropping avoids scaling the collision feel by whatever padding art generated.
+        try{const buffer=g.document.createElement('canvas');buffer.width=iw;buffer.height=ih;
+          const ctx=buffer.getContext('2d',{willReadFrequently:true});ctx.drawImage(atlas,0,0);
+          const data=ctx.getImageData(0,0,iw,ih).data;
+          for(const key of ART_CELLS){const [sx,sy,w,h]=cells[key];let x0=w,y0=h,x1=-1,y1=-1;
+            for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++)if(data[((sy+yy)*iw+sx+xx)*4+3]>15){x0=Math.min(x0,xx);x1=Math.max(x1,xx);y0=Math.min(y0,yy);y1=Math.max(y1,yy);}
+            if(x1>=x0&&y1>=y0){x0=Math.max(0,x0-3);y0=Math.max(0,y0-3);x1=Math.min(w-1,x1+3);y1=Math.min(h-1,y1+3);cells[key]=[sx+x0,sy+y0,x1-x0+1,y1-y0+1];}else delete cells[key];
+          }
+        }catch(_){/* Same-origin Android asset handler supports alpha reads; untrimmed cells also work. */}
+        this.spriteCells=cells;this.art.atlas=atlas;
+      };atlas.src='art/sprites.png';
+    }
+    sprite(name,x,y,size){
+      const image=this.art.atlas,cell=this.spriteCells?.[name];if(!image||!cell)return false;
+      const [sx,sy,sw,sh]=cell,scale=size/Math.max(sw,sh),w=sw*scale,h=sh*scale;
+      this.ctx.drawImage(image,sx,sy,sw,sh,x-w/2,y-h/2,w,h);return true;
     }
     rand(){this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;return this.seed/4294967296;}
     resize(){
@@ -131,6 +157,17 @@
       const zone={fuse:0,ribbon:3,guard:3,garden:0,prism:1,harbor:0,alarm:2,crown:1};
       const theme=themes[world.run&&Number.isInteger(zone[world._waveSpec?.key])
         ?zone[world._waveSpec.key]:Math.floor(Math.max(0,num(world.level,1)-1)/3)%themes.length];
+      const art=this.art.arena;
+      if(art){
+        const scale=Math.max(W/art.naturalWidth,H/art.naturalHeight),dw=art.naturalWidth*scale,dh=art.naturalHeight*scale;
+        c.fillStyle='#4d7566';c.fillRect(0,0,W,H);
+        c.drawImage(art,(W-dw)/2,(H-dh)/2,dw,dh);
+        // Keep real firing lanes and numbers legible over the scene without flattening
+        // its art. Subtle biomes tint the painted stage, not gameplay coordinates.
+        const tint=['rgba(31,73,63,.10)','rgba(51,44,78,.16)','rgba(111,63,45,.13)','rgba(42,73,95,.13)'];
+        const index=world.run&&Number.isInteger(zone[world._waveSpec?.key])?zone[world._waveSpec.key]:Math.floor(Math.max(0,num(world.level,1)-1)/3)%themes.length;
+        c.fillStyle=tint[index];c.fillRect(0,0,W,H);return;
+      }
       const sky=c.createLinearGradient(0,0,0,H);sky.addColorStop(0,theme[0]);sky.addColorStop(.48,theme[1]);sky.addColorStop(1,theme[2]);c.fillStyle=sky;c.fillRect(0,0,W,H);
       const glow=c.createRadialGradient(365,185,8,365,185,330);glow.addColorStop(0,`rgba(${theme[3]},.17)`);glow.addColorStop(1,`rgba(${theme[3]},0)`);c.fillStyle=glow;c.fillRect(0,0,W,H);
       // Large, slow membranes create parallax depth, never a gameplay grid.
@@ -142,7 +179,7 @@
     drawTelegraphs(world){const c=this.ctx,live=[];
       for(const e of world.enemies||[]){if(e.dead)continue;for(const f of (e.telegraphs||(e.telegraph?[e.telegraph]:[])))if(num(f.remaining)>0)live.push({x:num(f.x,e.x),y:num(f.y,e.y),kind:f.kind,life:f.remaining,max:Math.max(.01,num(f.total,1)),tx:num(f.toX,W/2),ty:num(f.toY,H),width:num(f.width,40),radius:num(f.radius,70)});}
       const fields=live.length?live:this.telegraphs;
-      for(const f of fields){const p=clamp(1-f.life/f.max,0,1),a=.20+p*.32;c.save();c.strokeStyle=`rgba(255,119,96,${a+.18})`;c.fillStyle=`rgba(255,82,80,${a*.16})`;c.lineWidth=2;c.setLineDash([7,8]);c.lineDashOffset=this.low?0:-this.t*18;
+      for(const f of fields){const p=clamp(1-f.life/f.max,0,1),a=.20+p*.32;c.save();c.strokeStyle=this.art.arena?`rgba(142,50,56,${.7+p*.25})`:`rgba(255,119,96,${a+.18})`;c.fillStyle=`rgba(255,82,80,${a*.16})`;c.lineWidth=this.art.arena?2.6:2;c.setLineDash([7,8]);c.lineDashOffset=this.low?0:-this.t*18;
         if(f.kind==='lane'){const width=num(f.width,40);c.fillRect(f.x-width/2,0,width,H);c.beginPath();c.moveTo(f.x,0);c.lineTo(f.x,H);c.stroke();c.setLineDash([]);c.fillStyle=C.coral;for(let y=70;y<H;y+=115){c.beginPath();c.moveTo(f.x-5,y);c.lineTo(f.x,y+7);c.lineTo(f.x+5,y);c.stroke();}}
         else if(f.kind==='aim'){c.beginPath();c.moveTo(f.x,f.y);c.lineTo(f.tx,f.ty);c.stroke();circle(c,f.tx,f.ty,16);c.stroke();}
         else {circle(c,f.x,f.y,num(f.radius,70)*(.4+p*.6));c.fill();c.stroke();}c.restore();}
@@ -150,6 +187,22 @@
     drawEnemy(e){const c=this.ctx,r=Math.max(9,num(e.r,22))*(this.runFrame?(e.type==='drift'?1.39:1.29):1.2),x=num(e.x),y=num(e.y),type=e.type||'mote',color=typeColor(type),t=this.low?0:this.t;
       if(e.elite){
         c.save();c.strokeStyle='#ffda80';c.lineWidth=2.7;c.setLineDash([7,5]);circle(c,x,y,r+6);c.stroke();c.setLineDash([]);c.font='700 11px sans-serif';c.textAlign='center';c.fillStyle='#ffdf8f';c.strokeStyle='#14242a';c.lineWidth=3;const label=e.eliteName||'精英';c.strokeText(label,x,y-r-20);c.fillText(label,x,y-r-20);c.restore();
+      }
+      const key=type==='skate'?'dart':type,size=2*r;
+      if(this.art.atlas&&this.spriteCells?.[key]){
+        c.save();const bob=e.boss||e.elite?0:Math.sin(t*2.4+num(e.id))*1.2;
+        // Compact ground shadow anchors each hostile to the exact simulation point.
+        c.fillStyle='rgba(41,50,48,.27)';c.beginPath();c.ellipse(x,y+r*.6,r*.77,r*.28,0,0,TAU);c.fill();
+        this.sprite(key,x,y+bob,size*(type==='queen'?1.15:1));
+        if(e.flash>0){c.globalAlpha=.85;c.strokeStyle='#fff4c9';c.lineWidth=1.6;circle(c,x,y,r+.8);c.stroke();c.globalAlpha=1;}
+        if(num(e.shield)>0||e.shielded){c.strokeStyle='#b2f5ff';c.lineWidth=2.4;circle(c,x,y,r+4);c.stroke();c.globalAlpha=.48;c.strokeStyle='#3c86a9';c.lineWidth=1.4;circle(c,x,y,r+7);c.stroke();c.globalAlpha=1;}
+        if(!this.runFrame&&e.breachCost>0&&type!=='queen'){c.strokeStyle='#fff2bd';c.lineWidth=2;c.beginPath();c.moveTo(x-5,y-r-9);c.lineTo(x,y-r-4);c.lineTo(x+5,y-r-9);c.stroke();}
+        c.restore();
+        if(!this.runFrame&&(e.hp<e.maxHp||type==='queen'||type==='bulwark')){
+          const bw=Math.max(24,r*1.85),by=y-r-12;c.fillStyle='#513c38';round(c,x-bw/2-1,by-1,bw+2,6,3);c.fill();c.fillStyle=color;round(c,x-bw/2,by,Math.max(1,bw*clamp(e.hp/e.maxHp,0,1)),4,2);c.fill();
+          if(type==='queen'){c.font='700 11px sans-serif';c.textAlign='center';c.fillStyle=C.paper;c.fillText(fmt(e.hp),x,by-5);}
+        }
+        return;
       }
       if(type==='drift'){
         // Distinguish these optional swarms from breach carriers by silhouette.
@@ -224,6 +277,16 @@
       }
     }
     drawPlayer(p){const c=this.ctx,x=num(p.x,W/2),y=num(p.y,H*.8),t=this.low?0:this.t,inv=num(p.invuln)>0||num(p.invulnerable)>0;c.save();c.translate(x,y);c.scale(1.16,1.16);
+      if(this.art.atlas&&this.spriteCells?.player){
+        // Don't place the illustrated character's outline in front of genuine hostile
+        // bullets. Ground halo is the real body centre; wings/staff are decorative.
+        c.fillStyle='rgba(35,56,48,.33)';c.beginPath();c.ellipse(0,15,17,6,0,0,TAU);c.fill();
+        this.sprite('player',0,Math.sin(t*5)*1.5,44);
+        c.strokeStyle='rgba(253,255,218,.85)';c.lineWidth=1.3;circle(c,0,0,Math.max(3,num(p.r,7))/1.16);c.stroke();
+        if(inv){c.strokeStyle='#fffbbb';c.lineWidth=2.2;circle(c,0,0,29);c.stroke();}
+        if(num(p.shield)>0){c.strokeStyle='#a4ffe1';c.lineWidth=2.2;c.beginPath();c.arc(0,0,27,Math.PI*1.12,Math.PI*1.88);c.stroke();}
+        c.restore();return;
+      }
       if(inv){c.strokeStyle='rgba(118,251,224,.75)';c.lineWidth=2;circle(c,0,0,31);c.stroke();}if(num(p.shield)>0){c.strokeStyle='rgba(118,251,224,.42)';c.lineWidth=2;c.beginPath();c.arc(0,0,29,Math.PI*1.12,Math.PI*1.88);c.stroke();}
       c.globalAlpha=.7;const flame=35+(this.low?0:Math.sin(t*51)*7);const trail=c.createLinearGradient(0,12,0,12+flame);trail.addColorStop(0,'#65f6db');trail.addColorStop(1,'rgba(68,233,216,0)');c.fillStyle=trail;c.beginPath();c.moveTo(-5,10);c.quadraticCurveTo(-3,28,0,12+flame);c.quadraticCurveTo(3,28,5,10);c.closePath();c.fill();c.globalAlpha=1;
       c.shadowBlur=15;c.shadowColor='rgba(55,238,216,.4)';c.fillStyle='#3aa89f';c.strokeStyle='#b6fff0';c.lineWidth=1.8;c.beginPath();c.moveTo(0,-24);c.bezierCurveTo(6,-13,13,-6,22,10);c.lineTo(8,7);c.lineTo(4,16);c.lineTo(-4,16);c.lineTo(-8,7);c.lineTo(-22,10);c.bezierCurveTo(-13,-6,-6,-13,0,-24);c.closePath();c.fill();c.stroke();c.shadowBlur=0;
@@ -240,6 +303,8 @@
         else {c.globalAlpha=.14;round(c,-r-2,0,(r+2)*2,20,4);c.fill();c.globalAlpha=1;round(c,-r,-7,r*2,13,Math.min(3,r));c.fill();c.fillStyle='#fff';round(c,-Math.max(1,r*.35),-6,Math.max(2,r*.7),7,1);c.fill();}}
       c.restore();}
     drawPickup(p){const c=this.ctx,x=num(p.x),y=num(p.y),kind=p.kind||'energy',r=Math.max(6,num(p.r,8));c.save();c.translate(x,y);if(!this.low)c.translate(0,Math.sin(this.t*5+x)*2);const color=/heal|health/.test(kind)?C.green:/coin|score/.test(kind)?C.gold:C.mint;
+      const spriteKey=/heal|health/.test(kind)?'heal':/xp|experience/.test(kind)?'xp':/relic|chest|gear/.test(kind)?'chest':'energy';
+      if(this.sprite(spriteKey,0,0,r*2.5)){c.restore();return;}
       c.fillStyle='#102f36';c.strokeStyle=color;c.lineWidth=1.7;poly(c,4,r*1.2,0);c.fill();c.stroke();c.fillStyle=color;if(/heal|health/.test(kind)){c.fillRect(-r*.55,-r*.14,r*1.1,r*.28);c.fillRect(-r*.14,-r*.55,r*.28,r*1.1);}else {poly(c,4,r*.37,0);c.fill();}c.restore();}
     drawWeaponFx(world,front){const c=this.ctx;
       for(const f of world.weaponFx||[]){const type=String(f.type||''),kind=String(f.kind||type),x=num(f.x),y=num(f.y),r=Math.max(5,num(f.r,35)),a=clamp(num(f.life,1)/Math.max(.01,num(f.maxLife,1)),0,1),color=weaponColor(kind);c.save();c.globalAlpha=a;c.strokeStyle=color;c.fillStyle=color;

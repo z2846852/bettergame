@@ -5,20 +5,20 @@ const pw=require(process.env.V2_PLAYWRIGHT||'playwright');
 const assets=path.resolve(__dirname,'../app/src/main/assets/virus2');
 (async()=>{
  const shots=process.env.V2_CAPTURE_DIR;if(shots)fs.mkdirSync(shots,{recursive:true});
- const server=http.createServer((req,res)=>{const b=path.basename(req.url.split('?')[0])||'index.html';
-   if(!/^(index\.html|[\w-]+\.(css|js))$/.test(b)||!fs.existsSync(path.join(assets,b))){res.writeHead(404).end();return;}
-   res.setHeader('Content-Type',({html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript'})[b.split('.').pop()]);
+ const server=http.createServer((req,res)=>{const b=req.url.split('?')[0].replace(/^\/+/, '')||'index.html';
+   if(!/^(index\.html|[\w-]+\.(css|js)|art\/(?:home\.webp|arena\.webp|sprites\.png))$/.test(b)||!fs.existsSync(path.join(assets,b))){res.writeHead(404).end();return;}
+   res.setHeader('Content-Type',({html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',webp:'image/webp',png:'image/png'})[b.split('.').pop()]);
    fs.createReadStream(path.join(assets,b)).pipe(res);});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  let browser;
  try{
   browser=await pw.chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
   const device=await browser.newContext({viewport:{width:393,height:852},deviceScaleFactor:1.5,hasTouch:true,isMobile:true,locale:'zh-CN',reducedMotion:'reduce'});
-  const p=await device.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  const p=await device.newPage(),errors=[],artRequests=new Map();p.on('response',r=>{if(/\/art\//.test(r.url()))artRequests.set(new URL(r.url()).pathname,r.status());});p.on('pageerror',e=>errors.push(e.message));
   const snap=async name=>{if(shots)await p.screenshot({path:path.join(shots,name+'.png')});};
   await p.goto('http://127.0.0.1:'+server.address().port+'/index.html');
   assert.equal(await p.locator('#loadouts button').count(),6);
-  assert.equal(await p.locator('#boot-error').isHidden(),true);await snap('01-home');
+  assert.equal(await p.locator('#boot-error').isHidden(),true);await p.waitForFunction(()=>document.querySelector('.cover-illustration').naturalWidth>0,null,{timeout:12000});await snap('01-home');
   await p.locator('#loadouts button').nth(3).tap();await p.locator('#run-launch').tap();
   await p.waitForFunction(()=>window.V2App?.getWorld()?.enemies?.length>=8,{},{timeout:15000});
   assert.equal(await p.locator('#skill').isVisible(),false);
@@ -80,6 +80,21 @@ const assets=path.resolve(__dirname,'../app/src/main/assets/virus2');
   });
   if(normal.phase==='playing'){await p.waitForTimeout(190);await snap('08-normal-midrun');}
   console.log('Normal combat replay:',JSON.stringify(normal));
-  assert.deepEqual(errors,[]);console.log(JSON.stringify({phone:'393x852; mobile Chromium/CDP touch',rect,selected:at,firstLevel:level,choices,errors,screenshots:shots||null},null,2));
+  // Continue the actual normal engine to the result, using only legal gameplay inputs.
+  const end=await p.evaluate(()=>{
+    const w=V2App.getWorld();let next={x:240,y:480};
+    for(let i=0;i<120*620&&['playing','upgrade','route'].includes(w.phase);i++){
+      const t=w.stageTime;if(i%36===0){let high=-Infinity;const ax=240+160*Math.sin(t*.48),ay=456+168*Math.cos(t*.48);
+        for(let j=0;j<12;j++){const a=j*Math.PI/6,x=Math.max(29,Math.min(451,w.player.x+84*Math.cos(a))),y=Math.max(40,Math.min(755,w.player.y+84*Math.sin(a)));
+          let score=-Math.hypot(x-ax,y-ay);for(const e of w.enemies){if(!e.dead)score-=3*Math.max(0,78-Math.hypot(x-e.x,y-e.y)+(e.r||10));}
+          for(const b of w.bullets){if(b.team==='enemy')score-=2.5*Math.max(0,62-Math.hypot(x-b.x-b.vx*.1,y-b.y-b.vy*.1));}
+          if(score>high){high=score;next={x,y};}
+        }}
+      w.update(1/120,{...next,active:true,choice:w.phase==='playing'?null:0,skill:false});if(i%120===0)w.events.length=0;
+    }
+    return {phase:w.phase,t:w.stageTime,kills:w.kills,score:w.score};
+  });
+  assert.ok(['won','lost'].includes(end.phase),JSON.stringify(end));await p.waitForFunction(()=>V2App.state().modal==='result');await snap('09-result');console.log('Formal real result:',JSON.stringify(end));
+  assert.deepEqual(errors,[]);for(const art of ['home.webp','arena.webp','sprites.png'])assert.equal(artRequests.get('/art/'+art),200,'local art request '+art);console.log(JSON.stringify({phone:'393x852; mobile Chromium/CDP touch',rect,selected:at,firstLevel:level,choices,errors,screenshots:shots||null},null,2));
  } finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
