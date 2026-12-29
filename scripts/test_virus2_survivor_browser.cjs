@@ -1,0 +1,85 @@
+/* Opt-in real Chromium smoke tour, served from local repository assets only.
+ * V2_PLAYWRIGHT: playwright module; CHROME_PATH: desktop Chrome/Chromium; V2_CAPTURE_DIR: optional PNG directory. */
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const pw=require(process.env.V2_PLAYWRIGHT||'playwright');
+const assets=path.resolve(__dirname,'../app/src/main/assets/virus2');
+(async()=>{
+ const shots=process.env.V2_CAPTURE_DIR;if(shots)fs.mkdirSync(shots,{recursive:true});
+ const server=http.createServer((req,res)=>{const b=path.basename(req.url.split('?')[0])||'index.html';
+   if(!/^(index\.html|[\w-]+\.(css|js))$/.test(b)||!fs.existsSync(path.join(assets,b))){res.writeHead(404).end();return;}
+   res.setHeader('Content-Type',({html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript'})[b.split('.').pop()]);
+   fs.createReadStream(path.join(assets,b)).pipe(res);});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ let browser;
+ try{
+  browser=await pw.chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+  const device=await browser.newContext({viewport:{width:393,height:852},deviceScaleFactor:1.5,hasTouch:true,isMobile:true,locale:'zh-CN',reducedMotion:'reduce'});
+  const p=await device.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  const snap=async name=>{if(shots)await p.screenshot({path:path.join(shots,name+'.png')});};
+  await p.goto('http://127.0.0.1:'+server.address().port+'/index.html');
+  assert.equal(await p.locator('#loadouts button').count(),6);
+  assert.equal(await p.locator('#boot-error').isHidden(),true);await snap('01-home');
+  await p.locator('#loadouts button').nth(3).tap();await p.locator('#run-launch').tap();
+  await p.waitForFunction(()=>window.V2App?.getWorld()?.enemies?.length>=8,{},{timeout:15000});
+  assert.equal(await p.locator('#skill').isVisible(),false);
+  const active=p.locator('#canvas'),rect=await active.boundingBox();assert.ok(rect.height>550,'playable portrait area is too small');
+  const initial=await p.evaluate(()=>({x:V2App.getWorld().player.x,phase:V2App.getWorld().phase,t:V2App.getWorld().stageTime}));await snap('02-battle');const raw=await p.context().newCDPSession(p);const point={x:rect.x+rect.width*.5,y:rect.y+rect.height*.67};
+  await raw.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await raw.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x+32,y:point.y-16}]});
+  await p.waitForTimeout(180);await raw.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  const at=await p.evaluate(()=>({x:V2App.getWorld().player.x,starter:V2App.getWorld().player.weapon,count:V2App.getWorld().enemies.length,t:V2App.getWorld().stageTime}));
+  assert.ok(at.x>initial.x+1,'drag was not registered: '+JSON.stringify({at,initial,state:await p.evaluate(()=>V2App.state()),errors}));assert.equal(at.starter,'arc');
+  await p.waitForFunction(()=>V2App.getWorld().stageTime>3.2);await snap('02-battle');await p.locator('#inventory-open').tap();
+  assert.equal(await p.locator('#panel h2').innerText(),'本局构筑');
+  assert.equal(await p.locator('.rack i').count(),12);assert.ok((await p.locator('#panel').innerText()).includes('圣遗物'));
+  const t1=await p.evaluate(()=>V2App.getWorld().stageTime);await p.waitForTimeout(240);
+  assert.equal(await p.evaluate(()=>V2App.getWorld().stageTime),t1);await snap('03-build');
+  await p.locator('#panel button').getByText('返回战斗',{exact:true}).tap();await p.waitForFunction(()=>V2App.getWorld().phase==='upgrade',{},{timeout:55000});
+  await p.locator('#panel .choice').first().waitFor();const choices=await p.locator('#panel .choice').allTextContents();assert.ok(choices.length>=2);
+  const level=await p.evaluate(()=>V2App.getWorld().runLevel);
+  await snap('04-upgrade');await p.locator('#panel .choice').first().tap();
+  await p.waitForFunction(()=>!V2App.state().modal);await p.locator('#pause').tap();
+  assert.ok((await p.locator('#panel').innerText()).includes('继续战斗'));await p.locator('#panel button').getByText('结束本局，返回入口',{exact:true}).tap();
+  await p.locator('#unlock-label').tap();assert.equal(await p.locator('.unlock-row').count(),4);await snap('05-collection');await p.locator('#panel button').last().tap();
+  await p.locator('#gm-open').tap();assert.equal(await p.locator('#gm-density').isVisible(),true);await p.locator('#gm-protect').check();await p.locator('#gm-seed').fill('1951');await p.locator('#gm-launch').tap();
+  // Deterministic accelerated GM replay. Use only the actual World.update movement/card input to obtain loot; no state grafting.
+  const loot=await p.evaluate(()=>{
+    const w=V2App.getWorld();for(let i=0;i<120*320;i++){
+      const h=i%120===0?V2.runs.hud(w):null;
+      if(h?.gear.bag.length>=1&&w.phase==='playing')break;
+      const choice=['upgrade','route'].includes(w.phase)?0:null;
+      w.update(1/120,{x:240+Math.sin(i/255)*111,y:530+Math.cos(i/584)*55,active:true,choice,skill:false});
+      if(i%120===0)w.events.length=0;
+    }
+    const h=V2.runs.hud(w);return {phase:w.phase,t:w.stageTime,kills:w.kills,old:h.gear.slots.map(x=>x.item?.id),bag:h.gear.bag.map(x=>x.id)};
+  });
+  assert.ok(loot.bag.length,JSON.stringify(loot));await p.locator('#inventory-open').tap();
+  await p.locator('#panel .equip-button').first().waitFor();await snap('06-equipment-comparison');
+  await p.locator('#panel .equip-button').first().tap();assert.ok(await p.evaluate(id=>V2.runs.hud(V2App.getWorld()).gear.slots.some(s=>s.item?.id===id),loot.bag[0]));
+  await p.locator('#panel button').getByText('返回战斗',{exact:true}).tap();await p.waitForTimeout(520);await snap('07-late-battle');
+  console.log('GM accelerated real engine inventory and swap:',JSON.stringify(loot));
+  // A second normal run, no GM settings or invulnerability. Replay legal motion and choices
+  // through the actual World.update to the second sector; then let real rAF render combat.
+  await p.locator('#pause').tap();await p.locator('#panel button').getByText('结束本局，返回入口',{exact:true}).tap();
+  await p.locator('#run-launch').tap();const normal=await p.evaluate(()=>{
+    const w=V2App.getWorld();let next={x:240,y:480};
+    for(let i=0;i<120*140;i++){
+      if(!['playing','upgrade','route'].includes(w.phase))break;
+      const t=w.stageTime,find=i%32===0;
+      if(find){let high=-Infinity;const ax=240+163*Math.sin(t*.49),ay=461+161*Math.cos(t*.49);
+        for(let j=0;j<12;j++){const a=j*Math.PI/6,x=Math.max(28,Math.min(452,w.player.x+80*Math.cos(a))),y=Math.max(40,Math.min(755,w.player.y+80*Math.sin(a)));
+          let score=-Math.hypot(x-ax,y-ay);for(const e of w.enemies){if(!e.dead)score-=3*Math.max(0,79-Math.hypot(x-e.x,y-e.y)+(e.r||10));}
+          for(const b of w.bullets){if(b.team==='enemy')score-=2.5*Math.max(0,62-Math.hypot(x-b.x-b.vx*.1,y-b.y-b.vy*.1));}
+          if(score>high){high=score;next={x,y};}
+        }}
+      w.update(1/120,{...next,active:true,choice:w.phase==='playing'?null:0,skill:false});
+      if(i%45===0)w.events.length=0;
+      if(w.phase==='playing'&&w.stageTime>88&&w.events.some(e=>e.type==='hit'&&e.critical)&&w.enemies.length>=25)break;
+    }
+    return {mode:w.runMode,phase:w.phase,t:w.stageTime,live:w.enemies.filter(e=>!e.dead).length,health:w.player.hp,seed:w.initialSeed};
+  });
+  if(normal.phase==='playing'){await p.waitForTimeout(190);await snap('08-normal-midrun');}
+  console.log('Normal combat replay:',JSON.stringify(normal));
+  assert.deepEqual(errors,[]);console.log(JSON.stringify({phone:'393x852; mobile Chromium/CDP touch',rect,selected:at,firstLevel:level,choices,errors,screenshots:shots||null},null,2));
+ } finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
+})().catch(e=>{console.error(e);process.exitCode=1;});

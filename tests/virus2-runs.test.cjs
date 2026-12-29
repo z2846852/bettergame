@@ -1,11 +1,13 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
+require('../app/src/main/assets/virus2/weapons.js');
 const runs=require('../app/src/main/assets/virus2/runs.js');
 function world(seed=1, sandbox=false) {
   return {run:runs.create(seed,{sandbox}),wave:1,waveCount:6,phase:'playing',score:0,kills:0,leaks:1,maxLeaks:8,
     player:{hp:2,maxHp:3,shield:0,energy:20,maxEnergy:100,weapon:'ricochet'}};
 }
+const gainedXP=w=>w.run.xp>0||w.run.pendingLevels>0;
 function firstFork(w) { runs.onClear(w); w.wave=2; runs.onClear(w); }
 function forkNames(seed) {
   const w=world(seed); firstFork(w);
@@ -33,25 +35,25 @@ test('no route before clear, duplicate claim, invalid option or non-fork; only n
   assert.deepEqual(runs.waveParams(w,3),{encounter:'safe',pressure:.85});
   w.wave=3;runs.onClear(w);assert.deepEqual(runs.routeOptions(w),[]);
 });
-test('safe sites apply only once at selection, with explicit full-hull and no-leak alternatives',()=>{
+test('safe sites apply only once at selection, with explicit repair, shield and XP alternatives',()=>{
   const seen=new Set();
   for(let seed=1;seed<=50;seed++) {
     const w=world(seed);firstFork(w);const card=runs.routeOptions(w)[0];seen.add(card.title);
     const x=world(seed);firstFork(x);x.player.hp=3; x.player.shield=1;x.leaks=0;x.player.energy=0;
     runs.chooseRoute(w,'safe');runs.chooseRoute(x,'safe');
     if(card.title==='维护浮台') {assert.equal(w.player.hp,3);assert.equal(x.player.shield,2);}
-    else {assert.equal(w.leaks,0);assert.equal(x.player.energy,100);}
+    else {assert.ok(gainedXP(w));assert.ok(gainedXP(x));assert.equal(w.leaks,1);}
     const paid=JSON.stringify(x.player); assert.equal(runs.chooseRoute(x,'safe'),false);assert.equal(JSON.stringify(x.player),paid);
   }
   assert.equal(seen.size,2);
 });
-test('safe supply never does nothing at full health, shields and energy: overflow buys one future breach',()=>{
+test('safe supply never does nothing at full health, shields and energy: overflow pays durable in-run XP',()=>{
   const seen=new Set();
   for(let seed=1;seed<=50;seed++){
     const w=world(seed);firstFork(w);w.player.hp=w.player.maxHp;w.player.shield=3;w.player.energy=w.player.maxEnergy;w.leaks=0;
-    const card=runs.routeOptions(w)[0]; assert.match(card.desc,/容额 \+1/);seen.add(card.title);
+    const card=runs.routeOptions(w)[0]; assert.match(card.desc,/经验/);seen.add(card.title);
     assert.equal(runs.chooseRoute(w,'safe'),true);
-    assert.equal(w.maxLeaks,9); assert.equal(w.player.shield,3); assert.match(w.run.routes[0].reward,/容额 \+1/);
+    assert.equal(w.maxLeaks,8); assert.equal(w.player.shield,3); assert.ok(gainedXP(w)); assert.match(w.run.routes[0].reward,/经验/);
   }
   assert.equal(seen.size,2);
 });
@@ -65,8 +67,8 @@ test('risk sites actually pay distinct run-only rewards once; zero reward if los
       w.phase='lost';assert.equal(runs.onClear(w),'');assert.equal(w.score,0);assert.match(runs.summary(w).route,/未兑现/);
       w.phase='playing';assert.ok(runs.onClear(w));assert.equal(w.score,650+(extraLeak===0?300:0));assert.equal(w.run.routes[0].settled,true);
       if (card.title==='封锁船坞') assert.deepEqual([w.player.maxHp,w.player.hp],[4,3]);
-      else if (card.title==='过载电站') assert.deepEqual([w.player.energy,w.player.shield],[100,2]);
-      else assert.deepEqual([w.maxLeaks,w.leaks],[11,extraLeak]);
+      else if (card.title==='过载电站') {assert.equal(w.player.shield,2);assert.ok(gainedXP(w));}
+      else {assert.ok(w.run.pendingLevels>0);assert.equal(w.leaks,1+extraLeak);}
       const once=JSON.stringify(w);assert.equal(runs.onClear(w),'');assert.equal(JSON.stringify(w),once);
     }
   }

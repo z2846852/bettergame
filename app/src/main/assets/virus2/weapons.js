@@ -12,7 +12,13 @@
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
   const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
   const alive = e => e && e.hp > 0 && !e.dead && !e.remove && !e.removed;
-  const onField = (w, e) => alive(e) && e.y >= finite(e.r, 15) * .55 && e.y <= finite(w.h, 800) + finite(e.r, 15) && e.x >= -finite(e.r, 15) && e.x <= finite(w.w, 480) + finite(e.r, 15);
+  // Do not spend a charge or award a kill for a spawn just outside the camera.
+  function survivorTargetVisible(w,e){
+    if(!alive(e))return false;
+    const pad=Math.max(1,finite(e.r,15)*.55);
+    return e.x>=pad&&e.x<=finite(w.w,480)-pad&&e.y>=pad&&e.y<=finite(w.h,800)-pad;
+  }
+  const onField = (w, e) => w.run ? survivorTargetVisible(w,e) : alive(e) && e.y >= finite(e.r, 15) * .55 && e.y <= finite(w.h, 800) + finite(e.r, 15) && e.x >= -finite(e.r, 15) && e.x <= finite(w.w, 480) + finite(e.r, 15);
   const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
   function emit(w, type, x, y, kind, value) {
     if (typeof w.emit === 'function') w.emit(type, x, y, kind, value);
@@ -28,7 +34,7 @@
     p.fireRate = clamp(finite(p.fireRate, 9), 1, 18);
     p.maxEnergy = Math.max(1, finite(p.maxEnergy, 100));
     p.energy = clamp(finite(p.energy, 60), 0, p.maxEnergy);
-    if (!VALID.has(p.weapon)) p.weapon = 'ricochet';
+    if (!(w.run ? SURVIVOR.weapons.some(x=>x.id===p.weapon) : VALID.has(p.weapon))) p.weapon = 'ricochet';
     if (!Array.isArray(w.weaponFx)) w.weaponFx = [];
     if (!w._v2Weapons) {
       w._v2Weapons = {
@@ -47,9 +53,9 @@
     return w._v2Weapons;
   }
   function enemyKey(e, i) { return e.id == null ? e : e.id; }
-  function damage(w, e, amount, kind) {
+  function damage(w, e, amount, kind, meta) {
     if (!alive(e) || !(amount > 0)) return;
-    w.damageEnemy(e, amount, kind);
+    w.damageEnemy(e, amount, kind, meta);
   }
   function target(w) {
     const p = w.player;
@@ -99,9 +105,9 @@
     if (boosted) fx(w, 'bank', 'ricochet', w.player.x, w.player.y - 16, 45, .32);
     s.sequence++;
   }
-  function bestCluster(w, radius, allowBehind) {
+  function bestCluster(w, radius, allowBehind, reach=Infinity) {
     const p = w.player;
-    const list = (w.enemies || []).filter(e => onField(w, e) && (allowBehind || e.y < p.y - 28));
+    const list = (w.enemies || []).filter(e => onField(w, e) && dist2(p,e)<=reach*reach && (allowBehind || e.y < p.y - 28));
     if (!list.length) return null;
     let best = null, value = -Infinity;
     // Fixed number of candidate centers in a dense horde: O(N), not O(N squared).
@@ -210,6 +216,7 @@
     if (!w || !w.player || (w.phase && w.phase !== 'playing')) return;
     const dt = clamp(finite(delta, 0), 0, .1);
     if (dt <= 0) return;
+    if(w.run && V2.runs && V2.runs.armory){survivorStep(w,dt);return;}
     const s = setup(w), p = w.player;
     if (s.lastWave !== w.wave) {
       s.lastWave = w.wave; s.fireTimer = 0; s.secondaryTimer = .2;
@@ -250,10 +257,12 @@
     if (!b || b.v2Weapon !== 'ricochet' || b.team !== 'player' || b.life <= 0) return;
     const r = finite(b.r, 5), width = finite(w.w, 480);
     const left = b.x <= r && b.vx < 0, right = b.x >= width - r && b.vx > 0;
-    if (!left && !right) return;
+    const upper=b.survivorBank && b.y<=r && b.vy<0, lower=b.survivorBank && b.y>=w.h-r && b.vy>0;
+    if (!left && !right && !upper && !lower) return;
     if (!(b.wallBounces > 0)) { b.life = 0; return; }
-    b.x = left ? r : width - r;
-    b.vx *= -1;
+    if(left||right){b.x=left?r:width-r;b.vx*=-1;}
+    if(upper||lower){b.y=upper?r:w.h-r;b.vy*=-1;}
+    splitPrism(w,b);
     b.wallBounces--;
     b.damage = Math.min(b.damage * 1.18, finite(b.bankBaseDamage, b.damage) * 1.65);
     if (!Array.isArray(w.weaponFx)) w.weaponFx = [];
@@ -334,6 +343,7 @@
   }
   function onHit(w, b, e) {
     if(!b||!e) return;
+    if(b.prismSplit)splitPrism(w,b);
     if (b.v2Weapon === 'ricochet') emit(w,'bank-hit',e.x,e.y,'ricochet',b.damage);
     if(e.invulnerable||(!b.relay&&!b.fuse)) return;
     const s=setup(w);
@@ -354,6 +364,240 @@
       if(points.length>1) fx(w,'relay','ricochet',e.x,e.y,8,.2,{points});
     }
   }
+
+  // The survivor armory is run-local. The handbook, selection screen and engine
+  // share stable IDs; the campaign's original three loadouts stay separate.
+  const SURVIVOR = Object.freeze({
+    weapons: [
+      ['ricochet','折光飞梭','近距离锁定目标，飞梭可穿透并在场边反弹。','万花镜','飞梭首次命中或撞墙，向三面分裂。','#ffc56a'],
+      ['orbit','月轮刃环','月刃绕身切割；沿敌群边缘走能连续命中。','双月食','近侧刃环之外再生一圈反转月刃。','#65f0cb'],
+      ['implosion','引力种子','在射程内最密处种下奇点，牵引、坍缩并灼烧。','二重天井','坍缩后在同一位置再次牵引并引爆。','#b99aff'],
+      ['arc','跃迁电弧','电弧沿相邻目标跳跃并感电；四阶起有延时余击。','分叉风暴','闪电从首目标分叉；新支路避开已命中的敌人。','#80d9ff'],
+      ['lance','极光刻线','对齐射程内的敌人，两段光束先后贯穿，第二段施加破甲。','十字天光','主光束贯穿后，命中点横向再开一道双向切线。','#ff96cd'],
+      ['nova','潮汐震环','向外发出冰潮，击退并减速靠近的普通敌人。','回流潮','第一道冲击环扩散到边界后，反向回扫一次。','#ff987c']
+    ].map(([id,title,desc,evolution,evolutionDesc,color])=>Object.freeze({id,title,desc,evolution,evolutionDesc,color,maxRank:5})),
+    secondary: [
+      ['needle','追星针','自动追瞄最近目标，单发快、空窗短。','#e1efff'],
+      ['drone','伴飞萤','左右交替发射会转向的萤火弹。','#91ffcb'],
+      ['mine','落星雷','在阵前敌群埋雷，短暂预警后爆破。','#ffd78f']
+    ].map(([id,title,desc,color])=>Object.freeze({id,title,desc,color,maxRank:3}))
+  });
+  const SV_PERIOD={ricochet:.41,orbit:.18,implosion:1.70,arc:.93,lance:1.38,nova:1.70};
+  const SV_REACH={ricochet:224,orbit:135,implosion:208,arc:204,lance:254,nova:156};
+  // Range and visible simulation are separate: a visible spawn beyond this radius
+  // remains a moving threat until the player closes the gap. Area widens a build
+  // but never upgrades seeking into global targeting.
+  function reachFor(id,rank,st){
+    return (SV_REACH[id]||205)*(1+.018*(rank-1))*Math.min(1.18,1+(st.area-1)*.22);
+  }
+  function shot(w,x,y,a,speed,kind,amount,extra){
+    return w.spawnBullet(Object.assign({x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
+      kind,team:'player',damage:amount,r:4,life:1.75},extra));
+  }
+  function splitPrism(w,b){
+    if(!b.prismSplit)return;
+    b.prismSplit=false;
+    // No recursive fragments, even on a wall hit followed by an enemy hit.
+    const a=Math.atan2(b.vy,b.vx);
+    for(const shift of [-.92,0,.92])shot(w,b.x,b.y,a+shift,560,'shard',b.damage*.58,{life:.47,r:3.3,pierce:1,hitMeta:{element:'fracture'}});
+    fx(w,'bank','ricochet',b.x,b.y,23,.16);
+  }
+  function armCombat(w) {
+    return w._survivorWeapons || (w._survivorWeapons={clock:0,cd:Object.create(null),
+      side:0,sideCount:0,autoLock:0,fields:[],blades:[],pending:[]});
+  }
+  function drawChain(w,s,first,length,range,amount,seen,origin,echo){
+    const points=[[origin.x,origin.y]]; let e=first;
+    for(let i=0;e&&i<length;i++){
+      seen.push(e);points.push([e.x,e.y]);
+      const hit=amount*Math.max(.65,1-i*.08);
+      damage(w,e,hit*(echo?.77:1),'arc',{element:'shock',strike:1,series:echo?2:1});
+      if(echo&&alive(e)&&s.pending.length<36)
+        s.pending.push({type:'spark',left:.12+i*.018,target:e,power:hit*.29});
+      if(i+1<length)e=closest(w,e.x,e.y,seen,range);
+    }
+    if(points.length>1)fx(w,'relay','arc',origin.x,origin.y,4,.19,{points});
+  }
+  function beam(w,origin,ux,uy,min,max,width,amount,stage=1){
+    for(const e of w.enemies){
+      if(!onField(w,e))continue;
+      const dx=e.x-origin.x,dy=e.y-origin.y,proj=dx*ux+dy*uy;
+      if(proj<min-e.r||proj>max+e.r||Math.abs(dx*uy-dy*ux)>width+e.r)continue;
+      damage(w,e,amount,'lance',{element:stage>1?'fracture':undefined,strike:stage,series:2});
+    }
+    fx(w,'relay','lance',origin.x,origin.y,width,.25,
+      {points:[[origin.x+ux*min,origin.y+uy*min],[origin.x+ux*max,origin.y+uy*max]]});
+  }
+  function makeField(s,type,at,r,amount,life,extra){
+    if(s.fields.length>=48)return;
+    s.fields.push(Object.assign({type,x:at.x,y:at.y,r,amount,life,age:0},extra||{}));
+  }
+  function mainAttack(w,s,id,rank,t,st,charged){
+    const p=w.player, m=rank>=5, a=Math.atan2(t.y-p.y,t.x-p.x), boost=charged?1.4:1;
+    const dmg=p.damage*st.damage*(1+.13*(rank-1))*boost, size=Math.min(1.55,st.area)*(charged?1.12:1);
+    if(id==='ricochet'){
+      const angles=rank>=3?[-.15,0,.15]:[0];
+      for(const shift of angles)shot(w,p.x,p.y,a+shift,720,'ricochet',dmg*1.18,
+        {r:5*size,life:Math.min(1.45,.78*st.duration+rank*.05),pierce:rank>=2?2:1,v2Weapon:'ricochet',survivorBank:true,
+          wallBounces:1+rank,bankBaseDamage:dmg*1.18,prismSplit:m});
+    } else if(id==='orbit'){
+      // The blades are anchored to the player, never to a remote enemy.
+      const n=rank>=3?4:rank>=2?3:2;
+      s.blades=[];
+      function ring(radius,count,angle,reverse){
+        for(let i=0;i<count;i++){
+          const heading=angle+i*TAU/count;
+          s.blades.push({x:p.x+Math.cos(heading)*radius,y:p.y+Math.sin(heading)*radius,heading,radius,reverse});
+        }
+      }
+      ring((52+rank*4)*size,n,s.clock*5,false);
+      if(m)ring(112*size,4,-s.clock*3.7,true);
+      for(const e of w.enemies){
+        if(!onField(w,e))continue;
+        const r=finite(e.r,15)+(rank>=4?26:20)*size;
+        if(s.blades.some(b=>dist2(b,e)<=r*r)){
+          damage(w,e,dmg*1.34,'orbit');emit(w,'slice',e.x,e.y,'orbit',1);
+        }
+      }
+    } else if(id==='implosion'){
+      const radius=(63+rank*5)*size, at=bestCluster(w,radius*.88,true,reachFor(id,rank,st))||t;
+      makeField(s,'gravity',at,radius,dmg*2.75,.46*st.duration,{echo:m});
+    } else if(id==='arc'){
+      const seen=[],reach=Math.min(132,(76+rank*5)*size);
+      drawChain(w,s,t,rank>=3?4:rank>=2?3:2,reach,dmg*1.28,seen,p,rank>=4);
+      if(m){
+        const branch=closest(w,t.x,t.y,seen,reach*1.55);
+        if(branch)drawChain(w,s,branch,4,reach*1.1,dmg*1.09,seen,t,true);
+      }
+    } else if(id==='lance'){
+      const ux=Math.cos(a),uy=Math.sin(a),widen=(9+rank*.85)*size, span=reachFor(id,rank,st)+55;
+      const start={x:p.x,y:p.y};
+      beam(w,start,ux,uy,0,span,widen,dmg*.91);
+      // Replay the *actual line* 130ms later, not bonus text or mark-and-forget
+      // damage. Enemies can enter or leave it and only actual impacts are counted.
+      if(s.pending.length<36)s.pending.push({type:'beam',left:.13,origin:start,ux,uy,min:0,max:span,width:widen,amount:dmg*1.02});
+      if(m&&s.pending.length<36)s.pending.push({type:'beam',left:.22,origin:{x:t.x,y:t.y},
+        ux:-uy,uy:ux,min:-span*.56,max:span*.56,width:widen*.86,amount:dmg*1.28});
+    } else if(id==='nova'){
+      makeField(s,'wave',p,(108+rank*11)*size,dmg*2,.46*st.duration,{seen:new Set(),returning:false,echo:m});
+    }
+    if(id!=='orbit')emit(w,'fire',p.x,p.y,id,rank);
+  }
+  function animateFields(w,s,dt){
+    // Children are scheduled after this tick; a long frame cannot double-detonate them.
+    const next=[];
+    for(const f of s.fields){
+      const old=f.age;f.age=Math.min(f.life,old+dt);
+      if(f.type==='wave'){
+        const prev=f.r*(f.returning?1-old/f.life:old/f.life);
+        const now=f.r*(f.returning?1-f.age/f.life:f.age/f.life);
+        fx(w,'pulse-wave','nova',f.x,f.y,Math.max(3,now),Math.min(.09,dt*1.1),{returning:f.returning});
+        for(const e of w.enemies){
+          if(!onField(w,e)||f.seen.has(e))continue;
+          const dx=e.x-f.x,dy=e.y-f.y,d=Math.hypot(dx,dy);
+          if(d>Math.max(prev,now)+e.r||d<Math.min(prev,now)-e.r)continue;
+          f.seen.add(e);damage(w,e,f.amount,'nova',{element:'frost',strike:f.returning?2:1,series:f.echo||f.returning?2:1});
+          if(!e.boss&&e.type!=='queen'&&d>1&&!f.returning){e.x=clamp(e.x+dx/d*14,0,w.w);e.y=clamp(e.y+dy/d*14,0,w.h);}
+        }
+        if(f.age===f.life&&f.echo)
+          next.push({...f,age:0,returning:true,seen:new Set(),echo:false,amount:f.amount*.85});
+      } else {
+        const isMine=f.type==='mine', pull=isMine?0:113;
+        fx(w,'seed',isMine?'mine':'implosion',f.x,f.y,f.r,Math.min(.09,dt*1.1),{progress:f.age/f.life,boosted:!!f.echo});
+        for(const e of w.enemies){
+          if(!onField(w,e))continue;
+          const dx=f.x-e.x,dy=f.y-e.y,d=Math.hypot(dx,dy);
+          if(d>f.r+e.r)continue;
+          if(pull&&d>3&&!e.boss&&e.type!=='queen'){
+            const move=Math.min(d-3,Math.max(0,1-d/(f.r+e.r))*pull*dt);
+            e.x+=dx/d*move;e.y+=dy/d*move;
+          }
+          if(f.age===f.life)damage(w,e,f.amount,isMine?'mine':'implosion',{element:'fire'});
+        }
+        if(f.age===f.life){
+          fx(w,'implosion',isMine?'mine':'implosion',f.x,f.y,f.r,.29,{boosted:!!f.echo});
+          emit(w,'burst',f.x,f.y,isMine?'mine':'implosion',f.r);
+          if(f.echo)next.push({...f,age:0,life:.36,echo:false,r:f.r*1.18,amount:f.amount*.80});
+        }
+      }
+      if(f.age<f.life)next.push(f);
+    }
+    s.fields=next;
+  }
+  function sideAttack(w,s,side,t,st){
+    const p=w.player,rank=clamp(finite(side.rank,1),1,3),a=Math.atan2(t.y-p.y,t.x-p.x);
+    const dmg=p.damage*st.damage*st.secondaryPower*(1+.20*(rank-1));
+    if(side.id==='mine'){
+      const at=bestCluster(w,65*st.area,true,206)||t;
+      makeField(s,'mine',at,(59+rank*7)*st.area,2.2*dmg,.30*st.duration);
+      return 1.46-.12*rank;
+    }
+    if(side.id==='drone'){
+      const offset=(s.sideCount%2?1:-1)*21;
+      for(let i=0;i<(rank>=3?2:1);i++)shot(w,p.x+offset,p.y+3,a+(i?-.25:.25),470,'drone',1.34*dmg,
+        {r:5,homing:3+rank,life:Math.min(1.15,.72*st.duration),pierce:rank>=2?1:0});
+      return .62;
+    }
+    shot(w,p.x,p.y,a,840,'needle',.63*dmg,{r:3.5,pierce:rank-1,life:.50});
+    return .34-rank*.035;
+  }
+  function survivorStep(w,dt){
+    // Give the already populated opening a few actual frames on screen before
+    // instant beams and chains land. No fade-in, no offscreen spawn waiting.
+    if(finite(w.stageTime,1)<.16)return;
+    const s=armCombat(w),p=w.player,arm=V2.runs.armory(w);
+    const st=V2.runs.stats(w);
+    s.clock+=dt;s.autoLock=Math.max(0,s.autoLock-dt);
+    p.energy=clamp(p.energy+dt*9,0,p.maxEnergy);
+    // Keep transient effects bounded under 120Hz updates; the beam/ring duration
+    // remains real-time. Orbit blade positions interpolate even between hit tests.
+    for(let i=w.weaponFx.length-1;i>=0;i--){
+      const f=w.weaponFx[i];f.life-=dt;
+      if(f.life<=0||f.type==='seed'||f.type==='pulse-wave'||f.type==='orbit')w.weaponFx.splice(i,1);
+    }
+    const orbit=arm.weapons.orbit;
+    if(orbit){
+      const n=orbit>=3?4:orbit>=2?3:2;
+      for(let i=0;i<n+(orbit>=5?4:0);i++){
+        const outer=i>=n,a=outer?-s.clock*3.7+(i-n)*TAU/4:s.clock*5+i*TAU/n,r=(outer?112:52+orbit*4)*Math.min(1.55,st.area);
+        fx(w,'orbit','orbit',p.x+Math.cos(a)*r,p.y+Math.sin(a)*r,outer?10:8,dt*1.05,{angle:a,boosted:outer});
+      }
+    }
+    let t,checked=false;
+    function nearest(){if(!checked||(t&&!onField(w,t))){t=closest(w,p.x,p.y,[],Infinity);checked=true;}return t;}
+    for(const weapon of SURVIVOR.weapons){
+      const id=weapon.id,rank=arm.weapons[id]||0;if(!rank)continue;
+      s.cd[id]=finite(s.cd[id],0)-dt;if(s.cd[id]>0)continue;
+      if(!nearest()||dist2(p,t)>reachFor(id,rank,st)**2){s.cd[id]=.075;continue;}
+      mainAttack(w,s,id,rank,t,st,false);
+      s.cd[id]+=SV_PERIOD[id]*(id==='lance'&&rank<=2?.88:1)*st.cooldown*(1-(rank-1)*.04);
+    }
+    s.side-=dt;
+    if(s.side<=0){
+      if(nearest() && dist2(p,t)<=205**2){s.sideCount++;s.side=sideAttack(w,s,arm.secondary||{id:'needle',rank:1},t,st)*st.cooldown;}
+      else s.side=.075;
+    }
+    if(p.energy>=p.maxEnergy&&s.autoLock<=0&&nearest()&&dist2(p,t)<=244**2){
+      const id=arm.weapons[p.weapon]?p.weapon:SURVIVOR.weapons.find(it=>arm.weapons[it.id])?.id;
+      if(id){
+        if(dist2(p,t)<=reachFor(id,arm.weapons[id],st)**2)mainAttack(w,s,id,arm.weapons[id],t,st,true);
+        // Also release a readable outward pulse so the charged orbit has a
+        // distinct ranged payoff; do not consume a full meter on an empty screen.
+        makeField(s,'wave',p,Math.min(241,196*st.area),p.damage*1.55*st.damage,.38,{seen:new Set()});
+        emit(w,'skill',p.x,p.y,id,1);p.energy=0;s.autoLock=2.5;
+      }
+    }
+    for(let i=s.pending.length-1;i>=0;i--){
+      const q=s.pending[i];q.left-=dt;if(q.left>0)continue;s.pending.splice(i,1);
+      if(q.type==='beam')beam(w,q.origin,q.ux,q.uy,q.min,q.max,q.width,q.amount,2);
+      else if(q.type==='spark'&&onField(w,q.target)&&w.enemies.includes(q.target)){
+        const e=q.target;damage(w,e,q.power,'arc',{element:'shock',strike:2,series:2});
+        fx(w,'relay','arc',e.x,e.y,3,.12,{points:[[e.x-10,e.y-4],[e.x,e.y],[e.x+7,e.y+6]]});
+      }
+    }
+    animateFields(w,s,dt);
+  }
+
   function draftRandom(seed) {
     return function(){
       let v=seed=(seed+0x6d2b79f5)>>>0;
@@ -390,6 +634,7 @@
     return {id,title:data[0],desc:data[1],tag:data[2],synergy:''};
   }
   function selection(w) {
+    if(w.run && V2.runs && V2.runs.choices)return V2.runs.choices(w);
     const s=setup(w), p=w.player;
     const key=[w.level,w.wave,s.upgrades,p.weapon].join(':');
     if(s.selectionKey===key&&s.selection)return s.selection.map(x=>({...x}));
@@ -428,6 +673,7 @@
   }
   function apply(w, id) {
     if (!w || !w.player || typeof id !== 'string') return false;
+    if(w.run && V2.runs && V2.runs.apply)return V2.runs.apply(w,id);
     const s = setup(w), p = w.player;
     let changed = false;
     const previousTitle = id==='weapon-up' ? card(w,s,id).title : '';
@@ -459,10 +705,11 @@
     return true;
   }
   V2.weapons = { init:setup, update, choices: selection, apply, updateBullet, onHit,
-    loadouts: LOADOUTS,
+    loadouts: LOADOUTS, survivorCatalog:SURVIVOR, survivorTargetVisible,
     // Read-only handbook built from the same data as live drafts; callers receive copies.
     guide() { return RECIPES.map(r=>({name:r.name,parts:r.ids.map(id=>PARTS[id][0]),effect:r.effect})); },
     info(w) {
+      if(w.run && V2.runs && V2.runs.buildInfo)return V2.runs.buildInfo(w);
       const s=setup(w), id=w.player.weapon, completed=RECIPES.filter(r=>activeRecipe(s,r));
       const bonuses=Object.keys(PARTS).filter(k=>owned(s,k)).map(k=>PARTS[k][0]);
       if(s.damageRank)bonuses.push('高能弹芯 ×'+s.damageRank);

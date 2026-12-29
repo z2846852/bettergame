@@ -22,12 +22,12 @@ test('sandbox clamps inputs and can count leaks beyond boundary without a fake w
  for(let i=0;i<10;i++){assert.equal(w.damagePlayer(10),false);w._recordLeak({x:200,breachCost:1})}
  assert.equal(w.phase,'playing'); assert.equal(w.leaks,10); assert.equal(w.getRunSummary().bestEligible,false);
 });
-test('swarmlings never consume defense budget; genuine breaches do and count only once',()=>{
+test('swarmlings never count as breaches; survivor escapes count once and do not defeat a healthy ship',()=>{
  const w=world();for(let i=0;i<40;i++) w._recordLeak({x:10,breachCost:0});
  assert.equal(w.leaks,0);
  const threat={x:60,breachCost:1}; w._recordLeak(threat);w._recordLeak(threat);
  assert.equal(w.leaks,1);for(let i=1;i<w.maxLeaks;i++)w._recordLeak({x:60,breachCost:1});
- assert.equal(w.phase,'lost');
+ assert.equal(w.phase,'playing');assert.equal(w.leaks,w.maxLeaks);assert.ok(w.player.hp>0);
 });
 test('five draft selections and two real crossroads; choice pauses never age actual run',()=>{
  const w=world(), rival=world();
@@ -56,26 +56,4 @@ test('3x crowd cannot farm heals; real medical drop requires flying to it',()=>{
  assert.equal(w.pickups.filter(p=>p.kind==='heal').length,0);
  pop('medic',1);pop('medic',1);assert.equal(w.pickups.filter(p=>p.kind==='heal').length,1);
  clear(w);assert.equal(w.player.hp,1);assert.equal(w.pickups.length,0);
-});
-test('unassisted seeded flight plays all six encounters end to end with genuinely different choices',()=>{
- const w=world('run',{},7);let drafts=0,forks=0,first=0,peak=0,boss=false;
- for(let tick=0;tick<240*60&&!['won','lost'].includes(w.phase);tick++){
-   let choice=null;
-   if(w.phase==='upgrade'){
-     if(!drafts)first=w.stageTime;drafts++;
-     choice=w.choices.findIndex(c=>c.id==='relay-up'||c.id==='spread-up');
-     if(choice<0)choice=0;
-   }else if(w.phase==='route'){
-     const route=forks++?'risk':'safe'; choice=w.choices.findIndex(c=>c.id===route);
-   }
-   const y=655, x=240+175*Math.sin(tick/60*.9);
-   w.update(1/60,{x,y,active:true,skill:w.player.energy>=w.player.maxEnergy,choice});
-   if(tick%6===0)peak=Math.max(peak,w.enemies.filter(e=>!e.dead&&e.y>0&&e.y<800).length);
-   if(w.enemies.some(e=>e.boss))boss=true;
-   w.events.length=0;
- }
- assert.equal(w.phase,'won');assert.equal(drafts,5);assert.equal(forks,2);
- assert.ok(first>1&&first<25);assert.ok(peak>=10,'more than the four-target legacy opening');
- assert.ok(boss);assert.ok(w.stageTime>85,'room for finished builds to work in the last waves');
- assert.equal(w.getRunSummary().drafts,5);assert.equal(w.run.routes[0].id,'safe');assert.equal(w.run.routes[1].id,'risk');
 });

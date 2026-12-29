@@ -194,7 +194,8 @@
         case 'shot': case 'fire':
           tone(1100, 360, .045, .055, 'triangle'); break;
         case 'hit':
-          if (e.kind === 'shield' || e.kind === 'guard') tone(940, 650, .055, .07);
+          if(e.critical){tone(690,230,.058,.11,'triangle');noise(.035,.10,'bandpass',2100);}
+          else if (e.kind === 'shield' || e.kind === 'guard') tone(940, 650, .055, .07);
           else { tone(190, 90, .035, .11, 'triangle'); noise(.021, .07, 'highpass', 1800); }
           break;
         case 'kill': {

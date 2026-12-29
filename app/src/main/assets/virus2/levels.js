@@ -252,7 +252,7 @@
     const occupied=(w.enemies || []).filter(a=>live(a) && a.guardBy===e.id && a.shield>0).length;
     const targets=allies(w,e,135).filter(a=>a.type!=='bulwark' && a.type!=='queen' && a.guardBy==null)
       .sort((a,b)=>Math.hypot(a.x-e.x,a.y-e.y)-Math.hypot(b.x-e.x,b.y-e.y)).slice(0,Math.max(0,2-occupied));
-    for(const a of targets) { a.shield=Math.max(finite(a.shield,0),Math.round(20+Math.min(10,(w.level||1)*0.6))); a.guardBy=e.id; }
+    for(const a of targets) { a.shield=Math.max(finite(a.shield,0),(a.hpScale||1)*Math.round(20+Math.min(10,(w.level||1)*0.6))); a.guardBy=e.id; }
     if(targets.length) { e.phase='support'; emit(w,'shield',e,'bulwark',targets.length); }
   }
   function updateMedic(w,e,s,dt) {
@@ -262,7 +262,7 @@
       if(s.charge<=0) {
         const targets=allies(w,e,135).filter(a=>a.type!=='medic' && a.type!=='queen' && a.hp<a.maxHp)
           .sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp).slice(0,3);
-        for(const a of targets) a.hp=Math.min(a.maxHp,a.hp+Math.min(a.maxHp*0.18,18+Math.min(12,w.level||1)));
+        for(const a of targets) a.hp=Math.min(a.maxHp,a.hp+Math.min(a.maxHp*0.18,(a.hpScale||1)*(18+Math.min(12,w.level||1))));
         if(targets.length) emit(w,'heal',e,'medic',targets.length);
         e.phase='approach';
       }
@@ -329,10 +329,110 @@
       s.cooldown-=dt; if(s.cooldown<=0) beginQueen(w,e,s);
     }
   }
+
+  function escortRetreat(w,e,s,dt) {
+    // Never silently evaporate a pack in view. After its pass, it peels away
+    // to the nearest exterior edge; retiring enemies grant no kill/XP.
+    if(!s.outward){
+      const gaps=[e.x,480-e.x,e.y,800-e.y];
+      const side=gaps.indexOf(Math.min(...gaps));
+      s.outward=[[-1,0],[1,0],[0,-1],[0,1]][side];
+      clearTelegraph(e);e.phase='retreat';if(e.type==='bulwark')unlinkShields(w,e);
+    }
+    e.x+=s.outward[0]*156*dt;e.y+=s.outward[1]*156*dt;
+    if(e.x< -e.r || e.x>480+e.r || e.y< -e.r || e.y>800+e.r)e.remove=true;
+  }
+  function survivorChase(w,e,s,dt){
+    const p=w.player || {x:240,y:574},dx=p.x-e.x,dy=p.y-e.y;
+    const length=Math.hypot(dx,dy)||1,ux=dx/length,uy=dy/length;
+    // A small tangential component keeps lines from collapsing immediately
+    // into one pixel. No all-pairs flocking; per-tick work is constant.
+    const sway=Math.sin(s.age*1.25+finite(e.phaseOffset,e.id))*.24;
+    const slow=(e.slowUntil||0)>w.stageTime?finite(e.slow,1):1;
+    const step=Math.min(length,dt*e.speed*slow);
+    e.x+=(ux-uy*sway)*step;e.y+=(uy+ux*sway)*step;
+  }
+  function survivorElite(w,e,s,dt){
+    if(s.mode==='approach'){
+      e.y=Math.min(202,e.y+108*dt);
+      if(e.y>=202){s.mode='patrol';s.cooldown=1.1;emit(w,'eliteEnter',e,e.type,1);}
+      return;
+    }
+    if(s.mode==='mark'){
+      s.charge-=dt;syncTelegraph(e,s);
+      if(s.charge<=0){
+        const angle=Math.atan2(e.aimX-e.x,e.aimY-e.y),wide=e.type==='prism',count=wide?5:3;
+        for(let i=0;i<count;i++)shoot(w,e, angle+(i-(count-1)/2)*(wide?.21:.27),wide?170:144,'prism');
+        emit(w,'attack',e,'elite',count);clearTelegraph(e);s.mode='patrol';e.phase='recover';
+        s.cooldown=wide?2.8:3.7;
+      }
+      return;
+    }
+    e.x+=Math.cos(s.age*.70)*dt*(e.type==='prism'?77:47);
+    e.x=clamp(e.x,55,425);
+    s.cooldown-=dt;s.shieldTimer-=dt;
+    if(e.type==='bulwark' && s.shieldTimer<=0){
+      s.shieldTimer=4.0;
+      const linked=[];
+      for(const a of w.enemies||[]){
+        if(!live(a)||a===e||a.type==='queen'||a.elite)continue;
+        const near=(a.x-e.x)**2+(a.y-e.y)**2<=130**2;
+        if(a.guardBy===e.id){if(!near){a.shield=0;delete a.guardBy;}else if(a.shield>0)linked.push(a);}
+      }
+      if(linked.length<2){
+        const targets=allies(w,e,125).filter(a=>a.guardBy==null&&a.type!=='queen'&&!a.elite).slice(0,2-linked.length);
+        for(const a of targets){a.guardBy=e.id;a.shield=12*(a.hpScale||1);}
+        if(targets.length)emit(w,'shield',e,'bulwark',targets.length);
+      }
+    }
+    if(s.cooldown<=0){
+      const p=w.player||{x:240,y:574};s.mode='mark';beginAim(w,e,s,1.0,'elite');
+      e.aimY=p.y;e.telegraph.toY=p.y; // preserve the locked aim even above the elite.
+    }
+  }
+
+  function survivorSniper(w,e,s,dt){
+    if(s.mode==='approach'){
+      e.y+=112*dt;
+      if(e.y>=105){s.mode='wait';s.cooldown=.24;}
+      return;
+    }
+    if(s.mode==='mark'){
+      s.charge-=dt;syncTelegraph(e,s);
+      if(s.charge<=0) {
+        const a=Math.atan2(e.aimX-e.x,e.aimY-e.y);shoot(w,e,a,286,'patrol');
+        clearTelegraph(e);emit(w,'attack',e,'patrol',1);
+        s.mode='wait';s.cooldown=3.0;e.phase='recover';
+      }
+      return;
+    }
+    s.cooldown-=dt;
+    if(s.cooldown<=0&&w.player){s.mode='mark';beginAim(w,e,s,1.0,'patrol');
+      e.aimY=w.player.y;e.telegraph.toY=e.aimY;}
+  }
+
+  function updateSurvivor(w,e,s,dt) {
+    // Side/rear entrants must not materialise directly on a player hugging
+    // that exact border. Move the entire nearby cluster to the opposite edge.
+    if(!s.checkedEntry){
+      s.checkedEntry=true;const p=w.player;
+      if(p&&!e.opening&&!e.boss&&!e.elite&&(p.x-e.x)**2+(p.y-e.y)**2<110**2){
+        if(e.x<82||e.x>398)e.x=480-e.x;else e.y=e.y<400?762:28;
+        s.baseX=e.x;
+      }
+    }
+    if(e.elite){survivorElite(w,e,s,dt);return true;}
+    if(!e.boss&&s.age>finite(e.ttl,26)){escortRetreat(w,e,s,dt);return true;}
+    if(e.survivorSniper){survivorSniper(w,e,s,dt);return true;}
+    if(e.type==='drift'||e.type==='mote'||e.type==='volatile'){survivorChase(w,e,s,dt);return true;}
+    return false; // Reuse authored support, marksman, courier and queen behaviour.
+  }
+
   function updateEnemy(w,e,dt) {
     if(!e || e.dead || e.remove || finite(e.hp,1)<=0) return;
     dt=clamp(finite(dt,0),0,0.1); if(!dt) return;
     const s=start(w,e); s.age+=dt;
+    if(e.survivor && updateSurvivor(w,e,s,dt))return;
     switch(e.type) {
       case 'skate':updateSkate(w,e,s,dt);break;
       case 'drift':updateDrift(w,e,s,dt);break;
@@ -354,16 +454,21 @@
   function onDeath(w,e) {
     if(!e || e._v2DeathEffectDone) return; e._v2DeathEffectDone=true; clearTelegraph(e);
     if(e.type==='bulwark') {unlinkShields(w,e);emit(w,'shieldBreak',e,'bulwark',1);}
+    if(e.survivor && e.elite) {
+      emit(w,'eliteDown',e,e.type,1); if(w.spawnPickup)w.spawnPickup(e.x,e.y,'heal',1);
+    }
     if(e.type==='lantern') {
       // The visible pulse is local, not bullet immunity for the whole screen.
       for(const b of w.bullets||[]) if(b.team==='enemy'&&(b.x-e.x)**2+(b.y-e.y)**2<=155*155)b.dead=true;
       emit(w,'blast',e,'lantern',155);
       if(w.spawnPickup)w.spawnPickup(e.x,e.y,'energy',24);
+      if(e.medicalCourier && w.spawnPickup && w.player && w.player.hp<w.player.maxHp)w.spawnPickup(e.x,e.y,'heal',1);
     }
     if(e.type==='volatile') {
-      emit(w,'blast',e,'volatile',112);
-      const damage=42*(1+Math.min(17,(w.level||1)-1)*0.055);
-      for(const a of allies(w,e,112).slice()) if(live(a)) w.damageEnemy(a,damage,'chain');
+      const radius=e.survivor?78:112;
+      emit(w,'blast',e,'volatile',radius);
+      const damage=(e.survivor?21:42)*(1+Math.min(17,(w.level||1)-1)*0.055);
+      for(const a of allies(w,e,radius).slice()) if(live(a)) w.damageEnemy(a,damage,'chain');
     }
     if((e.type==='medic'||e.type==='bulwark') && w.spawnPickup) w.spawnPickup(e.x,e.y,'energy',8);
     if(e.type==='queen') {emit(w,'bossDown',e,'queen',1); if(w.spawnPickup)w.spawnPickup(e.x,e.y,'heal',1);}

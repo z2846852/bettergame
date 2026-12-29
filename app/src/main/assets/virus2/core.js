@@ -18,6 +18,17 @@
     return x * x + y * y;
   }
 
+  // Stable compaction avoids rebuilding three arrays per 120 Hz step.
+  function compact(items, keep) {
+    let dst = 0;
+    for (const item of items) if (keep(item)) items[dst++] = item;
+    items.length = dst;
+  }
+  const notDead = item => !item.dead;
+  const SURVIVOR_HP_UNIT = 100;
+  const STATUS_NAMES = Object.freeze({fire:'灼烧', frost:'减速', shock:'感电', fracture:'破甲'});
+  const STATUS_SECONDS = Object.freeze({fire:2.2, frost:1.35, shock:1.65, fracture:1.85});
+
   class World {
     constructor(level = 1, seed = 1, options = {}) {
       this.w = 480; this.h = 800;
@@ -57,7 +68,17 @@
       this._comboTime = 0; this._fallbackFire = 0;
       if (this.runMode !== 'classic') {
         if (!V2.runs || !V2.horde) throw new Error('未加载远征模块');
-        this.run = V2.runs.create(this.initialSeed, {sandbox: gm});
+        this.run = V2.runs.create(this.initialSeed, {sandbox: gm, unlocks: options.unlocks});
+        this.player.y = 574;
+        this.player.hpUnit = 100;
+        this.player.hp = this.player.maxHp = 480;
+        this.player.magnet = 94;
+        this.player.weapon = options.starter || options.weapon || 'ricochet';
+        this.xp = 0; this.xpNext = 1; this.runLevel = 1;
+        this._finalBossKilled = false; this.draftReason = '';
+        this.hitChain = 0; this.bestHitChain = 0; this._chainExpires = 0;
+        this._hitRng = (this.initialSeed ^ 0x85ebca6b) >>> 0 || 1;
+        if (V2.runs.armory) V2.runs.armory(this);
         this.maxLeaks = 8;
         this._stage = null;
         this.stageName = '裂隙远征';
@@ -97,7 +118,20 @@
         kind: kind || '', value: value === undefined ? 0 : value, time: this.time };
       this.events.push(event);
       // Unattended/headless worlds cannot accumulate an unbounded render queue.
-      if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
+      if (this.events.length > 256) {
+        // Dense barrages must not erase a level/boss cue. Reclaim in small
+        // batches for survivor instead of shifting the whole queue each hit.
+        if (!this.run) this.events.splice(0, this.events.length - 256);
+        else {
+          let drop=32, out=0;
+          for (const old of this.events) {
+            if (drop && (old.type==='hit' || old.type==='shot' || old.type==='pickup')) {drop--; continue;}
+            this.events[out++]=old;
+          }
+          this.events.length=out;
+          if (this.events.length>256) this.events.splice(0,this.events.length-256);
+        }
+      }
       return event;
     }
 
@@ -137,7 +171,9 @@
       e.y = num(y, -e.r - 8);
       e.startX = e.x; e.startY = e.y; e.bornAt = this.stageTime;
       e.age = 0; e.dead = false; e.remove = false;
-      e.shield = Math.max(0, num(e.shield, 0));
+      e.hpScale = this.run ? SURVIVOR_HP_UNIT : 1;
+      e.hp *= e.hpScale; e.maxHp = e.hp;
+      e.shield = Math.max(0, num(e.shield, 0)) * e.hpScale;
       this.enemies.push(e);
       return e;
     }
@@ -150,8 +186,16 @@
       return item;
     }
 
-    damageEnemy(e, amount, kind = 'pulse') {
-      if (!live(e) || this.phase !== 'playing' || e.y < e.r * 0.55) return 0;
+    _targetable(e) {
+      if (!live(e) || e.y < e.r * 0.55) return false;
+      return !this.run || !V2.weapons || !V2.weapons.survivorTargetVisible ||
+        V2.weapons.survivorTargetVisible(this, e);
+    }
+
+    // One unit conversion for EVERY survivor hit (shots, fields, rams and chains).
+    // Classic remains in its original units. Effects are actual HP/state changes.
+    damageEnemy(e, amount, kind = 'pulse', meta = null) {
+      if (this.phase !== 'playing' || !this._targetable(e)) return 0;
       amount = Math.max(0, num(amount, 0));
       if (!amount) return 0;
       if (e.invulnerable) {
@@ -160,16 +204,57 @@
         }
         return 0;
       }
+      let critical = false, multiplier = 1;
+      const element = meta && Object.prototype.hasOwnProperty.call(STATUS_NAMES, meta.element) ? meta.element : 'physical';
+      const dot = !!(meta && meta.dot);
+      if (this.run) {
+        const status = e.statuses || {};
+        if (status.fracture > this.stageTime) multiplier *= 1.22;
+        if (element === 'shock' && status.shock > this.stageTime) multiplier *= 1.28;
+        if (!dot && kind !== 'ram' && !(meta && meta.noCrit)) {
+          let x = this._hitRng; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this._hitRng = x >>> 0;
+          const chain = this._chainExpires > this.stageTime ? this.hitChain : 0;
+          const gearCrit = V2.runs.stats ? num(V2.runs.stats(this).critBonus, 0) : 0;
+          const chance = clamp(.12 + gearCrit + num(this.player.critChance, 0) + Math.min(.12, chain * .003), 0, .62);
+          critical = this._hitRng / 4294967296 < chance;
+          if (critical) multiplier *= 1.75 + .025 * Math.min(18, this.wave + this.runLevel * .35);
+        }
+        amount = Math.max(1, Math.round(amount * e.hpScale * multiplier));
+      }
       let absorbed = 0;
       if (num(e.shield, 0) > 0) {
         absorbed = Math.min(e.shield, amount); e.shield -= absorbed; amount -= absorbed;
-        this.emit('hit', e.x, e.y, 'shield', absorbed);
+        const ev = this.emit('hit', e.x, e.y, 'shield', absorbed);
+        if (this.run) Object.assign(ev, {amount:absorbed, critical, multiplier, element, status:null,
+          chain:this.hitChain, comboHit:this.hitChain, hp:e.hp, maxHp:e.maxHp, enemyId:e.id, absorbed:true});
         if (e.shield <= 0) this.emit('shield-break', e.x, e.y, e.type, 0);
       }
       const dealt = Math.min(e.hp, amount);
       if (dealt > 0) {
         e.hp -= dealt; e.flash = 0.09;
-        this.emit('hit', e.x, e.y, kind, dealt);
+        const ev = this.emit('hit', e.x, e.y, kind, dealt);
+        if (this.run) {
+          if (V2.runs.onGearHit) V2.runs.onGearHit(this, dealt);
+          this.hitChain = this._chainExpires > this.stageTime ? this.hitChain + 1 : 1;
+          this.bestHitChain = Math.max(this.bestHitChain, this.hitChain);
+          this._chainExpires = this.stageTime + 1.25;
+          if (!dot && STATUS_SECONDS[element] && e.hp > 0) {
+            const states = e.statuses || (e.statuses = Object.create(null));
+            if (element === 'fire') {
+              if (!(states.fire > this.stageTime)) {
+                e.burnStacks = 0; e._nextBurn = this.stageTime + .42; e._burnPower = 0;
+              }
+              e.burnStacks = Math.min(5, (e.burnStacks || 0) + 1);
+              // Store balance units, not a multiplied/critical damage figure.
+              e._burnPower = Math.max(e._burnPower || 0, dealt / e.hpScale / multiplier * .105);
+            }
+            states[element] = this.stageTime + STATUS_SECONDS[element];
+          }
+          Object.assign(ev, {amount:dealt, critical, multiplier, element, status:STATUS_NAMES[element] || null,
+            chain:this.hitChain, comboHit:this.hitChain, hp:e.hp, maxHp:e.maxHp, enemyId:e.id,
+            strike:meta && meta.strike || 1, series:meta && meta.series || null,
+            burnStacks:element === 'fire' ? e.burnStacks || 0 : 0, dot});
+        }
       }
       if (e.hp <= 0) {
         e.hp = 0; e.dead = true;
@@ -180,12 +265,23 @@
         this.player.energy = Math.min(this.player.maxEnergy, this.player.energy + 6);
         this.emit('kill', e.x, e.y, e.type, points);
         if (V2.levels && typeof V2.levels.onDeath === 'function') V2.levels.onDeath(this, e);
+        if (this.run) {
+          const boss = e.type === 'queen' || e.finalBoss === true;
+          if (V2.runs.rollDrop) V2.runs.rollDrop(this, e, boss);
+          if (this.wave === this.waveCount && boss) this._finalBossKilled = true;
+          if (V2.runs.gainXp) {
+            V2.runs.gainXp(this, boss ? 12 : e.elite ? 3 : 1);
+            if (!boss && (this.kills % 3 === 0 || e.elite)) {
+              this.spawnPickup(e.x, e.y, 'xp', e.elite ? 4 : 2);
+            }
+          }
+        }
         // Small field rewards give movement a purpose; no mandatory currency grind.
-        if (this.kills % 5 === 0 && e.type !== 'queen') this.spawnPickup(e.x, e.y, 'energy', 8);
+        if ((!this.run || !V2.runs.gainXp) && this.kills % 5 === 0 && e.type !== 'queen') this.spawnPickup(e.x, e.y, 'energy', 8);
         if (this.run) {
           // Density controls ambient targets, not the supply of medical kits.
           // Intercept real threats; the kit still has to be collected in flight.
-          if (e.breachCost > 0) {
+          if (e.breachCost > 0 || (e.survivor && e.type !== 'drift')) {
             this._threatKills++;
             if (this.player.hp < this.player.maxHp && this._lastMedicalWave !== this.wave &&
                 (e.type === 'medic' || this._threatKills % 4 === 0)) {
@@ -198,20 +294,29 @@
       return dealt + absorbed;
     }
 
-    damagePlayer(amount = 1) {
-      if (this.phase !== 'playing' || this.player.invuln > 0 || this.runConfig.invulnerable) return false;
+    damagePlayer(amount = 1, source = null) {
+      if (this.phase !== 'playing' || this.player.invuln > 0 || this.runConfig.invulnerable || this._finalBossKilled) return false;
       amount = Math.max(0, num(amount, 1));
       if (!amount) return false;
-      const p = this.player;
+      const p = this.player, shielded = p.shield > 0, before = p.hp;
+      if (this.run) {
+        const base = source && (source.boss || source.elite) ? 112 :
+          source && source.team === 'enemy' ? 67 :
+          source && (source.type === 'drift' || source.type === 'mote') ? 73 : 88;
+        amount = Math.max(1, Math.round(base * amount * (1 + .025 * (this.wave - 1))));
+      }
       if (p.shield > 0) {
         p.shield = Math.max(0, p.shield - 1);
         this.emit('shield-break', p.x, p.y, 'player', p.shield);
       } else {
-        p.hp = Math.max(0, p.hp - amount); this.damageTaken += amount;
+        p.hp = Math.max(0, p.hp - amount); this.damageTaken += before - p.hp;
       }
-      p.invuln = 1.15;
+      // Armor extends the escape window; even a fully armored ship must dodge.
+      const armor = this.run && V2.runs.stats ? num(V2.runs.stats(this).armor, 0) : 0;
+      p.invuln = 1.15 + .24 * armor;
       this.combo = 0; this._comboTime = 0;
-      this.emit('player-hit', p.x, p.y, p.hp <= 0 ? 'fatal' : 'impact', p.hp);
+      const ev = this.emit('player-hit', p.x, p.y, p.hp <= 0 ? 'fatal' : 'impact', p.hp);
+      if (this.run) Object.assign(ev, {amount:before-p.hp, hp:p.hp, maxHp:p.maxHp, shielded});
       // A local clearance ring avoids receiving the same pattern immediately again.
       for (const b of this.bullets) {
         if (b.team === 'enemy' && Math.hypot(b.x - p.x, b.y - p.y) < 82) b.dead = true;
@@ -226,7 +331,7 @@
       if (!Number.isFinite(dt) || dt <= 0) return;
       // A resume after backgrounding must not fast-forward hazards into the ship.
       dt = Math.min(dt, 0.1);
-      if (!this.run || this.phase === 'playing') this.time += dt;
+      if (!this.run) this.time += dt;
       if (this.phase === 'route') {
         const route = Number.isInteger(input.choice) && this.choices[input.choice];
         if (route && V2.runs.chooseRoute(this, route.id)) {
@@ -239,8 +344,20 @@
       if (this.phase === 'upgrade') {
         if (Number.isInteger(input.choice) && input.choice >= 0 && input.choice < this.choices.length) {
           const picked = this.choices[input.choice];
-          if (V2.weapons && typeof V2.weapons.apply === 'function') V2.weapons.apply(this, picked.id);
-          else this._applyFallbackChoice(picked.id);
+          const reason = this.draftReason;
+          if (this.run && reason === 'relic' && V2.runs.takeRelic) {
+            if (V2.runs.takeRelic(this, picked.id) === false) return;
+          } else if (V2.weapons && typeof V2.weapons.apply === 'function') {
+            if (V2.weapons.apply(this, picked.id) === false) return;
+          } else this._applyFallbackChoice(picked.id);
+          this.draftReason = '';
+          if (this.run && reason === 'xp') {
+            if (V2.runs.spendLevel) V2.runs.spendLevel(this);
+            this.emit('upgrade-picked', this.player.x, this.player.y, picked.id, this.wave);
+            this.choices = [];
+            this.phase = 'playing';
+            return;
+          }
           this.emit('upgrade-picked', this.player.x, this.player.y, picked.id, this.wave);
           const routes = this.run ? V2.runs.routeOptions(this) : [];
           this.choices = routes;
@@ -264,12 +381,58 @@
     }
 
     _step(dt, input) {
+      if (this.run) this.time += dt;
       this.stageTime += dt; this.waveTime += dt;
       const p = this.player;
       p.age += dt; p.invuln = Math.max(0, num(p.invuln, 0) - dt);
+      if (this.run && this._chainExpires <= this.stageTime) this.hitChain = 0;
       this._comboTime -= dt;
       if (this._comboTime <= 0) this.combo = 0;
       this._movePlayer(dt, input);
+      this._drainSpawns();
+      if (V2.weapons && typeof V2.weapons.update === 'function') V2.weapons.update(this, dt, input);
+      else this._fallbackWeapon(dt);
+      for (const e of this.enemies) {
+        if (!live(e)) continue;
+        e.age += dt; e.flash = Math.max(0, num(e.flash, 0) - dt);
+        let enemyDt = dt;
+        if (this.run && e.statuses) {
+          const status = e.statuses;
+          if (status.fire > this.stageTime && this.stageTime >= e._nextBurn) {
+            e._nextBurn += .42;
+            this.damageEnemy(e, e._burnPower * e.burnStacks, 'burn', {element:'fire',dot:true,noCrit:true});
+            if (!live(e)) continue;
+          }
+          if (status.frost > this.stageTime) enemyDt *= e.boss ? .86 : .69;
+        }
+        if (V2.levels && typeof V2.levels.updateEnemy === 'function') V2.levels.updateEnemy(this, e, enemyDt);
+        else e.y += num(e.speed, 55) * dt;
+        if (!e.dead && e.y > this.h + e.r + 36) { e.remove = true; this._recordLeak(e); }
+        if (e.type !== 'queen' && (e.x < -150 || e.x > this.w + 150)) { e.remove = true; this._recordLeak(e); }
+        if (!e.dead && !e.remove && Math.hypot(e.x - p.x, e.y - p.y) < e.r + p.hitRadius) {
+          if (this.damagePlayer(num(e.damage, 1), e) && e.type !== 'queen') this.damageEnemy(e, p.damage * 3, 'ram');
+        }
+      }
+      if (this.phase !== 'playing') return;
+      this._updateBullets(dt);
+      if (this.phase !== 'playing') return;
+      this._updatePickups(dt);
+      compact(this.enemies, live);
+      compact(this.bullets, notDead);
+      compact(this.pickups, notDead);
+      const waveDuration = Math.max(1, num(this._waveSpec.duration, 1));
+      this.waveProgress = clamp(this.waveTime / waveDuration, 0, 1);
+      const isSurvival = this.run && typeof V2.horde.survivorWave === 'function';
+      const atBoundary = isSurvival
+        ? (this.wave === this.waveCount ? this._finalBossKilled : this.waveTime + 0.00001 >= waveDuration)
+        : this._spawnCursor >= this._spawns.length && !this.enemies.length;
+      if (atBoundary) this._finishWave();
+      else if (this.run && (V2.runs.readyLevel ? V2.runs.readyLevel(this) : this.run.pendingLevels > 0)) {
+        this._offerDraft('xp');
+      }
+    }
+
+    _drainSpawns() {
       while (this._spawnCursor < this._spawns.length && this._spawns[this._spawnCursor].at <= this.waveTime) {
         const s = this._spawns[this._spawnCursor++];
         const x = s.x >= 0 && s.x <= 1 ? s.x * this.w : s.x;
@@ -277,29 +440,6 @@
         delete extra.at; delete extra.x; delete extra.y; delete extra.type;
         this.spawnEnemy(s.type, x, s.y, extra);
       }
-      if (V2.weapons && typeof V2.weapons.update === 'function') V2.weapons.update(this, dt, input);
-      else this._fallbackWeapon(dt);
-      for (const e of this.enemies) {
-        if (!live(e)) continue;
-        e.age += dt; e.flash = Math.max(0, num(e.flash, 0) - dt);
-        if (V2.levels && typeof V2.levels.updateEnemy === 'function') V2.levels.updateEnemy(this, e, dt);
-        else e.y += num(e.speed, 55) * dt;
-        if (!e.dead && e.y > this.h + e.r + 36) { e.remove = true; this._recordLeak(e); }
-        if (e.type !== 'queen' && (e.x < -150 || e.x > this.w + 150)) { e.remove = true; this._recordLeak(e); }
-        if (!e.dead && !e.remove && Math.hypot(e.x - p.x, e.y - p.y) < e.r + p.hitRadius) {
-          if (this.damagePlayer(num(e.damage, 1)) && e.type !== 'queen') this.damageEnemy(e, p.damage * 3, 'ram');
-        }
-      }
-      if (this.phase !== 'playing') return;
-      this._updateBullets(dt);
-      if (this.phase !== 'playing') return;
-      this._updatePickups(dt);
-      this.enemies = this.enemies.filter(live);
-      this.bullets = this.bullets.filter(b => !b.dead);
-      this.pickups = this.pickups.filter(b => !b.dead);
-      const waveDuration = Math.max(1, num(this._waveSpec.duration, 1));
-      this.waveProgress = clamp(this.waveTime / waveDuration, 0, 1);
-      if (this._spawnCursor >= this._spawns.length && !this.enemies.length) this._finishWave();
     }
 
     _recordLeak(e) {
@@ -311,7 +451,7 @@
       this.leaks++; this.combo = 0;
       if (V2.levels && typeof V2.levels.onEscape === 'function') V2.levels.onEscape(this, e);
       this.emit('leak', clamp(e.x, 16, this.w - 16), this.h - 30, e.type, this.leaks);
-      if (this.leaks >= this.maxLeaks && !this.runConfig.invulnerable) {
+      if (this.leaks >= this.maxLeaks && !this.runConfig.invulnerable && !(this.run && V2.horde.survivorWave)) {
         this.phase = 'lost';
         this.emit('defeat', this.w / 2, this.h - 80, 'breach', this.score);
       }
@@ -324,7 +464,8 @@
       }
       const tx = clamp(input.x, 22, this.w - 22), ty = clamp(input.y, 112, this.h - 52);
       const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
-      const step = Math.min(d, num(p.speed, 720) * dt);
+      const gearSpeed = this.run && V2.runs.stats ? num(V2.runs.stats(this).moveSpeed, 1) : 1;
+      const step = Math.min(d, num(p.speed, 720) * gearSpeed * dt);
       if (d > 0.0001) {
         p.vx = dx / d * step / dt; p.vy = dy / d * step / dt;
         p.x += dx / d * step; p.y += dy / d * step;
@@ -345,12 +486,16 @@
         b.x += b.vx * dt; b.y += b.vy * dt;
         if (b.x < -100 || b.x > this.w + 100 || b.y < -120 || b.y > this.h + 100) { b.dead = true; continue; }
         if (b.team === 'player') {
+          const left=Math.min(b._oldX,b.x)-b.r, right=Math.max(b._oldX,b.x)+b.r;
+          const top=Math.min(b._oldY,b.y)-b.r, bottom=Math.max(b._oldY,b.y)+b.r;
           for (const e of this.enemies) {
-            if (!live(e) || e.y < e.r * 0.55 || b._hitIds.has(e.id)) continue;
+            // Fast conservative swept AABB before live/visibility, Set, and exact tests.
+            if (e.x+e.r<left || e.x-e.r>right || e.y+e.r<top || e.y-e.r>bottom) continue;
+            if (!this._targetable(e) || b._hitIds.has(e.id)) continue;
             const radius = e.r + b.r;
             if (segmentDistance2(e.x, e.y, b._oldX, b._oldY, b.x, b.y) > radius * radius) continue;
             b._hitIds.add(e.id);
-            this.damageEnemy(e, b.damage, b.kind);
+            this.damageEnemy(e, b.damage, b.kind, b.hitMeta);
             if (b.slow) { e.slow = clamp(b.slow, 0.1, 1); e.slowUntil = this.stageTime + num(b.slowDuration, 1); }
             if (V2.weapons && typeof V2.weapons.onHit === 'function') V2.weapons.onHit(this, b, e);
             if (typeof b.onHit === 'function') b.onHit(this, e);
@@ -360,7 +505,7 @@
           const distance2 = segmentDistance2(p.x, p.y, b._oldX, b._oldY, b.x, b.y);
           const hit = p.hitRadius + b.r;
           if (distance2 <= hit * hit) {
-            if (this.damagePlayer(b.damage)) b.dead = true;
+            if (this.damagePlayer(b.damage, b)) b.dead = true;
           } else if (!b.grazed && distance2 < (hit + 20) * (hit + 20) && p.invuln <= 0) {
             b.grazed = true; this.grazes++;
             p.energy = Math.min(p.maxEnergy, p.energy + 4);
@@ -373,7 +518,7 @@
     _homeBullet(b, dt) {
       let target = null, best = Infinity;
       for (const e of this.enemies) {
-        if (!live(e) || e.y < e.r * 0.55 || b._hitIds.has(e.id)) continue;
+        if (!this._targetable(e) || b._hitIds.has(e.id)) continue;
         const d = (e.x - b.x) ** 2 + (e.y - b.y) ** 2;
         if (d < best) { best = d; target = e; }
       }
@@ -387,12 +532,18 @@
 
     _updatePickups(dt) {
       const p = this.player;
+      if (!this.pickups.length) return;
+      const statMagnet = this.run && V2.runs.stats ? num(V2.runs.stats(this).magnet, 1) : 1;
+      const magnet = Math.max(35, p.magnet * statMagnet);
       for (const item of this.pickups) {
         if (item.dead) continue;
         item.age += dt; item.life -= dt;
         const dx = p.x - item.x, dy = p.y - item.y, distance = Math.hypot(dx, dy);
-        if (distance < Math.max(35, p.magnet)) {
-          const pull = Math.min(distance, (160 + 600 * (1 - distance / Math.max(35, p.magnet))) * dt);
+        if (distance < magnet || (this.run && item.locked)) {
+          // Once drawn in, a gem follows through a quick direction change.
+          if (this.run) { item.locked = true; item.pullAge = (item.pullAge || 0) + dt; }
+          const speed = this.run ? Math.min(1300, 440 + 1450 * item.pullAge) : 160 + 600 * (1 - distance / magnet);
+          const pull = Math.min(distance, speed * dt);
           if (distance > 0.01) { item.x += dx / distance * pull; item.y += dy / distance * pull; }
         } else {
           item.vx *= Math.exp(-dt * 2); item.vy = Math.min(54, item.vy + 70 * dt);
@@ -407,8 +558,9 @@
       if (item.dead) return;
       item.dead = true;
       const p = this.player;
-      if (item.kind === 'heal' || item.kind === 'health') p.hp = Math.min(p.maxHp, p.hp + item.value);
+      if (item.kind === 'heal' || item.kind === 'health') p.hp = Math.min(p.maxHp, p.hp + item.value * (p.hpUnit || 1));
       else if (item.kind === 'shield') p.shield = Math.min(3, p.shield + item.value);
+      else if (item.kind === 'xp' && this.run && V2.runs.gainXp) V2.runs.gainXp(this, item.value);
       else if (item.kind === 'score') this.score += item.value;
       else p.energy = Math.min(p.maxEnergy, p.energy + item.value);
       this.emit('pickup', item.x, item.y, item.kind, item.value);
@@ -421,7 +573,7 @@
         // Keep the encounter's seed independent of the combat RNG. Timing a
         // pickup differently must not silently replace a player's chosen route.
         const route = V2.runs.waveParams(this, this.wave);
-        this._waveSpec = V2.horde.wave({
+        this._waveSpec = (V2.horde.survivorWave || V2.horde.wave)({
           seed: this.initialSeed, wave: this.wave, total: this.waveCount,
           density: this.runConfig.density,
           pressure: this.runConfig.pressure * route.pressure,
@@ -429,6 +581,7 @@
         });
       } else this._waveSpec = this._stage.waves[index];
       this._spawns = (this._waveSpec.spawns || []).map(s => Object.assign({}, s, { at: Math.max(0, num(s.at, 0)) })).sort((a, b) => a.at - b.at);
+      if (this.run) this._drainSpawns();
       this.player.invuln = Math.max(this.player.invuln, 0.75);
       this.emit('wave-start', this.w / 2, 200, this._waveSpec.name || '', this.wave);
     }
@@ -436,6 +589,7 @@
     _finishWave() {
       for (const item of this.pickups) if (!this.run || (item.kind !== 'heal' && item.kind !== 'health')) this._collect(item);
       this.pickups.length = 0; this.bullets.length = 0;
+      if (this.run) this.enemies.length = 0;
       this.emit('wave-clear', this.w / 2, 220, '', this.wave);
       if (this.run) {
         const payoff = V2.runs.onClear(this);
@@ -443,12 +597,22 @@
       }
       if (this.wave >= this.waveCount) {
         this.phase = 'won';
-        this.score += Math.round(250 * this.player.hp + this.bestCombo * 10);
+        this.score += Math.round(250 * this.player.hp / (this.player.hpUnit || 1) + this.bestCombo * 10);
         this.emit('victory', this.w / 2, 300, this.stageName, this.score);
         return;
       }
-      const choices = V2.weapons && typeof V2.weapons.choices === 'function'
-        ? V2.weapons.choices(this) : null;
+      this._offerDraft(this.run && [1, 3, 5].includes(this.wave) ? 'relic' : 'sector');
+    }
+
+    _offerDraft(reason) {
+      this.draftReason = reason;
+      let choices = this.run && reason === 'relic' && V2.runs.offerRelic
+        ? V2.runs.offerRelic(this) : null;
+      if (!Array.isArray(choices) || !choices.length) {
+        if (reason === 'relic') this.draftReason = reason = 'sector';
+        choices = V2.weapons && typeof V2.weapons.choices === 'function'
+          ? V2.weapons.choices(this) : null;
+      }
       this.choices = Array.isArray(choices) && choices.length ? choices.slice(0, 3) : [
         { id: 'power', title: '火力跃升', desc: '主炮伤害 +25%' },
         { id: 'tempo', title: '疾速节拍', desc: '主炮射速 +20%' },
@@ -475,6 +639,6 @@
     }
   }
   V2.World = World;
-  V2.engineVersion = '1.1.0';
+  V2.engineVersion = '1.2.0';
   if (typeof module !== 'undefined' && module.exports) module.exports = V2;
 })(typeof window !== 'undefined' ? window : globalThis);
