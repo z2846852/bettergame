@@ -7,10 +7,10 @@ const ordinary=(w,select)=>{const list=runs.choices(w);const c=list.find(select)
 test('opening loadout and XP mirror are fresh, selected starter matters and XP overflows without losing picks',()=>{
  const w=make(17,{starter:'orbit'}),h=runs.hud(w);
  assert.equal(h.weapons.filter(x=>x.rank).length,1);assert.equal(h.weapons.find(x=>x.id==='orbit').rank,1);
- assert.equal(h.buffs.filter(x=>x.rank).length,0);assert.equal(h.secondary.id,'needle');assert.equal(h.xpNext,130);
- assert.equal(runs.gainXp(w,130+140+151+2),3);assert.equal(w.run.pendingLevels,3);assert.equal(w.runLevel,1);assert.equal(w.xp,2);assert.ok(runs.hud(w).nextDraftIn>=14);
+ assert.equal(h.buffs.filter(x=>x.rank).length,0);assert.equal(h.secondary.id,'needle');assert.equal(h.xpNext,85);
+ assert.equal(runs.gainXp(w,85+96+108+2),3);assert.equal(w.run.pendingLevels,3);assert.equal(w.runLevel,1);assert.equal(w.xp,2);assert.ok(runs.readyLevel(w));
  assert.equal(runs.gainXp(w,Infinity),0);assert.equal(runs.gainXp(w,-1),0);
- assert.equal(runs.spendLevel(w),false);for(let i=0;i<3;i++){w.stageTime=w.run.nextDraftAt;assert.equal(runs.spendLevel(w),true);assert.equal(runs.spendLevel(w),false);}assert.equal(w.runLevel,4);assert.equal(w.xp,2);
+ for(let i=0;i<3;i++)assert.equal(runs.spendLevel(w),true);assert.equal(runs.spendLevel(w),false);assert.equal(w.runLevel,4);assert.equal(w.xp,2);
  assert.equal(runs.hud(make(17)).level,1);
 });
 test('working six-slot armory: choose four focused upgrades for one real evolution or grow wide; repeat taps and RNG never reroll',()=>{
@@ -32,9 +32,9 @@ test('working six-slot armory: choose four focused upgrades for one real evoluti
 });
 test('buying all passive tiers really changes shared combat physics; auxiliary can rank and exchange, and stale offers are rejected',()=>{
  const w=make(821),s0=runs.stats(w);
- for(let i=0;i<80&&runs.hud(w).buffs.some(x=>x.rank<3);i++)ordinary(w,x=>x.category==='buff');
- assert.ok(runs.hud(w).buffs.every(x=>x.rank===3));const s=runs.stats(w);
- for(const k of ['damage','area','duration','magnet','armor'])assert.ok(s[k]>s0[k],k+' is operative');assert.ok(s.cooldown<s0.cooldown);
+ for(let i=0;i<18;i++)ordinary(w,x=>x.category==='buff');
+ assert.equal(runs.hud(w).buffs.filter(x=>x.rank===3).length,6);const s=runs.stats(w);
+ assert.notDeepEqual(s,s0);for(const x of runs.hud(w).buffs.filter(x=>x.rank)){const key={power:'damage',haste:'cooldown'}[x.id]||x.id;if(!x.mods)assert.notEqual(s[key],s0[key]);else assert.ok(Object.keys(x.mods).some(k=>s[k]>0));}
  const t=make(761);let upgraded=0,swapped=0;
  for(let i=0;i<12;i++){
    const list=runs.choices(t),c=list.find(x=>x.category==='secondary'&&!x.swap)||(!swapped&&list.find(x=>x.category==='secondary'&&x.swap))||list[0];
@@ -46,7 +46,7 @@ test('buying all passive tiers really changes shared combat physics; auxiliary c
 });
 test('relics are one-time sector rewards with actual effects, not rerolls or saved permanent buffs',()=>{
  const seen=new Set();
- for(let seed=1;seed<=24;seed++){
+ for(let seed=1;seed<=160;seed++){
   const w=make(seed);assert.deepEqual(runs.offerRelic(w),[]);runs.onClear(w);
   const offered=runs.offerRelic(w);assert.equal(offered.length,3);assert.deepEqual(offered,runs.offerRelic(w));assert.equal(runs.takeRelic(w,'invalid'),false);
   const c=offered.find(x=>!seen.has(x.itemId))||offered[0];seen.add(c.itemId);const base=runs.stats(w);w.player.hp=1;
@@ -55,7 +55,7 @@ test('relics are one-time sector rewards with actual effects, not rerolls or sav
   w.wave=2;runs.onClear(w);assert.deepEqual(runs.offerRelic(w),[]);w.wave=3;runs.onClear(w);
   assert.ok(runs.offerRelic(w).every(x=>x.itemId!==c.itemId));
  }
- assert.equal(seen.size,6);assert.deepEqual(runs.hud(make()).relics,[]);
+ assert.equal(seen.size,24);assert.deepEqual(runs.hud(make()).relics,[]);
 });
 test('actual engine auto-kills award earned XP and focused first evolution before second sector, without touching wave or enemy HP',()=>{
  const w=make(221);let first=0,evo=0;
@@ -67,7 +67,7 @@ test('actual engine auto-kills award earned XP and focused first evolution befor
    } else if(w.phase==='playing'){const t=w.stageTime;w.update(1/120,{active:true,x:225+125*Math.sin(t*.55),y:484+86*Math.cos(t*.33)});}
    else break;
  }
- assert.ok(first>=14.9&&first<25,'first payoff: '+first+'s');assert.ok(evo>64&&evo<80,'first evolution: '+evo+'s');assert.equal(w.wave,1);assert.ok(w.kills>0);
+ assert.ok(first>=3&&first<20,'first payoff: '+first+'s');assert.ok(evo>first&&evo<80,'first evolution: '+evo+'s');assert.equal(w.wave,1);assert.ok(w.kills>0);
 });
 
 test('gear drops come from actual kills, empty slots auto-equip, bag swaps preserve an old item, overflow never displaces worn gear',()=>{

@@ -17,7 +17,6 @@ test('targets populated before first frame, with breathing room around ship',()=
 test('an XP choice pauses active clock and resumes same encounter without clearing field',()=>{
   const w=make();step(w,4);
   runs.gainXp(w,w.xpNext+1);
-  w.stageTime=w.time=w.waveTime=w.run.nextDraftAt;
   w.update(.1,{});assert.equal(w.phase,'upgrade');assert.equal(w.draftReason,'xp');
   const clock=w.stageTime,t=w.waveTime,ids=w.enemies.map(e=>e.id),cursor=w._spawnCursor;
   assert.ok(Math.abs(w.time-clock)<1e-9);

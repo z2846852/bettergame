@@ -28,20 +28,36 @@ const assets=path.resolve(__dirname,'../app/src/main/assets/virus2');
       return result;
     };
   });
+  // Poll from the test process, keeping script-src 'self' even in older Chromium.
+  async function waitUntil(check,arg,{timeout=30000}={}){
+    const end=Date.now()+timeout;
+    do{if(await p.evaluate(check,arg))return;await p.waitForTimeout(80);}while(Date.now()<end);
+    throw Error('Timed out waiting for '+String(check)+' '+JSON.stringify(errors));
+  }
   const snap=async name=>{if(shots)await p.screenshot({path:path.join(shots,name+'.png')});};
   await p.goto('http://127.0.0.1:'+server.address().port+'/index.html');
-  assert.equal(await p.locator('#loadouts button').count(),6);
-  assert.equal(await p.locator('#boot-error').isHidden(),true);await p.waitForFunction(()=>document.querySelector('.cover-illustration').naturalWidth>0,null,{timeout:12000});await snap('01-home');
+  assert.equal(await p.locator('#loadouts button').count(),18);
+  assert.equal(await p.locator('#boot-error').isHidden(),true);await waitUntil(()=>document.querySelector('.cover-illustration').naturalWidth>0,null,{timeout:12000});await snap('01-home');
   const arcLabel=await p.evaluate(()=>V2.weapons.survivorCatalog.weapons.find(item=>item.id==='arc')?.title);
   // Choose by the accessible weapon name, independent of layout and visual styling.
   assert.ok(arcLabel,'arc starter has a readable label');
   await p.getByRole('button',{name:arcLabel,exact:true}).tap();await p.locator('#run-launch').tap();
-  await p.waitForFunction(()=>window.V2App?.getWorld()?.enemies?.length>=8,{},{timeout:15000});
+  await waitUntil(()=>window.V2App?.getWorld()?.enemies?.length>=8,{},{timeout:15000});
   assert.equal(await p.locator('#skill').isVisible(),false);
-  try{await p.waitForFunction(()=>window.__illustrationDraws['arena.webp']>0&&window.__illustrationDraws['sprites.png']>0,null,{timeout:12000});}
+  try{await waitUntil(()=>window.__illustrationDraws['arena.webp']>0&&window.__illustrationDraws['sprites.png']>0,null,{timeout:12000});}
   catch(error){throw new Error('Battle illustration never decoded and drew on canvas: '+JSON.stringify(await p.evaluate(()=>window.__illustrationDraws)),{cause:error});}
   console.log('Decoded and drawn on battle canvas',JSON.stringify(await p.evaluate(()=>window.__illustrationDraws)));
-  if(process.env.V2_ART_ONLY==='1'){assert.deepEqual(errors,[]);return;}
+  if(process.env.V2_ART_ONLY==='1'){
+    await p.locator('#lab-toggle').tap();await p.locator('#hold').tap();
+    const t=await p.evaluate(()=>V2App.getWorld().stageTime);
+    assert.equal(await p.evaluate(()=>V2App.getWorld().run.sandbox),false);
+    await p.locator('#hard').tap();
+    assert.deepEqual(await p.evaluate(()=>{const w=V2App.getWorld();return [w.stageTime,w.runConfig.density,w.run.sandbox];}),[t,1.6,true]);
+    await p.locator('#normal').tap();await p.locator('#lab-stats').check();await p.locator('#hide-lab').tap();
+    await p.locator('#more').tap();
+    assert.deepEqual(await p.evaluate(()=>{const w=V2App.getWorld();return [w.runConfig.density,w.run.sandbox];}),[1.2,true]);
+    assert.deepEqual(errors,[]);return;
+  }
   const active=p.locator('#canvas'),rect=await active.boundingBox();assert.ok(rect.height>550,'playable portrait area is too small');
   const initial=await p.evaluate(()=>({x:V2App.getWorld().player.x,phase:V2App.getWorld().phase,t:V2App.getWorld().stageTime}));await snap('02-battle');const raw=await p.context().newCDPSession(p);const point={x:rect.x+rect.width*.5,y:rect.y+rect.height*.67};
   await raw.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
@@ -49,18 +65,18 @@ const assets=path.resolve(__dirname,'../app/src/main/assets/virus2');
   await p.waitForTimeout(180);await raw.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   const at=await p.evaluate(()=>({x:V2App.getWorld().player.x,starter:V2App.getWorld().player.weapon,count:V2App.getWorld().enemies.length,t:V2App.getWorld().stageTime}));
   assert.ok(at.x>initial.x+1,'drag was not registered: '+JSON.stringify({at,initial,state:await p.evaluate(()=>V2App.state()),errors}));assert.equal(at.starter,'arc');
-  await p.waitForFunction(()=>V2App.getWorld().stageTime>3.2);await snap('02-battle');await p.locator('#inventory-open').tap();
+  await waitUntil(()=>V2App.getWorld().stageTime>3.2);await snap('02-battle');await p.locator('#inventory-open').tap();
   assert.equal(await p.locator('#panel h2').innerText(),'本局构筑');
   assert.equal(await p.locator('.rack i').count(),12);assert.ok((await p.locator('#panel').innerText()).includes('圣遗物'));
   const t1=await p.evaluate(()=>V2App.getWorld().stageTime);await p.waitForTimeout(240);
   assert.equal(await p.evaluate(()=>V2App.getWorld().stageTime),t1);await snap('03-build');
-  await p.locator('#panel button').getByText('返回战斗',{exact:true}).tap();await p.waitForFunction(()=>V2App.getWorld().phase==='upgrade',{},{timeout:55000});
+  await p.locator('#panel button').getByText('返回战斗',{exact:true}).tap();await waitUntil(()=>V2App.getWorld().phase==='upgrade',{},{timeout:55000});
   await p.locator('#panel .choice').first().waitFor();const choices=await p.locator('#panel .choice').allTextContents();assert.ok(choices.length>=2);
   const level=await p.evaluate(()=>V2App.getWorld().runLevel);
   await snap('04-upgrade');await p.locator('#panel .choice').first().tap();
-  await p.waitForFunction(()=>!V2App.state().modal);await p.locator('#pause').tap();
+  await waitUntil(()=>!V2App.state().modal);await p.locator('#pause').tap();
   assert.ok((await p.locator('#panel').innerText()).includes('继续战斗'));await p.locator('#panel button').getByText('结束本局，返回入口',{exact:true}).tap();
-  await p.locator('#unlock-label').tap();assert.equal(await p.locator('.unlock-row').count(),4);await snap('05-collection');await p.locator('#panel button').last().tap();
+  await p.locator('#unlock-label').tap();assert.equal(await p.locator('.unlock-row:not(.weapon-entry)').count(),4);assert.equal(await p.locator('.weapon-entry').count(),18);await snap('05-collection');await p.locator('#panel button').last().tap();
   await p.locator('#gm-open').tap();assert.equal(await p.locator('#gm-density').isVisible(),true);await p.locator('#gm-protect').check();await p.locator('#gm-seed').fill('1951');await p.locator('#gm-launch').tap();
   // Deterministic accelerated GM replay. Use only the actual World.update movement/card input to obtain loot; no state grafting.
   const loot=await p.evaluate(()=>{
@@ -114,7 +130,7 @@ const assets=path.resolve(__dirname,'../app/src/main/assets/virus2');
     }
     return {phase:w.phase,t:w.stageTime,kills:w.kills,score:w.score};
   });
-  assert.ok(['won','lost'].includes(end.phase),JSON.stringify(end));await p.waitForFunction(()=>V2App.state().modal==='result');await snap('09-result');console.log('Automated engine/result UI smoke (not human playability):',JSON.stringify(end));
+  assert.ok(['won','lost'].includes(end.phase),JSON.stringify(end));await waitUntil(()=>V2App.state().modal==='result');await snap('09-result');console.log('Automated engine/result UI smoke (not human playability):',JSON.stringify(end));
   assert.deepEqual(errors,[]);for(const art of ['home.webp','arena.webp','sprites.png'])assert.equal(artRequests.get('/art/'+art),200,'local art request '+art);console.log(JSON.stringify({phone:'393x852; mobile Chromium/CDP touch',rect,selected:at,firstLevel:level,choices,errors,screenshots:shots||null},null,2));
  } finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

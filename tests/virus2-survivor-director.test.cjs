@@ -38,7 +38,7 @@ test('complete seeded routes; crowd scaling does not multiply elites or shots',(
     assert.deepEqual(specials(c),specials(b));assert.ok(b.spawns.length>a.spawns.length*2.5);
     assert.ok(c.spawns.length<a.spawns.length*.65);
     assert.ok(!a.spawns.some(s=>s.breachCost!==0));
-    assert.equal(a.spawns.filter(s=>s.elite).length,[2,4].includes(wave)?1:0);
+    assert.equal(a.spawns.filter(s=>s.elite).length,wave<6?1:0);
     assert.equal(a.spawns.filter(s=>s.boss).length,wave===6?1:0);
   }
   assert.ok(types.size>=6,'runs must have varied enemy behavior');

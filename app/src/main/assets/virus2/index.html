@@ -17,16 +17,33 @@
     <img class="cover-illustration" src="art/home.webp" alt="" aria-hidden="true" draggable="false">
 
   </div>
-  <section class="launch-panel"><div class="launch-line"><div><span class="muted">出发前</span><h2>选择起手主武器</h2></div><span class="run-chip">约 8 分钟 · 每局重置</span></div><div id="loadouts" class="loadouts" aria-label="选择起手主武器"></div><p id="loadout-hint" class="loadout-hint"></p><div class="flight-route" aria-label="本局六波，第二和第四波后选路线，第六波迎战首领"><span>出发</span><i></i><b>升级三选一</b><i></i><b>满级进化</b><i></i><strong>终点首领</strong></div><button id="run-launch" class="primary big">开始新一局 <span>↗</span></button><p class="control-hint">只管走位，武器与爆发自动释放。吃经验升级；选错也没关系，下一局重来。</p></section>
+  <section class="launch-panel"><div class="launch-line"><div><span class="muted">出发前</span><h2>选择起手主武器</h2></div><button id="pace" class="run-chip"></button></div><div id="loadouts" class="loadouts" aria-label="选择起手主武器"></div><p id="loadout-hint" class="loadout-hint"></p><div class="flight-route" hidden aria-label="本局六波，第二和第四波后选路线，第六波迎战首领"><span>出发</span><i></i><b>升级三选一</b><i></i><b>满级进化</b><i></i><strong>终点首领</strong></div><button id="run-launch" class="primary big">开始新一局 <span>↗</span></button><div class="crew"><button id="pilot"></button><span>上下滑动选武器 · 局内可调难度</span></div></section>
   <div class="home-options"><button id="gm-open" class="entry-tile"><i class="entry-icon">✦</i><small>GM 沙盒 · 轻松试配</small><strong>调整战斗难度 <span>›</span></strong></button><button id="choose-level" class="entry-tile"><i class="entry-icon">♜</i><small>经典 · 18 关</small><strong>关卡挑战 <span>›</span></strong></button></div>
   <footer class="home-foot"><span>肉鸽最佳 <strong id="best">—</strong></span><button id="unlock-label" class="book-link" aria-label="打开装备词条图鉴">词条图鉴</button></footer>
 </section>
 <section id="game" class="screen game-screen" hidden>
   <header class="hud"><div class="stage"><b id="stage-label">01</b><div><strong id="stage-name">初次接触</strong><span id="wave-label">波次 1/3</span></div></div><div id="clock-wrap" class="clock-wrap"><small>生存时间</small><b id="run-clock">00:00</b></div><div class="health" id="health" aria-label="生命"></div><button id="pause" class="pause-button" aria-label="暂停">Ⅱ</button></header>
   <div id="xp-track" class="xp-track" aria-label="本级经验"><i id="xp-fill"></i></div>
-  <div class="battle-meta"><b id="level-label">Lv.1</b><span id="kill-counter">击破 0</span><span id="run-badge" hidden></span><span id="score">0</span><span id="combo"></span><span id="enemy-count"></span></div>
-  <div id="wave-guide" class="wave-guide" hidden><b>航讯</b><span id="wave-guide-text"></span></div>
+  <div class="battle-meta"><b id="level-label">Lv.1</b><span id="kill-counter">击破 0</span><span id="run-badge" hidden></span><span id="score">0</span><span id="combo"></span><span id="enemy-count"></span><button id="lab-toggle" aria-pressed="false">开发</button></div>
+  <div id="wave-guide" class="wave-guide" hidden><b>提示</b><span id="wave-guide-text"></span></div>
   <div id="playfield"><canvas id="canvas" width="480" height="800" aria-label="战场：拖动移动，自动射击"></canvas><div id="toast" role="status"></div><p id="first-hint">单指拖动走位 · 自动攻击</p></div>
+  <aside id="readout" hidden><div id="numbers"></div><canvas id="plot" width="320" height="36" aria-label="黄色秒伤，绿色敌人数"></canvas><div id="quick" hidden><button id="less">密度 −</button><button id="more">密度 ＋</button><button id="unpin">收起</button></div></aside>
+  <aside id="lab" hidden>
+    <div class="tools"><strong>实时调试</strong><button id="hold">冻结</button><button id="hide-lab">收起</button></div>
+    <small id="lab-state"></small>
+    <div class="tools"><button id="easy">轻松</button><button id="normal">重置</button><button id="hard">挑战</button></div>
+    <div class="tools"><label><input type="checkbox" id="lab-stats">常显</label><label><input type="checkbox" id="lab-boxes">判定</label><label><input type="checkbox" id="lab-invulnerable">无敌</label></div>
+    <details id="breakdown"><summary>伤害占比与战斗统计</summary><div id="sources"></div><small id="totals"></small></details>
+    <details><summary>试配武器与增益</summary>
+    <select id="gearType" aria-label="类别"><option value="weapons">主武器</option><option value="buffs">增益</option><option value="secondary">副武器</option></select>
+    <select id="gearItem" aria-label="名称"></select><small id="gearHint"></small>
+    <div class="tools"><button id="minus">降一级</button><button id="plus">升一级</button><button id="max">满级</button></div></details>
+    <div id="knobs"></div>
+    <div class="tools"><button id="heal">回满血</button><button id="grant">升一级</button></div>
+    <textarea id="comment" placeholder="记录手感、卡顿或问题…" maxlength="500"></textarea>
+    <button id="copy">复制反馈</button>
+    <small>黄线为秒伤，绿线为敌人数。密度和刷新影响后续敌潮。重置恢复标准战斗参数，本局仍为测试局。</small>
+  </aside>
   <footer id="classic-footer" class="combat-footer"><div class="weapon-copy"><small id="build-label">副武器</small><b id="weapon-label">折射飞梭</b><span id="skill-hint">命中与擦弹充能</span></div><button id="skill" class="skill-button"><span id="skill-fill"></span><span class="skill-inner"><b id="skill-label">充能</b><small id="energy-label">0%</small></span></button></footer>
   <footer id="auto-dock" class="auto-dock" hidden><div class="auto-status"><small><i></i> 自动战斗 <span id="auto-energy"></span></small><b id="auto-caption"></b></div><button id="inventory-open" class="inventory-open" aria-label="暂停查看本局装备"><span id="inventory-summary">本局装备</span><b>查看构筑 ›</b></button></footer>
 </section>

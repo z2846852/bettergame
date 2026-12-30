@@ -7,7 +7,7 @@
 [下载 APK](https://github.com/z2846852/bettergame/releases/latest/download/better-game-lab.apk) · [发行历史](https://github.com/z2846852/bettergame/releases) · [构建进度](https://github.com/z2846852/bettergame/actions)
 
 ## 小游戏
-- [消灭病毒 2](docs/virus2.md)：六波肉鸽远征：集进化配方、选补给或险路、打母巢；入口可用 GM 调敌潮。保留经典 18 关及独立的一代。
+- [消灭病毒 2](docs/virus2.md)：五分钟快局与八分钟远征，18 种主武器、组合进化、精英宝箱。局内点「开发」实时调参、试配、复制反馈。保留经典 18 关及独立的一代。
 - [病毒大作战：闸阵与战场核心](docs/virus-astra-tactics.md)：战场双用核心、逐级闸阵、三种副武器技巧追击、显微战场、动态配乐与出战工坊分屏。
 - [消灭病毒：离线完整版](docs/virus-offline-edition.md)：150 关渐进战役、原创战场和配乐，以及可随时打开的离线战术影像。
 - [1024 定序试炼](docs/merge-trials.md)：有限投球、提前看两球、一次交换，保留经典倾斜和障碍玩法。

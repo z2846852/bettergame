@@ -194,12 +194,12 @@
         case 'shot': case 'fire':
           tone(1100, 360, .045, .055, 'triangle'); break;
         case 'hit':
-          if(e.critical){tone(690,230,.058,.11,'triangle');noise(.035,.10,'bandpass',2100);}
+          if(e.critical){tone(690+Math.min(300,finite(e.chain,0)*7),230,.058,.11,'triangle');noise(.035,.10,'bandpass',2100);}
           else if (e.kind === 'shield' || e.kind === 'guard') tone(940, 650, .055, .07);
           else { tone(190, 90, .035, .11, 'triangle'); noise(.021, .07, 'highpass', 1800); }
           break;
         case 'kill': {
-          tone(e.kind === 'queen' ? 90 : 130, 36, .14, .3);
+          tone(e.kind === 'queen' ? 90 : 130+(world.run?Math.min(90,finite(world.combo,0)*3):0), 36, .14, .3);
           noise(.1, .22, 'lowpass', 1600);
           const combo = finite(world.combo, 0), milestone = Math.floor(combo / 5);
           if (milestone > this._lastCombo && this._now - (this._last.combo || -Infinity) > .35) {

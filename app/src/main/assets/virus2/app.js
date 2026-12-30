@@ -22,7 +22,7 @@
   const STEP = 1 / 120;
   const WEAPONS = { ricochet: '折射飞梭', orbit: '回旋刃环', implosion: '奇点脉冲' };
   const STARTERS=['ricochet','orbit','implosion','arc','lance','nova'];
-  const glyphs={ricochet:'↗',orbit:'◒',implosion:'✺',arc:'ϟ',lance:'╱',nova:'◎'};
+  const glyphs={ricochet:'↗',orbit:'◒',implosion:'✺',arc:'ϟ',lance:'╱',nova:'◎',petal:'✿',bee:'✥',frost:'❄',wheel:'✣',sun:'☀',bell:'♧',meteor:'☄',cross:'✚',spark:'✤',pearl:'●',mist:'♨',leaf:'❧'};
   function clock(t){const n=Math.floor(Math.max(0,Number(t)||0));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');}
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
   function cleanSave(value, count = 18) {
@@ -31,14 +31,14 @@
     return { version: 1, unlocked,
       selected: Math.floor(clamp(x.selected || 1, 1, unlocked)),
       best: Math.floor(clamp(x.best, 0, 1e12)),
-      sound: x.sound !== false, music: x.music !== false, haptics: x.haptics !== false, reducedMotion: !!x.reducedMotion, tutorialSeen: !!x.tutorialSeen, starter: STARTERS.includes(x.starter)?x.starter:(STARTERS.includes(x.loadout)?x.loadout:'ricochet'), loadout: ['ricochet','orbit','implosion'].includes(x.loadout)?x.loadout:'ricochet' };
+      sound: x.sound !== false, music: x.music !== false, haptics: x.haptics !== false, reducedMotion: !!x.reducedMotion, tutorialSeen: !!x.tutorialSeen, starter: (STARTERS.includes(x.starter)||root.V2?.weapons?.survivorCatalog?.weapons.some(i=>i.id===x.starter))?x.starter:(STARTERS.includes(x.loadout)?x.loadout:'ricochet'), loadout: ['ricochet','orbit','implosion'].includes(x.loadout)?x.loadout:'ricochet' };
   }
   function readSave(storage, count) { try { return cleanSave(JSON.parse(storage.getItem(SAVE_KEY)), count); } catch (_) { return cleanSave(null, count); } }
   function saveState(storage, state) { try { storage.setItem(SAVE_KEY, JSON.stringify(state)); return true; } catch (_) { return false; } }
   function fitRect(width, height) { const scale = Math.max(.01, Math.min(width / 480, height / 800)); return { width: 480 * scale, height: 800 * scale, scale }; }
   function moveTarget(start, dx, dy, scale) { return { x: clamp(start.x + dx / scale, 18, 462), y: clamp(start.y + dy / scale, 90, 774) }; }
   function format(n) { n = Math.max(0, Number(n) || 0); if (n < 1000) return String(Math.floor(n)); const u=['k','M','B','T']; let i=-1; do { n/=1000;i++; } while(n>=1000&&i<u.length-1); return (n>=100?n.toFixed(0):n.toFixed(1)).replace(/\.0$/,'')+u[i]; }
-  const helpers = { cleanSave, readSave, saveState, fitRect, moveTarget, format, SAVE_KEY, STEP, RUN_KEY, seedValue, record };
+  const helpers = { cleanSave, readSave, saveState, fitRect, moveTarget, dragStep, format, SAVE_KEY, STEP, RUN_KEY, seedValue, record };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   root.V2ShellHelpers = helpers;
   if (!root.document) return;
@@ -64,11 +64,164 @@
     canvas.style.width=fitted.width+'px';canvas.style.height=fitted.height+'px';
     if(renderer&&renderer.resize)renderer.resize();
   }
+  // The overlay itself is observational. Only tune() transfers a run to the sandbox.
+  const preferences='bettergame.v2.controls.2';
+  let prefs={fast:true,pilot:'star',sensitivity:1,opacity:.75,boxes:false,stats:false};
+  try{
+    const v=JSON.parse(root.localStorage.getItem(preferences));
+    if(v)for(const k of Object.keys(prefs))if(typeof v[k]===typeof prefs[k])prefs[k]=v[k];
+  }catch(_){}
+  function keep(){try{root.localStorage.setItem(preferences,JSON.stringify(prefs));}catch(_){}}
+  const params=[
+    ['sensitivity','拖动灵敏度',.5,2,.05,1],['opacity','我方特效',.2,1,.05,.75],
+    ['density','敌潮密度',.5,3,.1,1],['pressure','刷新速度',.8,1.3,.05,1],
+    ['health','敌人血量',.25,5,.25,1],['speed','敌人行动',.4,2,.1,1],
+    ['damage','受到伤害',.1,3,.1,1],['power','武器伤害',.25,5,.25,1],
+    ['cooldown','攻击间隔',.4,2,.1,1],['crit','暴击加成',0,50,5,0],
+    ['xp','经验效率',.25,5,.25,1],['magnet','吸附范围',.5,3,.1,1],
+    ['drops','装备频率',.25,4,.25,1],['rate','模拟倍速',.25,2,.25,1]
+  ];
+  let samples=[],changes=[],fps=60,rate=1,labHold=false;
+  function numbers(){
+    const m=world.metrics,t=world.stageTime;
+    const old=samples.find(x=>x.t>=t-3)||{t:0,damage:0,kills:0};
+    const dt=Math.max(.1,t-old.t);
+    return {fps:Math.round(fps),dps:Math.round((m.damage-old.damage)/dt),kps:+((world.kills-old.kills)/dt).toFixed(1),
+      crit:m.hits?Math.round(100*m.crits/m.hits):0,enemies:world.enemies.length,bullets:world.bullets.length};
+  }
+  function syncLab(){
+    if(!world?.metrics||!world.run)return;
+    const m=world.metrics,t=world.stageTime,box=$('readout');
+    if(!samples.length||t-samples.at(-1).t>=.24){
+      samples.push({t,damage:m.damage,kills:world.kills,...numbers()});if(samples.length>60)samples.shift();
+    }
+    box.hidden=!prefs.stats&&$('lab').hidden;
+    $('quick').hidden=!prefs.stats||!$('lab').hidden;
+    if(box.hidden)return;
+    const n=numbers();
+    $('numbers').textContent=n.fps+' FPS  ·  秒伤 '+format(n.dps)+'  ·  每秒 '+n.kps+' 杀\n敌 '+n.enemies+'  弹 '+n.bullets+'  暴击 '+n.crit+'%  受伤 '+world.damageTaken;
+    if(!$('lab').hidden&&$('breakdown').open){
+      const names=[...catalog(),...root.V2.weapons.survivorCatalog.secondary];
+      const sources=Object.entries(m.sources).sort((a,b)=>b[1]-a[1]).slice(0,7);
+      $('sources').replaceChildren(...sources.map(([kind,value])=>{
+        const row=element('div'),bar=element('meter');
+        bar.max=m.damage;bar.value=value;
+        row.append(element('span',names.find(x=>x.id===kind)?.title||({burn:'燃烧',ram:'碰撞',echo:'连锁',shard:'碎片',volatile:'爆胞'})[kind]||kind),bar,element('b',Math.round(100*value/m.damage)+'%'));
+        return row;
+      }));
+      $('totals').textContent='升级与选路 '+m.choices+' 次 · 爆发 '+m.bursts+' 次 · 峰值 '+m.peak+' 敌';
+    }
+    $('lab-state').textContent=(world.run.sandbox?'测试局 · 不计成绩':'仅观察 · 改战斗参数后转测试局')+'  #'+world.initialSeed;
+    const ctx=$('plot').getContext('2d');ctx.clearRect(0,0,320,36);
+    for(const [key,color] of [['dps','#ffda73'],['enemies','#79ecbf']]){
+      const peak=Math.max(1,...samples.map(x=>x[key]));ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();
+      samples.forEach((x,i)=>ctx.lineTo(320-(samples.length-i)*5.3,34-x[key]*31/peak));ctx.stroke();
+    }
+  }
+  function snapshot(){
+    const h=runHud();
+    return JSON.stringify({game:'病毒2',seed:world.initialSeed,fast:world.fast,pilot:world.pilot,starter:world.run.starter,
+      phase:world.phase,wave:world.wave,time:+world.stageTime.toFixed(2),sandbox:world.run.sandbox,
+      controls:prefs,config:world.runConfig,tuning:world.tuning,rate,changes,health:world.player.hp,max:world.player.maxHp,
+      kills:world.kills,damageTaken:world.damageTaken,metrics:world.metrics,live:numbers(),level:h.level,
+      build:world.run.armory,gear:h.gear.slots.map(s=>s.item?.summary),route:world.run.routes,feedback:$('comment').value});
+  }
+  async function copyRun(button){
+    const data=snapshot();
+    try{await navigator.clipboard.writeText(data);button.textContent='已复制本局数据';}
+    catch(_){
+      const area=element('textarea');area.value=data;area.readOnly=true;area.className='copy-run';
+      button.parentElement.querySelector('.copy-run')?.remove();button.after(area);area.focus();area.select();
+      if(document.execCommand?.('copy')){area.remove();button.textContent='已复制本局数据';}
+      else button.textContent='长按下方文字复制';
+    }
+  }
+  function setTuning(patch){
+    if(!world?.run||world.phase!=='playing')return;
+    const before=rate;idlePaint='';
+    if('rate' in patch)rate=patch.rate;
+    if(world.tune(patch)||rate!==before||patch.assist){
+      world.run.sandbox=true;world.runMode='gm';
+      currentConfig={...currentConfig,mode:'gm',...world.runConfig,tuning:{...world.tuning},rate};
+      changes.push([+world.stageTime.toFixed(2),patch]);if(changes.length>100)changes.shift();
+      updateHUD();syncLab();
+    }
+  }
+  function toggleLab(show){
+    $('lab').hidden=!show;$('lab-toggle').setAttribute('aria-pressed',String(show));
+    labHold=false;$('hold').textContent='冻结';
+    if(show){
+      $('lab').scrollTop=0;releaseInput();refreshGear(true);
+      const fields=$('knobs');fields.replaceChildren();
+      for(const [key,label,min,max,step,base] of params){
+        const row=element('label'),input=element('input'),out=element('b');
+        input.type='range';input.min=min;input.max=max;input.step=step;input.id='lab-'+key;
+        input.value=key==='rate'?rate:prefs[key]??world.runConfig[key]??world.tuning[key]??base;
+        const display=()=>out.textContent=key==='crit'?'+'+input.value+'%':Number(input.value)+'×';
+        input.oninput=()=>{display();if(key in prefs){prefs[key]=+input.value;keep();idlePaint='';}else setTuning({[key]:+input.value});};
+        display();row.append(element('span',label),input,out);fields.append(row);
+      }
+      for(const k of ['stats','boxes','invulnerable']){
+        const check=$('lab-'+k);check.checked=prefs[k]??world.runConfig[k];
+        check.onchange=()=>{if(k in prefs){prefs[k]=check.checked;keep();idlePaint='';syncLab();}else setTuning({[k]:check.checked});};
+      }
+      $('copy').textContent='复制反馈';$('lab').querySelector('.copy-run')?.remove();
+    }
+    syncLab();
+  }
+  function refreshGear(reload){
+    const group=$('gearType').value,select=$('gearItem'),a=world.run.armory;
+    const rows=group==='secondary'?root.V2.weapons.survivorCatalog.secondary:runHud()[group];
+    if(reload){
+      select.replaceChildren(...rows.map(item=>new Option(item.title,item.id)));
+      if(group==='weapons')select.value=world.player.weapon;
+      if(group==='secondary')select.value=a.secondary.id;
+    }
+    const id=select.value,rank=group==='secondary'?(a.secondary.id===id?a.secondary.rank:0):a[group][id];
+    $('gearHint').textContent='当前 '+rank+' 级 · '+rows.find(x=>x.id===id).desc;
+    return {group,id,rank};
+  }
+  function initLab(){
+    $('breakdown').ontoggle=()=>syncLab();
+    $('gearType').onchange=()=>refreshGear(true);$('gearItem').onchange=()=>refreshGear(false);
+    for(const key of ['plus','minus','max'])$(key).onclick=()=>{
+      const {group,id,rank}=refreshGear(false),cap=group==='weapons'?5:3;
+      const next=key==='max'?cap:rank+(key==='plus'?1:-1);
+      if(next===rank||next<0||next>cap||(!next&&(id===world.player.weapon||group==='secondary')))return;
+      if(group!=='secondary'&&!rank&&Object.values(world.run.armory[group]).filter(Boolean).length>=6){
+        $('gearHint').textContent='六槽已满，先将其他项降到 0 级。';return;
+      }
+      setTuning({assist:'rank',group,id,rank:next});
+      root.V2.runs.testRank(world,group,id,next);refreshGear(false);updateHUD();
+    };
+    $('less').onclick=()=>setTuning({density:+(world.runConfig.density-.2).toFixed(1)});
+    $('more').onclick=()=>setTuning({density:+(world.runConfig.density+.2).toFixed(1)});
+    $('unpin').onclick=()=>{prefs.stats=false;keep();syncLab();};
+    const pilots={star:'星仔 · 均衡',fox:'灵狐 · 快速低血',rabbit:'月兔 · 慢速强吸附'};
+    const refresh=()=>{
+      $('pace').textContent=prefs.fast?'快局 5 分钟 ⇄':'远征 8 分钟 ⇄';
+      $('pilot').textContent=pilots[prefs.pilot]+' ⇄';keep();
+    };
+    $('pace').onclick=()=>{prefs.fast=!prefs.fast;refresh();};
+    $('pilot').onclick=()=>{prefs.pilot=({star:'fox',fox:'rabbit',rabbit:'star'})[prefs.pilot]||'star';refresh();};refresh();
+    $('lab-toggle').onclick=()=>toggleLab($('lab').hidden);
+    $('hide-lab').onclick=()=>toggleLab(false);
+    $('hold').onclick=()=>{releaseInput();labHold=!labHold;$('hold').textContent=labHold?'继续':'冻结';};
+    $('copy').onclick=()=>copyRun($('copy'));
+    for(const [id,patch] of Object.entries({
+      easy:{density:.8,pressure:.85,speed:.8,damage:.5,health:.75},
+      hard:{density:1.6,pressure:1.25,speed:1.3,damage:1.5,health:1.75},
+      normal:{...Object.fromEntries(params.slice(2).map(([k,,,,,v])=>[k,v])),invulnerable:false}
+    }))$(id).onclick=()=>{const hold=labHold;setTuning(patch);toggleLab(true);if(hold)$('hold').click();};
+    $('heal').onclick=()=>{setTuning({assist:'heal'});world.player.hp=world.player.maxHp;};
+    $('grant').onclick=()=>{setTuning({assist:'level'});root.V2.runs.gainXp(world,Math.ceil(world.run.xpNext/(world.tuning.xp*root.V2.runs.stats(world).xpRate)));toggleLab(false);};
+  }
+
   function showHome() {
     closeModal(); releaseInput(); audioStop(); paused=false;screen='home';world=null;currentConfig=null;
     $('home').hidden=false;$('game').hidden=true;
     $('best').textContent=expedition.runs?format(expedition.best):'—';
-    $('unlock-label').textContent='词条图鉴 '+(expedition.unlocks||[]).length+'/'+(root.V2.runs?.unlockCatalog||[]).length;
+    $('unlock-label').textContent='武器与词条图鉴 '+(expedition.unlocks||[]).length+'/'+(root.V2.runs?.unlockCatalog||[]).length;
     renderLoadouts();$('run-launch').focus({preventScroll:true});
   }
   function catalog(){return root.V2.weapons?.survivorCatalog?.weapons || Object.entries(WEAPONS).map(([id,title])=>({id,title,desc:'自动攻击'}));}
@@ -80,17 +233,23 @@
       const b=action('',()=>{save.starter=item.id;persist();renderLoadouts();},'loadout-chip'+(active.id===item.id?' selected':''));
       b.setAttribute('aria-pressed',String(active.id===item.id));b.setAttribute('aria-label',item.title);b.append(element('i',glyphs[item.id]||'◇','starter-emblem emblem-'+item.id),element('span',item.title));$('loadouts').append(b);
     }
+    $('loadouts').scrollTop=Math.floor(list.indexOf(active)/6)*$('loadouts').clientHeight;
     $('loadout-hint').textContent=(active.desc||'自动攻击')+(active.evolution?' 满级进化：'+active.evolution+'。':'');
   }
   function start(options={mode:'run'}) {
     unlockAudio();closeModal();releaseInput();audioStop();
     const mode=options.mode||'run', seed=options.seed||freshSeed();
+    options={fast:prefs.fast,pilot:prefs.pilot,...options};
     currentConfig={...options,mode,seed};
+    samples=[];changes=[];rate=options.rate||1;labHold=false;
+    $('lab-toggle').hidden=mode==='classic';$('lab-toggle').setAttribute('aria-pressed','false');
+    $('lab').hidden=$('readout').hidden=true;$('comment').value='';
     if(mode==='classic'){
       save.selected=Math.floor(clamp(options.level||save.selected,1,save.unlocked));
       persist();world=new root.V2.World(save.selected,seed);
     }else{
       world=new root.V2.World(1,seed,{...options,mode,starter:save.starter,unlocks:expedition.unlocks||[]});
+      if(options.tuning&&mode==="gm")world.tune(options.tuning);
     }
     if(mode==='classic')world.player.weapon=save.loadout;
     const classic=mode==='classic';$('classic-footer').hidden=!classic;$('skill').hidden=!classic;$('skill').disabled=!classic;$('auto-dock').hidden=classic;$('clock-wrap').hidden=classic;$('xp-track').hidden=classic;$('level-label').hidden=classic;$('kill-counter').hidden=classic;$('game').classList.toggle('survivor',!classic);idlePaint='';lastGearKey='';lastChoices=null;lastChainAt=-100;latestChain=0;lastDrop='';
@@ -119,7 +278,7 @@
   function element(tag, text, cls) { const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e; }
   function action(text, handler, cls='secondary') { const b=element('button',text,cls);b.addEventListener('click',handler);return b; }
   function panel(kind,title,subtitle) {
-    modal=kind;releaseInput();focusBeforeModal=document.activeElement;$('panel').replaceChildren();$('panel').setAttribute('data-kind',kind);
+    modal=kind;releaseInput();focusBeforeModal=document.activeElement;$('panel').replaceChildren();$('panel').scrollTop=0;$('panel').setAttribute('data-kind',kind);
     const heading=element('h2',title);heading.id='panel-title';$('panel').append(heading);
     if(subtitle)$('panel').append(element('p',subtitle,'panel-subtitle'));
     $('overlay').hidden=false;
@@ -127,6 +286,7 @@
   }
   function pause(reason) {
     if(screen!=='game'||!world||['won','lost'].includes(world.phase))return;
+    if(!$("lab").hidden)toggleLab(false);
     paused=true;releaseInput();audioStop();
     if(world.phase==='upgrade'||world.phase==='route'){if(reason!=='background')pausePanel(reason);return;}
     pausePanel(reason);
@@ -144,6 +304,9 @@
       items.forEach(i=>content.append(element('span',(i.evolved?'✧ ':'')+(i.evolved&&i.evolution?i.evolution:i.title)+(i.rank?' '+i.rank+'/'+i.maxRank:''),'equip-item'+(i.evolved?' evolved':''))));row.append(content);box.append(row);
     }
     group('主武器 '+mains.length+'/6',mains,'尚未装备');group('增益 '+buffs.length+'/6',buffs,'升级时可以选择增益');group('副武器',data.secondary?[data.secondary]:[],'尚未获得');group('圣遗物',relics,'尚未获得');
+    if(data.autoRanks)box.append(element('p','自动成长 · 火力 +'+3*data.autoRanks+'%','recipe-hint'));
+    for(const link of root.V2.runs?.recipes?.(world)||[])if(mains.some(x=>x.id===link.weapon))
+      box.append(element('p',(link.ready?'✦ 已联动 ':'◇ ')+link.title+' · '+link.label+' · '+link.effect,'recipe-hint'));
     if(showNext&&data.nextEvolution)box.append(element('p',data.nextEvolution,'recipe-hint'));
     p.append(box);
   }
@@ -183,6 +346,7 @@
   }
   function inventoryPanel(refresh=false){
     if(!world||currentConfig?.mode==='classic'||world.phase!=='playing'||(modal&&!(refresh&&modal==='inventory')))return;
+    if(!$("lab").hidden)toggleLab(false);
     paused=true;releaseInput();audioStop();
     const p=panel('inventory','本局构筑','时间已暂停。主武器满级会改变攻击方式；本局结束后，装备重置。');
     appendGear(p,true);appendBuild(p);const b=action('返回战斗',continueBattle,'primary full-width');p.append(b);b.focus({preventScroll:true});
@@ -215,8 +379,12 @@
   }
   function collectionPanel(){
     const all=root.V2.runs?.unlockCatalog||[],known=new Set(expedition.unlocks||[]);
-    const p=panel('collection','装备词条图鉴','每局仍从等级 1 开始。达成条件后，新词条有机会出现在以后掉落的装备上，不会直接增加基础属性。');
+    const p=panel('collection','武器与词条图鉴','每局仍从等级 1 开始。达成条件后，新词条有机会出现在以后掉落的装备上，不会直接增加基础属性。');
     for(const u of all){const row=element('div',null,'unlock-row');row.append(element('b',(known.has(u.id)?'◆ ':'◇ ')+u.title),element('span',u.desc),element('small',known.has(u.id)?'已加入随机池':u.condition));p.append(row);}
+    for(const it of catalog()){
+      const row=element('div',null,'unlock-row weapon-entry');
+      row.append(element('b',it.title+' → '+it.evolution),element('span',it.desc),element('small',it.evolutionDesc));p.append(row);
+    }
     const b=action('返回入口',closeModal,'secondary full-width');p.append(b);b.focus({preventScroll:true});
   }
   function gmPanel() {
@@ -254,9 +422,10 @@
     const foot=element('div',null,'gm-actions');foot.append(reset,action('返回',closeModal,'quiet'),launch);p.append(foot);p.scrollTop=0;tag.tabIndex=-1;tag.focus({preventScroll:true});
   }
   function upgradePanel() {
+    if(!$('lab').hidden)toggleLab(false);
     const isRoute=world.phase==='route',classic=currentConfig.mode==='classic';
     const data=!classic?runHud():null,reason=world.draftReason||'sector',chest=!isRoute&&!classic&&reason==='relic';
-    const title=isRoute?'选择下一段航线':classic?'选择一种进化':chest?'打开圣遗物匣':reason==='xp'?'升级 · 选择强化':'区域已清除';
+    const title=isRoute?'选择下一段航线':classic?'选择一种进化':chest?'打开圣遗物匣':reason==='xp'?(data.pendingLevels>1?'连续升级 · 还可选 '+data.pendingLevels+' 次':'升级 · 选择强化'):'区域已清除';
     const subtitle=isRoute?'看清下一段的风险与奖励。':classic?'强化将在这一关立即生效。':chest?'选一件带走，效果持续整局。':'点一项立即生效。选择时战场暂停。';
     const p=panel(isRoute?'route':'upgrade',title,subtitle);lastChoices=world.choices;
     if(!classic)p.prepend(element('div',clock(world.stageTime??world.time)+'  /  '+(isRoute?'路线分岔':chest?'圣遗物补给':'Lv.'+(data.level||1)+'  ·  第 '+world.wave+' 区'),'kicker'));
@@ -269,9 +438,10 @@
       if(rank||c.synergy)b.append(element('em',[rank,c.synergy].filter(Boolean).join(' · ')));p.append(b);
     });
     if(!world.choices.length){p.append(element('p','正在准备选项…','panel-subtitle'));}
-    const first=p.querySelector('button');if(first)first.focus({preventScroll:true});
+    p.scrollTop=0;const first=p.querySelector('button');if(first)first.focus({preventScroll:true});
   }
   function resultPanel() {
+    if(!$('lab').hidden)toggleLab(false);
     resultHandled=true;releaseInput();const won=world.phase==='won', classic=currentConfig.mode==='classic', gm=currentConfig.mode==='gm';
     const r=!classic&&world.getRunSummary?world.getRunSummary():{};
     if(classic){
@@ -292,6 +462,7 @@
     if(gm)buttons.append(action('同种子再试',()=>restart(true),'primary'),action('调整 GM 参数',()=>{showHome();gmPanel();}));
     else if(classic&&won&&world.level<count)buttons.append(action('下一关 ↗',()=>start({mode:'classic',level:world.level+1}),'primary'));
     else buttons.append(action(classic?'再战一次':'新种子，再来一局',()=>restart(),'primary'));
+    if(world.metrics&&world.run){const copy=action('复制本局反馈',()=>copyRun(copy));buttons.append(copy);}
     buttons.append(action('返回入口',showHome,'quiet'));p.append(buttons);buttons.firstElementChild.focus({preventScroll:true});
   }
   function updateHUD() {
@@ -318,7 +489,7 @@
       $('run-clock').textContent=clock(world.stageTime??world.time);const power=clamp(player.energy/(player.maxEnergy||100)*100,0,100);$('auto-energy').textContent=power>=99.9?' · 爆发待机':' · 蓄能 '+Math.floor(power)+'%';
       $('level-label').textContent='Lv.'+(h.level||1);$('level-label').title='经验 '+xp+'/'+goal;
       $('xp-fill').style.width=(h.pendingLevels>0?100:clamp(xp/goal*100,0,100))+'%';
-      if(h.pendingLevels>0&&h.nextDraftIn>0){$('level-label').textContent='Lv.'+(h.level||1)+' · '+Math.ceil(h.nextDraftIn)+'秒后升级';}
+      syncLab();
       $('combo').textContent=latestChain>=2&&(world.stageTime??0)-lastChainAt<1.5?'连击 ×'+latestChain:'';
       const drop=h.gear?.lastDrop;if(drop&&drop!==lastDrop){lastDrop=drop;announce(drop,2100);}
       const kills=world.kills??world.run?.kills??world.stats?.kills??0;$('kill-counter').textContent='击破 '+kills;
@@ -327,7 +498,7 @@
       const key=[...(h.weapons||[]),...(h.buffs||[])].map(i=>i.id+':'+i.rank+':'+(i.evolved?1:0)).join('|')+';'+(h.relics||[]).length;
       if(key!==lastGearKey){lastGearKey=key;const strip=$('inventory-summary');strip.replaceChildren();
         function six(label,items,tag){const group=element('span',null,'rack');group.append(element('small',label));for(let i=0;i<6;i++){const it=items[i];const badge=element('i',it&&it.rank>0?(it.evolved?'✧':String(it.rank)):'·',it&&it.rank>0?'on '+tag:'');badge.title=it?(it.title+' '+it.rank+'/'+it.maxRank):'空槽';group.append(badge);}strip.append(group);}
-        six('械',h.weapons||[],'gun');six('益',h.buffs||[],'buff');$('inventory-open').setAttribute('aria-label','查看本局构筑：'+mains.length+'件主武器，'+buffs.length+'项增益，'+(h.relics||[]).length+'件圣遗物');
+        six('武',mains,'gun');six('益',buffs,'buff');$('inventory-open').setAttribute('aria-label','查看本局构筑：'+mains.length+'件主武器，'+buffs.length+'项增益，'+(h.relics||[]).length+'件圣遗物');
       }
       return;
     }
@@ -335,35 +506,42 @@
     $('weapon-label').textContent=WEAPONS[player.weapon]||'基础火力';$('energy-label').textContent=Math.floor(energy)+'%';$('skill-fill').style.width=energy+'%';$('skill').classList.toggle('ready',ready);$('skill-label').textContent=ready?'释放':'充能';$('skill-hint').textContent=ready?'点按释放，清出空间':'命中与擦弹充能';$('skill').setAttribute('aria-label',(WEAPONS[player.weapon]||'副武器')+'，'+(ready?'可以释放':'充能'+Math.floor(energy)+'%'));
   }
   function requestSkill() { if(!world||currentConfig?.mode!=='classic'||paused||modal||world.phase!=='playing')return;unlockAudio();if(world.player.energy>=world.player.maxEnergy)skillPending=true;else announce('还在充能，继续命中与擦弹',1100); }
+  function dragStep(previous,player,dx,dy,scale,gain=1){
+    const axis=(target,actual,delta,min,max)=>clamp(((target-actual)*delta<0?actual:target)+delta*gain/scale,min,max);
+    return {x:axis(previous.x,player.x,dx,22,458),y:axis(previous.y,player.y,dy,112,748)};
+  }
   function pointerDown(e){if(screen!=='game'||paused||modal||!world||world.phase!=='playing'||pointer!==null)return;e.preventDefault();unlockAudio();pointer={id:e.pointerId,x:e.clientX,y:e.clientY,start:{x:world.player.x,y:world.player.y}};target={...pointer.start};try{playfield.setPointerCapture(e.pointerId);}catch(_){}hintUntil=0;}
-  function pointerMove(e){if(!pointer||pointer.id!==e.pointerId)return;e.preventDefault();const r=canvas.getBoundingClientRect();target=moveTarget(pointer.start,e.clientX-pointer.x,e.clientY-pointer.y,r.width/480);}
+  function pointerMove(e){if(!pointer||pointer.id!==e.pointerId)return;e.preventDefault();const r=canvas.getBoundingClientRect();target=dragStep(target,world.player,e.clientX-pointer.x,e.clientY-pointer.y,r.width/480||1,prefs.sensitivity);pointer.x=e.clientX;pointer.y=e.clientY;}
   function pointerUp(e){if(pointer&&pointer.id===e.pointerId){pointer=null;target=null;}}
   function frame(now) {
-    raf=root.requestAnimationFrame(frame);const elapsed=last?Math.min((now-last)/1000,.1):0;last=now;
+    raf=root.requestAnimationFrame(frame);const previous=last,elapsed=last?Math.min((now-last)/1000,.1):0;last=now;
     if(!world||screen!=='game')return;
-    if(!paused&&(world.phase==='playing'||choicePending!==null)){
-      accumulator+=elapsed;let steps=0;
-      while(accumulator>=STEP&&steps++<12){
+    if(elapsed>0&&!paused&&!labHold)fps=.9*fps+.1/Math.max(.001,(now-previous)/1000);
+    if(!paused&&!labHold&&(world.phase==='playing'||choicePending!==null)){
+      accumulator+=elapsed*rate;let steps=0;
+      while(accumulator>=STEP&&steps++<24){
         if(held.size&&!pointer){const dx=(held.has('ArrowRight')||held.has('d')?1:0)-(held.has('ArrowLeft')||held.has('a')?1:0),dy=(held.has('ArrowDown')||held.has('s')?1:0)-(held.has('ArrowUp')||held.has('w')?1:0);target={x:clamp(world.player.x+dx*340*STEP,18,462),y:clamp(world.player.y+dy*340*STEP,90,774)};}
         world.update(STEP,{x:target?target.x:world.player.x,y:target?target.y:world.player.y,active:!!target,skill:skillPending,choice:choicePending});skillPending=false;choicePending=null;accumulator-=STEP;
       }
     }else accumulator=0;
     const events=Array.isArray(world.events)?world.events.slice():[];
     // A suspended full-screen dialog should not burn 60 canvas redraws a second.
-    const frozen=paused||world.phase!=='playing',key=frozen?[world.phase,modal,canvas.width,canvas.height,save.reducedMotion].join(':'):'';
+    const frozen=paused||labHold||world.phase!=='playing',key=frozen?[world.phase,modal,canvas.width,canvas.height,save.reducedMotion].join(':'):'';
     const redraw=!frozen||key!==idlePaint||events.length;idlePaint=key;
-    if(redraw)renderer.frame(world,frozen?0:elapsed,events,{reducedMotion:save.reducedMotion});
+    if(redraw)renderer.frame(world,frozen?0:elapsed*rate,events,{reducedMotion:save.reducedMotion,boxes:prefs.boxes,opacity:prefs.opacity});
     if(sound&&!paused&&redraw)sound.consume(events,world);
     if(Array.isArray(world.events))world.events.splice(0,events.length);
-    for(const e of events){if(e.type==='hit'&&e.chain>=2){latestChain=e.chain;lastChainAt=world.stageTime||0;}if(e.type==='evolution'&&currentConfig.mode!=='classic'){
+    for(const e of events){if(e.type==='growth')announce('自动成长 · 火力 +3%',950);if(e.type==='hit'&&e.chain>=2){latestChain=e.chain;lastChainAt=world.stageTime||0;}if(e.type==='evolution'&&currentConfig.mode!=='classic'){
       $('build-label').textContent='已进化 · '+buildData().buildName;
       announce('进化完成 · '+(catalog().find(x=>x.id===e.kind)?.evolution||e.kind),1650);
     }if(e.type==='wave-start' && currentConfig.mode==='classic')announce('第 '+world.wave+' 波',1100);if(e.type==='route-reward')announce(e.kind||'路线奖励到账',1800);if(e.type==='player-hit'&&(currentConfig.mode==='classic'||world.player.hp/world.player.maxHp<.25))announce(currentConfig.mode==='classic'?'还有 '+world.player.hp+' 格生命':'机体受损 · 剩余生命 '+Math.ceil(world.player.hp),1100);}
-    uiClock+=elapsed;if(uiClock>=.11){if(redraw)updateHUD();uiClock=0;}
+    const link=events.find(e=>e.type==='link');if(link)announce('组合进化 · '+link.kind,1800);
+    uiClock+=elapsed;if(uiClock>=.11){if(redraw)updateHUD();else if(labHold)syncLab();uiClock=0;}
     $('first-hint').style.opacity=now<hintUntil?'1':'0';if(now>toastUntil)$('toast').classList.remove('show');
     if(world.phase!==lastPhase||((world.phase==='upgrade'||world.phase==='route')&&lastChoices!==world.choices)){lastPhase=world.phase;if(world.phase==='upgrade'||world.phase==='route')upgradePanel();else if((world.phase==='won'||world.phase==='lost')&&!resultHandled)resultPanel();}
   }
   function back() {
+    if(screen==='game'&&!$('lab').hidden){toggleLab(false);return true;}
     if(modal==='settings'){if(screen==='game')pausePanel();else closeModal();return true;}
     if(modal==='levels'||modal==='gm'||modal==='collection'){closeModal();return true;}
     if(modal==='pause'||modal==='inventory'){continueBattle();return true;}
@@ -377,11 +555,12 @@
     if(!root.V2||!root.V2.World||!root.V2.Renderer||!root.V2.levels)throw Error('缺少游戏模块');
     count=root.V2.levels.count||root.V2.levels.campaignLength||18;
     save=readSave(root.localStorage,count);expedition=record(root.localStorage);renderer=new root.V2.Renderer(canvas);if(root.V2.Audio)sound=new root.V2.Audio();applySettings();
+    initLab();
     $('run-launch').addEventListener('click',()=>start());$('gm-open').addEventListener('click',gmPanel);$('exit').addEventListener('click',()=>{root.location.href='virus2://home';});$('home-settings').addEventListener('click',()=>settingsPanel());$('choose-level').addEventListener('click',levelPanel);$('pause').addEventListener('click',()=>pause());$('skill').addEventListener('click',requestSkill);
     $('inventory-open').addEventListener('click',()=>inventoryPanel());$('unlock-label').addEventListener('click',collectionPanel);
     playfield.addEventListener('pointerdown',pointerDown);playfield.addEventListener('pointermove',pointerMove);playfield.addEventListener('pointerup',pointerUp);playfield.addEventListener('pointercancel',pointerUp);playfield.addEventListener('lostpointercapture',pointerUp);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)pause('background');last=0;});root.addEventListener('blur',()=>pause('background'));root.addEventListener('resize',resize);
-    document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(back())e.preventDefault();return;}if(screen!=='game'||modal||paused)return;if(e.key===' '){e.preventDefault();requestSkill();return;}if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','w','a','s','d'].includes(e.key)){e.preventDefault();held.add(e.key);}});document.addEventListener('keyup',e=>held.delete(e.key));
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(back())e.preventDefault();return;}if(e.target.closest?.('#lab'))return;if(screen!=='game'||modal||paused)return;if(e.key===' '){e.preventDefault();requestSkill();return;}if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','w','a','s','d'].includes(e.key)){e.preventDefault();held.add(e.key);}});document.addEventListener('keyup',e=>held.delete(e.key));
     document.addEventListener('keydown',e=>{if(e.key!=='Tab'||!modal)return;const buttons=[...$('panel').querySelectorAll('button:not(:disabled), input:not(:disabled)')];if(!buttons.length)return;const i=buttons.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();buttons[buttons.length-1].focus();}else if(!e.shiftKey&&i===buttons.length-1){e.preventDefault();buttons[0].focus();}});
     root.V2App={back,pause:()=>pause('background'),resume:()=>{last=0;resize();},state:()=>({screen,modal,paused,level:world&&world.level,phase:world&&world.phase,mode:currentConfig&&currentConfig.mode}),getWorld:()=>world};
     root.addEventListener('pagehide',()=>{pause('background');audioStop();});$('reload').addEventListener('click',()=>root.location.reload());showHome();raf=root.requestAnimationFrame(frame);

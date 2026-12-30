@@ -136,3 +136,46 @@ canvas{display:block;touch-action:none}
 
 /* The non-playable aspect-fit margins continue the painted field softly; hit geometry is untouched. */
 #playfield::before{content:"";position:absolute;inset:-8px;pointer-events:none;z-index:-1;background:linear-gradient(#2d514875,#2d514875),url("art/arena.webp") center/cover no-repeat;filter:blur(4px);opacity:.85}
+/* Expedition controls */
+.loadouts{height:103px;grid-auto-rows:48px;overflow-y:auto;touch-action:pan-y;scroll-snap-type:y proximity;scrollbar-width:thin}
+.loadout-chip{scroll-snap-align:start;min-height:0}
+.crew,.tools{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.crew{margin-top:6px;font-size:10px;color:#796141}
+#pilot,#pace{border-radius:12px;background:#fce6b0;color:#794621;padding:7px 9px;font-size:11px;border:1px solid #c8975e}
+#lab-toggle{background:#295f55;color:white;padding:4px 10px;border-radius:9px;font-size:11px;margin-left:auto}
+#lab-toggle[aria-pressed=true]{background:#ac4b65}
+.survivor .battle-meta{height:32px;gap:5px;padding-inline:7px}
+.survivor #combo{overflow:hidden;text-overflow:ellipsis}
+#readout,#lab{position:absolute;z-index:5;background:#15362ff2;color:#fffce6;border-radius:14px;box-shadow:0 3px 14px #19282542}
+#readout{left:6px;top:calc(91px + env(safe-area-inset-top));pointer-events:none;font:bold 11px/1.4 system-ui;white-space:pre;padding:6px 10px}
+#plot{width:175px;height:21px}
+#lab{bottom:calc(75px + env(safe-area-inset-bottom));right:6px;width:min(316px,89%);max-height:calc(100% - 250px);padding:0 12px 12px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;font-size:12px;border:1px solid #b0d7a4}
+#lab small{display:block;line-height:1.6;color:#e4d4a7;margin:5px 0}
+#lab button{background:#367463;color:white;min-height:34px;border-radius:10px;padding:6px 10px;flex:1}
+#lab .tools{margin:6px 0}
+#lab .tools:first-child{position:sticky;top:0;background:#163b33;z-index:2;padding:6px 0;margin:0}
+#lab .tools strong{font-size:15px;margin-right:16px}
+#lab #hold,#lab #copy{background:#ffda80;color:#583810}
+#lab #copy{width:100%}
+#lab label{display:flex;align-items:center;min-height:32px;gap:4px}
+#lab input{accent-color:#9ae6b6}
+#lab input[type=checkbox]{width:17px;height:17px}
+#knobs label{display:grid;grid-template-columns:65px 1fr 44px;border-top:1px solid #aeead325}
+#knobs input{width:100%;min-width:0;touch-action:pan-y}
+#knobs b{color:#ffda80;text-align:right}
+#lab textarea,.copy-run{width:100%;padding:8px;border:0;border-radius:8px;margin:4px auto;user-select:text;touch-action:auto}
+@media(max-height:495px){#lab{max-height:calc(100% - 100px);bottom:5px}#readout{top:86px}}
+
+#quick{display:flex;gap:4px;margin-top:4px;pointer-events:auto}
+#quick button{background:#367463;color:#fff;border-radius:7px;height:31px;flex:auto;font-size:11px}
+#lab summary{cursor:pointer;padding:9px 4px;font-weight:800;color:#ffdc8f}
+#lab select{min-width:40%;border-radius:6px;border:none;background:#fcf6da;padding:6px;margin-right:4px}
+#lab details{border-block:1px solid #fff3}
+.loadout-chip:nth-child(n+7) i,.choice-ornament{font-style:normal}
+.loadout-chip:nth-child(3n+7) i{background:#ffd4df;color:#ae466d}
+.loadout-chip:nth-child(3n+8) i{background:#ffed9d;color:#9b5c15}
+.loadout-chip:nth-child(3n+9) i{background:#ccefff;color:#3863b0}
+
+#sources div{display:grid;grid-template-columns:76px 1fr 35px;gap:6px;align-items:center;line-height:1.8}
+#sources meter{width:100%;height:15px}
+#sources b{text-align:right;color:#ffda80}

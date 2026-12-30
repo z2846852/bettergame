@@ -22,8 +22,8 @@ function movement(w,t) {
   if(q>best){best=q;out={x,y,active:true};}
  }return out;
 }
-function pilot(seed=7,{mode='run',density=1,starter='ricochet',route='safe',idle=false,until=660,cadence=30}={}){
- const w=new World(1,seed,{mode,density,starter}), counts=[], picked=[],gates=[],rewards=[],hits={}, byWave={};
+function pilot(seed=7,{mode='run',density=1,starter='ricochet',route='safe',idle=false,fast=false,until=660,cadence=30}={}){
+ const w=new World(1,seed,{mode,density,starter,fast}), counts=[], picked=[],gates=[],rewards=[],hits={}, byWave={};
  let auto=0,firstSkill,firstHit,firstKill,firstDraft,boss=false,peak=0,endTime=0,tick=0,target={},firstEnemyDamage=0,spawns=0,combatAlive=w.enemies.length;
  const spawn=w.spawnEnemy;w.spawnEnemy=function(...args){spawns++;return spawn.apply(this,args);};spawns+=combatAlive;
  const sample=()=>{const n=w.enemies.filter(e=>alive(e,w)).length;peak=Math.max(peak,n);return n;};counts.push(sample());
@@ -49,4 +49,4 @@ function pilot(seed=7,{mode='run',density=1,starter='ricochet',route='safe',idle
  return {seed,starter,route,mode,end:w.phase,time:round(endTime),kills:w.kills,hp:w.player.hp,eligible:w.getRunSummary().bestEligible,spawns,boss,auto,firstSkill,firstHit,firstKill,firstDraft,t0:counts[0],t1:counts[1],t3:counts[3],first30:summarize(counts.slice(0,31)),first60:summarize(counts.slice(0,61)),peak,firstMinuteDps:round(firstEnemyDamage/Math.min(60,endTime||1)),later:summarize([...(byWave[4]||[]),...(byWave[5]||[])]),gates,rewards,picked,arm:arm?JSON.parse(JSON.stringify(arm)):null,hits};
 }
 module.exports={pilot};
-if(require.main===module){for(const arg of process.argv.slice(2)){console.time(arg);const [seed,starter,route,until,idle,mode,density]=arg.split(',');console.log(JSON.stringify(pilot(Number(seed),{starter,route,until:until?Number(until):undefined,idle:idle==='idle',mode,density:density?Number(density):undefined})));console.timeEnd(arg);}}
+if(require.main===module){for(const arg of process.argv.slice(2)){console.time(arg);const [seed,starter,route,until,idle,mode,density,pace]=arg.split(',');console.log(JSON.stringify(pilot(Number(seed),{fast:pace==='fast',starter,route,until:until?Number(until):undefined,idle:idle==='idle',mode,density:density?Number(density):undefined})));console.timeEnd(arg);}}

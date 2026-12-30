@@ -12,14 +12,14 @@
   const riskSites = [
     {name:'封锁船坞', text:'通关后船体上限与当前生命各补 1 格', gift:'hull', pressure:1.20},
     {name:'过载电站', text:'通关后获得 2 层护盾（最多 3 层）及本级需求 30% 的经验', gift:'charge', pressure:1.25},
-    {name:'失陷哨塔', text:'通关后额外蓄满一次升级，按战斗节奏领取', gift:'relay', pressure:1.20}
+    {name:'失陷哨塔', text:'通关后额外蓄满一次升级，即时结算', gift:'relay', pressure:1.20}
   ];
   const buildNames = {ricochet:'折射飞梭', orbit:'回旋刃环', implosion:'奇点脉冲'};
   const finite = (x,f=0) => Number.isFinite(x) ? x : f;
   // Integer mixer, not a security primitive. Keep sampling separate from mutable World.seed.
   function mix(n) { n = Math.imul(n ^ (n >>> 16), 0x7feb352d); n = Math.imul(n ^ (n >>> 15), 0x846ca68b); return (n ^ (n >>> 16)) >>> 0; }
   function create(seed, options={}) {
-    return {seed:finite(seed,1) >>> 0, sandbox:options.sandbox===true, cleared:0, routes:[], level:1,xp:0,xpNext:130,pendingLevels:0,claimedLevels:0,nextDraftAt:15,drafts:0,revision:0,history:[],relicWaves:[],unlocks:cleanUnlocks(options.unlocks||options.unlockedAffixes)};
+    return {seed:finite(seed,1) >>> 0, sandbox:options.sandbox===true, cleared:0, routes:[], level:1,xp:0,xpNext:85,pendingLevels:0,claimedLevels:0,autoRanks:0,drafts:0,revision:0,history:[],relicWaves:[],unlocks:cleanUnlocks(options.unlocks||options.unlockedAffixes)};
   }
   function at(seed, fork, sites, salt) {
     const first=mix(seed ^ salt) % sites.length;
@@ -101,7 +101,7 @@
       sandbox:r.sandbox, bestEligible:!r.sandbox && (w.phase==='won' || w.phase==='lost'), seed:r.seed};
   }
   // Survivor unlocks live only on this expedition. Browsing is deterministic and cannot reroll.
-  const MAIN=['ricochet','orbit','implosion','arc','lance','nova'];
+  const MAIN=V2.weapons?.survivorCatalog?.weapons.map(x=>x.id)||['ricochet','orbit','implosion','arc','lance','nova'];
   const SIDE=['needle','drone','mine'];
   const fallbackNames=['折光飞梭','月轮刃环','引力种子','跃迁电弧','极光刻线','潮汐震环'];
   const passives=[
@@ -120,6 +120,27 @@
     {id:'ember',title:'不灭灯芯',desc:'弹体和力场寿命 ×1.45，拾取距离 ×1.15。'},
     {id:'aegis',title:'静海护符',desc:'立即恢复 1 格生命并获得 1 层护盾；本局受击保护再延长一级。'}
   ];
+  // Each charm trades two visible stats. The same table drives cards and combat.
+  const pairs=[
+    ['锐眼','crit',6,'power',3],['疾风','speed',9,'haste',4],['萤火','side',22,'area',5],
+    ['红月','leech',.5,'power',5],['凝霜','cold',24,'duration',7],['雷鸣','shock',26,'crit',2],
+    ['火种','burn',28,'power',4],['猎手','elite',26,'speed',4],['幸运星','critDmg',40,'crit',3],
+    ['引力石','pull',28,'area',8],['青竹','duration',16,'haste',5],['晨露','xp',12,'magnet',8],
+    ['金羽','crit',15,'speed',-8],['暴雨','haste',30,'power',-12],['赤焰','burn',90,'cold',-20],
+    ['极夜','cold',80,'burn',-20],['破军','elite',70,'magnet',-25],['雷神','shock',90,'crit',-5],
+    ['血契','leech',2,'side',-25],['巨鲸','pull',75,'area',22],['星河','xp',35,'power',-8],
+    ['双子','side',85,'haste',-8],['赌徒','critDmg',300,'health',-60],['风行','speed',25,'duration',20],
+    ['回春','leech',1,'overflow',1],['冰葬','cold',35,'shatter',1],['蜂王','side',30,'summon',1],
+    ['雷暴','crit',9,'chain',1],['黑洞','pull',45,'gravity',1],['天火','burn',45,'area',15]
+  ];
+  const labels={crit:'暴击率',power:'威力',speed:'移速',haste:'攻速',side:'副武器',area:'范围',leech:'吸血',
+    cold:'对减速目标',duration:'持续',shock:'电击',burn:'火伤',elite:'对首领和精英',critDmg:'暴击倍率',pull:'牵引',
+    xp:'经验',magnet:'吸附',health:'生命上限',overflow:'满血吸血积攒护盾',shatter:'冰杀碎裂',summon:'每30杀召唤萤火',
+    chain:'暴击弹射',gravity:'聚怪增伤'};
+  pairs.forEach(([title,k,v,j,u],i)=>{
+    const fmt=(key,n)=>labels[key]+(n===1&&['overflow','shatter','summon','chain','gravity'].includes(key)?'':(n>0?' +':' ')+n+'%');
+    (i<12?passives:relics).push({id:'charm'+i,title,desc:fmt(k,v)+' · '+fmt(j,u),mods:{[k]:v,[j]:u}});
+  });
   const newRanks=ids=>Object.fromEntries(ids.map(id=>[id,0]));
   const active=w=>!!(w && w.run && w.phase!=='won' && w.phase!=='lost');
   const catalog=kind=>{
@@ -129,17 +150,16 @@
     return kind==='weapons'?MAIN.map((id,i)=>({id,title:fallbackNames[i],desc:'',evolution:'满级异变',evolutionDesc:'',color:'#aaf'})):
       SIDE.map((id,i)=>({id,title:['追星针','伴飞萤','落星雷'][i],desc:'',color:'#9ed'}));
   };
-  // One defeated first-sector pack can grant several ranks. Preserve all XP but space the
-  // actual choices in play time. No wall clock runs during a decision or pause.
-  const costFor=level=>{const k=level-1;return Math.round(130+10*k+.23*k*k);};
+  const costFor=level=>Math.round(85+11*(level-1)+.19*(level-1)**2);
   const battleTime=w=>finite(w.stageTime,finite(w.time));
-  function readyLevel(w){return active(w)&&w.run.pendingLevels>0&&battleTime(w)+1e-7>=w.run.nextDraftAt;}
+  function readyLevel(w){return active(w)&&w.run.pendingLevels>0;}
   function syncXp(w){const r=w.run;w.runLevel=r.claimedLevels+1;w.xpNext=r.xpNext;w.xp=r.xp;}
   function armory(w){
     const r=w.run;
     if(!r.armory){
-      const starter=MAIN.includes(w.player.weapon)?w.player.weapon:'ricochet';
-      r.armory={weapons:newRanks(MAIN),buffs:newRanks(passives.map(x=>x.id)),secondary:{id:'needle',rank:1},relics:[]};
+      const ids=catalog('weapons').map(x=>x.id);
+      const starter=ids.includes(w.player.weapon)?w.player.weapon:'ricochet';
+      r.armory={weapons:newRanks(ids),buffs:newRanks(passives.map(x=>x.id)),secondary:{id:'needle',rank:1},relics:[]};
       r.armory.weapons[starter]=1;
       r.starter=starter; syncXp(w);
     }
@@ -148,9 +168,14 @@
   function gainXp(w,n){
     if(!active(w)||!Number.isFinite(n)||n<1)return 0;
     const r=w.run; armory(w);const old=r.level;
-    r.xp+=Math.min(10000,Math.floor(n));
+    const total=n*(w.tuning?.xp??1)*(stats(w).xpRate)+(r.fraction||0);
+    r.fraction=total%1;
+    r.xp+=Math.min(10000,Math.floor(total));
     while(r.xp>=r.xpNext){
-      r.xp-=r.xpNext; r.level++;r.pendingLevels++;
+      r.xp-=r.xpNext; r.level++;
+      if(r.level>5 && (r.level<=10?r.level%2===0:r.level%3!==2)){
+        r.claimedLevels++;r.autoRanks++;r.revision++;emit(w,'growth','power',3);
+      }else r.pendingLevels++;
       r.xpNext=costFor(r.level);
     }
     syncXp(w);return r.level-old;
@@ -158,7 +183,7 @@
   function spendLevel(w){
     if(!readyLevel(w))return false;
     const r=w.run;r.pendingLevels--;r.claimedLevels++;
-    r.nextDraftAt=battleTime(w)+Math.min(20,17+Math.floor(r.claimedLevels/7));
+
     syncXp(w);return true;
   }
   // No inventory or money carries across runs. A discovery only adds a possible affix
@@ -206,11 +231,17 @@
         id==='crit'?2+roll(2+tier*2):id==='speed'?3+roll(3+tier*2):4+roll(5+tier*3);
       return gearStat(id,value);
     });
+    if(tier===3&&roll(2)){
+      for(const [id,delta] of [['attack',6],['speed',-12]]){
+        const idx=attrs.findIndex(x=>x.id===id);
+        if(idx<0)attrs.push(gearStat(id,delta));else attrs[idx]=gearStat(id,attrs[idx].value+delta);
+      }
+    }
     return {id:'gear:'+r.seed+':'+sequence,title:name,slot:slot.id,slotTitle:slot.title,
       rarity:['普通','精良','稀有'][tier-1],color:['#c0daea','#78edc2','#c2a5ff'][tier-1],stats:attrs,summary:attrs.map(x=>x.text).join(' · ')};
   }
   function compareItems(before,after){
-    const get=(x,key)=>x?x.stats.find(p=>p.id===key)?.value||0:0;
+    const get=(x,key)=>x?x.stats.reduce((sum,p)=>sum+(p.id===key?p.value:0),0):0;
     return Object.keys(affix).map(id=>gearStat(id,get(after,id)-get(before,id))).filter(x=>x.value!==0)
       .map(x=>({...x,delta:x.value}));
   }
@@ -224,7 +255,8 @@
     g.slots[item.slot]=item;
     // Increasing maximum capacity does not heal. Otherwise exchanging the same armor
     // would be an unlimited heal. Decreasing capacity cannot raise current HP.
-    w.player.maxHp+=stat(item,'hp')-stat(old,'hp');
+    const scale=armory(w).relics.includes('charm22')?.4:1;
+    w.player.maxHp+=Math.round(scale*stat(item,'hp'))-Math.round(scale*stat(old,'hp'));
     w.player.hp=Math.min(w.player.hp,w.player.maxHp);w.run.revision++;
     return old;
   }
@@ -254,13 +286,21 @@
     if(big===1)g.elites++;
     if(!big&&t<g.nextDropAt)return null;
     const item=makeGear(w.run,++g.sequence,w.wave||1,big,hpUnit(w));
-    if(!big)g.nextDropAt=t+32+mix(w.run.seed^g.sequence)%16;
+    if(!big)g.nextDropAt=t+(32+mix(w.run.seed^g.sequence)%16)/(w.tuning?.drops||1);
+    if(big===1 && Number.isFinite(enemy.x)&&w.spawnPickup){
+      Object.assign(w.spawnPickup(enemy.x,enemy.y,'chest'),{item,r:17,life:16});
+      return item;
+    }
     const kept=stash(w,item);if(kept)emit(w,'gear',item.title,g.sequence);return kept?item:null;
   }
   function onGearHit(w,damage){
     if(!active(w)||!(damage>0)||!Number.isFinite(damage))return false;
     const g=equipment(w),p=w.player,life=stats(w).lifeSteal;
     const now=battleTime(w),perSecond=p.maxHp*.01;
+    if(stats(w).overflow&&life&&p.hp>=p.maxHp&&p.shield<3){
+      g.overflow=(g.overflow||0)+Math.min(1,damage*life);
+      if(g.overflow>=60){g.overflow=0;p.shield++;}
+    }
     if(!life||p.hp>=p.maxHp){g.siphon=0;g.healBudget=0;g.lastHealAt=now;return false;}
     // The panel states the actual tradeoff: leech the shown fraction of real HP
     // damage, subject to one second of capacity, replenished at 1% max HP/s.
@@ -284,19 +324,57 @@
     }return {unlocks:[...all],newUnlocks};
   }
 
+  // A max-rank weapon can acquire a second trait via the matching passive.
+  const links=[
+    ['arc','haste','雷暴','暴击弹射','chain'],['nova','area','冰葬','击碎减速目标','shatter'],
+    ['implosion','magnet','黑洞','聚怪增伤','gravity'],['orbit','armor','月盾','吸血溢出转护盾','overflow'],
+    ['ricochet','power','蜂王','每 30 杀召唤萤火','summon'],['lance','duration','破军','对精英与首领 +45%','hunter']
+  ];
+  function recipes(w){
+    const a=armory(w);
+    return links.map(([weapon,buff,title,effect,key])=>({weapon,buff,title,effect,key,
+      label:catalog('weapons').find(x=>x.id===weapon)?.title+' 5 + '+passives.find(x=>x.id===buff).title,
+      ready:a.weapons[weapon]===5&&a.buffs[buff]>0}));
+  }
+  function testRank(w,group,id,rank){
+    if(!active(w)||!w.run.sandbox||w.phase!=='playing'||!Number.isInteger(rank))return false;
+    const a=armory(w);
+    if(group==='secondary'){
+      if(rank<1||rank>3||!catalog(group).some(x=>x.id===id))return false;
+      a.secondary={id,rank};
+    }else{
+      if(!['weapons','buffs'].includes(group)||!Object.hasOwn(a[group],id)||rank<0||rank>(group==='weapons'?5:3))return false;
+      if(!rank&&id===w.player.weapon)return false;
+      if(rank&&!a[group][id]&&Object.values(a[group]).filter(Boolean).length>=6)return false;
+      a[group][id]=rank;
+    }
+    w.run.revision++;return true;
+  }
   const statsCache=new WeakMap();
   function stats(w){
     const a=armory(w),rev=w.run.revision, cache=statsCache.get(a);
     if(cache && cache.revision===rev)return cache.value;
     const b=a.buffs,has=id=>a.relics.includes(id),z=gearTotals(w);
+    const mods={};
+    for(const row of [...passives,...relics]){
+      const count=b[row.id]||Number(has(row.id));
+      if(count&&row.mods)for(const [key,n] of Object.entries(row.mods))mods[key]=(mods[key]||0)+count*n;
+    }
+    for(const [weapon,buff,,,key] of links)if(a.weapons[weapon]===5&&b[buff]){
+      mods[key]=1;
+      if(key==='hunter')mods.elite=(mods.elite||0)+45;
+      if(key==='overflow')mods.leech=(mods.leech||0)+1;
+    }
+    const pct=k=>1+(mods[k]||0)/100;
     const value=Object.freeze({
-      damage:(1+(z.attack||0)*.04)*(1+.18*b.power)*(has('kiln')?1.32:1)*(has('lens')?.94:1),
-      cooldown:1/(1+.18*b.haste)/(1+(z.tempo||0)/100)*(has('kiln')?1.12:1)*(has('sand')?.86:1),
-      area:(1+(z.reach||0)/100)*(1+.16*b.area)*(has('lens')?1.35:1),
-      duration:(1+(z.echo||0)/100)*(1+.22*b.duration)*(has('ember')?1.45:1)*(has('sand')?.88:1),
-      magnet:(1+.35*b.magnet)*(has('nest')?.9:1)*(has('ember')?1.15:1),
-      armor:b.armor+(has('aegis')?1:0),secondaryPower:(has('nest')?1.65:1)*(1+(z.helper||0)/100),
-      critBonus:(z.crit||0)/100,moveSpeed:1+(z.speed||0)/100,lifeSteal:(z.drain||0)/100
+      ...mods,xpRate:pct('xp'),pullRate:pct('pull'),
+      damage:pct("power")*(1+.03*w.run.autoRanks)*(1+(z.attack||0)*.04)*(1+.18*b.power)*(has('kiln')?1.32:1)*(has('lens')?.94:1),
+      cooldown:(w.tuning?.cooldown||1)/pct("haste")/(1+.18*b.haste)/(1+(z.tempo||0)/100)*(has('kiln')?1.12:1)*(has('sand')?.86:1),
+      area:pct("area")*(1+(z.reach||0)/100)*(1+.16*b.area)*(has('lens')?1.35:1),
+      duration:pct("duration")*(1+(z.echo||0)/100)*(1+.22*b.duration)*(has('ember')?1.45:1)*(has('sand')?.88:1),
+      magnet:pct("magnet")*(1+.35*b.magnet)*(has('nest')?.9:1)*(has('ember')?1.15:1),
+      armor:b.armor+(has('aegis')?1:0),secondaryPower:pct("side")*(has('nest')?1.65:1)*(1+(z.helper||0)/100),
+      critBonus:((mods.crit||0)+(z.crit||0))/100,moveSpeed:pct("speed")+(z.speed||0)/100,lifeSteal:((mods.leech||0)+(z.drain||0))/100
     });
     statsCache.set(a,{revision:rev,value});return value;
   }
@@ -324,21 +402,21 @@
     const r=w.run,a=armory(w),d=r.drafts,key=mix(r.seed^Math.imul(d+1,0x9e3779b1));
     const ws=shuffled(catalog('weapons'),key),bs=shuffled(passives,key^0x921),ss=shuffled(catalog('secondary'),key^0x6c2);
     const owned=ws.filter(x=>a.weapons[x.id]>0&&a.weapons[x.id]<5).sort((x,y)=>a.weapons[y.id]-a.weapons[x.id]);
-    const unowned=ws.filter(x=>a.weapons[x.id]===0);
-    const bc=bs.filter(x=>a.buffs[x.id]<3).map(x=>card(r,'buff',x,a.buffs[x.id],3));
+    const unowned=Object.values(a.weapons).filter(Boolean).length>=6?[]:ws.filter(x=>a.weapons[x.id]===0);
+    const bc=bs.filter(x=>a.buffs[x.id]<3&&(a.buffs[x.id]||Object.values(a.buffs).filter(Boolean).length<6)).map(x=>card(r,'buff',x,a.buffs[x.id],3));
     const wc=owned.concat(unowned).map(x=>card(r,'weapon',x,a.weapons[x.id],5));
     const current=ss.find(x=>x.id===a.secondary.id);
     const upgrade=a.secondary.rank<3?card(r,'secondary',current,a.secondary.rank,3):null;
     const swaps=ss.filter(x=>x.id!==a.secondary.id).map(x=>card(r,'secondary',x,0,3,true));
     const cards=[],put=x=>{if(x&&cards.length<3&&!cards.some(c=>c.id===x.id))cards.push(x);};
-    // Pursuing one weapon guarantees an evolution in four picks; breadth is a real alternative.
-    put(wc[0]||bc[0]);if(d%4===1)put(upgrade||swaps[0]);
+    // Randomize the featured owned weapon and final display order independently.
+    put(wc[key%Math.max(1,owned.length)]||bc[0]);if(d%4===1)put(upgrade||swaps[0]);
     else if(d%4===3)put(swaps[0]);
     else put(unowned.length?wc.find(x=>x.rank===0):wc[1]);
     put(bc[0]);[...wc,...bc,upgrade,...swaps].forEach(put);
     // A completely filled armory no longer forces a player to throw away an upgraded secondary.
     if(!wc.length&&!bc.length) return [{id:'reserve:'+d,itemId:'reserve',category:'supply',title:'整备补给',tag:'保留当前配装',desc:'补充 1 层护盾；护盾已满则得 150 分。',rank:0,nextRank:0,maxRank:0},...cards].slice(0,3);
-    return cards;
+    return shuffled(cards,key^0x61a);
   }
   function emit(w,type,id,n){if(typeof w.emit==='function')w.emit(type,w.player.x,w.player.y,id,n);}
   function apply(w,id){
@@ -350,7 +428,11 @@
     else if(c.category==='secondary')a.secondary={id:c.itemId,rank:c.nextRank};
     else if(w.player.shield<3)w.player.shield++;else w.score+=150;
     r.history.push(c.title);r.drafts++;r.revision++;
-    if(w.draftReason==='sector')r.nextDraftAt=Math.max(r.nextDraftAt,battleTime(w)+6);
+
+    if(c.evolved||c.category==='buff'&&!c.rank){
+      const linked=recipes(w).find(x=>x.ready&&(c.itemId===x.weapon||c.itemId===x.buff));
+      if(linked)emit(w,'link',linked.title,1);
+    }
     if(c.evolved)emit(w,'evolution',c.itemId,5);
     return true;
   }
@@ -363,7 +445,9 @@
   function takeRelic(w,id){
     const c=offerRelic(w).find(x=>x.id===id);if(!c)return false;
     const r=w.run,a=armory(w);a.relics.push(c.itemId);r.relicWaves.push(w.wave);r.revision++;
-    r.nextDraftAt=Math.max(r.nextDraftAt,battleTime(w)+6);
+    if(c.itemId==='charm22'){
+      const p=w.player;p.maxHp=Math.max(1,Math.round(p.maxHp*.4));p.hp=Math.min(p.hp,p.maxHp);
+    }
     if(c.itemId==='aegis'){w.player.hp=Math.min(w.player.maxHp,w.player.hp+hpUnit(w));w.player.shield=Math.min(3,w.player.shield+1);}
     emit(w,'relic',c.itemId,w.wave);return true;
   }
@@ -372,7 +456,7 @@
     const weapons=catalog('weapons').map(x=>({...x,rank:a.weapons[x.id],maxRank:5,evolved:a.weapons[x.id]===5}));
     const buffs=passives.map(x=>({...x,rank:a.buffs[x.id],maxRank:3}));
     const target=weapons.filter(x=>x.rank>0&&x.rank<5).sort((a,b)=>b.rank-a.rank)[0];
-    return {gear:gearHud(w),level:w.runLevel,xp:w.xp,xpNext:w.xpNext,pendingLevels:r.pendingLevels,nextDraftIn:r.pendingLevels?Math.max(0,Math.ceil(r.nextDraftAt-battleTime(w))):0,elapsed:battleTime(w),weapons,buffs,
+    return {gear:gearHud(w),level:w.runLevel,xp:w.xp,xpNext:w.xpNext,pendingLevels:r.pendingLevels,autoRanks:r.autoRanks,elapsed:battleTime(w),weapons,buffs,
       secondary:{...catalog('secondary').find(x=>x.id===a.secondary.id),rank:a.secondary.rank,maxRank:3},
       relics:a.relics.map(id=>({...relics.find(x=>x.id===id)})),
       nextEvolution:target?target.title+' '+target.rank+'/5 → '+target.evolution:weapons.every(x=>x.evolved)?'六件主武器均已异变':'收集新的武器，探索不同满级形态'};
@@ -384,7 +468,7 @@
       history:w.run.history.slice(),evolutions:m.filter(x=>x.evolved).map(x=>x.evolution),secondary:a.secondary.id};
   }
 
-  V2.runs=Object.freeze({create,routeOptions,chooseRoute,waveParams,onClear,nextMilestone,summary,armory,gainXp,readyLevel,spendLevel,stats,choices,apply,offerRelic,takeRelic,hud,buildInfo,rollDrop,onGearHit,equipGear,discardGear,compareGear,cleanUnlocks,
+  V2.runs=Object.freeze({recipes,testRank,create,routeOptions,chooseRoute,waveParams,onClear,nextMilestone,summary,armory,gainXp,readyLevel,spendLevel,stats,choices,apply,offerRelic,takeRelic,hud,buildInfo,rollDrop,stash,onGearHit,equipGear,discardGear,compareGear,cleanUnlocks,
     unlockCatalog:Object.freeze(discoveries.map(x=>Object.freeze({...x,condition:x.desc.split('后')[0]})))});
   if (typeof module!=='undefined' && module.exports) module.exports=V2.runs;
 })(typeof globalThis!=='undefined'?globalThis:window);

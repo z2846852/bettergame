@@ -146,7 +146,7 @@
     const boss=n===total, key=select(o,n,boss),cfg=deck[key],rng=stream(o.seed,190+n);
     const risk=o.encounter==='risk',safe=o.encounter==='safe',depth=Math.min(n-1,5);
     const roles=ROUND_ROLES[Math.min(5,depth)],spawns=[],mirror=rng()<.5;
-    const duration=SECTOR_SECONDS, stamp=t=>Math.round(t*1000)/1000;
+    const duration=o.fast?50:SECTOR_SECONDS, stamp=t=>Math.round(t*1000)/1000;
     const put=(t,type,x,y,params={})=>{
       const s=Object.assign({at:stamp(t),type,x:Math.round(cap(x,12,468)),y:Math.round(cap(y,14,785)),
         survivor:true,breachCost:0},params);
@@ -248,12 +248,24 @@
     if(n===1)put(18,'lantern',mirror?440:40,390,{medicalCourier:true,name:'应急信标',travel:mirror?-1:1,hp:20,speed:43,ttl:12});
     // These are genuine, distinct encounters. Elites keep the silhouette/AI
     // of their family, have readable telegraphs and a reward on actual defeat.
-    if(!boss&&(n===2||n===4)){
+    if(!o.fast&&!boss&&(n===2||n===4)){
       const type=n===2?'bulwark':'prism';
       put(50,type,240,32,{elite:true,eliteName:n===2?'壁垒领主':'棱镜先知',r:n===2?32:30,
         hp:n===2?1150:2250,speed:n===2?36:44,score:n===2?800:1150});
     }
-    if(boss) put(72,'queen',240,44,{hp:13800,r:48,boss:true,score:2600});
+    if(o.fast||n===1||n===3||n===5){
+      const at=o.fast?31:44;
+      if(!boss)put(at,n%2?'prism':'bulwark',240,35,{elite:true,eliteName:'花园守卫',r:29,
+        hp:260+n*135,ttl:25,score:580});
+      if(n===4&&o.fast)put(33,'prism',110,45,{elite:true,eliteName:'镜花',hp:590,r:27,ttl:22});
+    }
+    // Short formations leave a central gap. Volatiles reward drawing the wave together.
+    for(let at=10;at<duration-5;at+=18){
+      for(let j=0;j<9;j++)if(j!==4)put(at,j%3?'mote':'volatile',40+j*50,26,
+        {hp:9+depth*3,speed:54+depth*6,ttl:20});
+      if(n>=2)put(at+2,'dart',mirror?70:410,26,{hp:48+depth*9,ttl:18});
+    }
+    if(boss) put(o.fast?20:72,'queen',240,44,{hp:o.fast?7700:13800,r:48,boss:true,score:2600});
     spawns.sort((a,b)=>a.at-b.at);
     const ambient=spawns.filter(s=>s.type==='drift').length;
     return {key,name:cfg.name,label:cfg.name,tip:SURVIVOR_TIPS[depth],spawns,duration,stageSeconds:duration,

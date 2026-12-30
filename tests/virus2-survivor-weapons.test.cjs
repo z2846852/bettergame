@@ -14,9 +14,9 @@ function world(id,rank=1){
 function enemy(w,x,y,hp=10000){const e={x,y,id:w.enemies.length+1,type:'orb',r:8,hp};w.enemies.push(e);return e;}
 function frame(w,secs=.017,input={}){for(let i=0;i<Math.ceil(secs*120);i++){w.stageTime+=1/120;weapons.update(w,1/120,input);}}
 const hits=(w,kind)=>w.hits.filter(h=>h.kind===kind);
-test('six real survivor starters; three original campaign loadouts remain independent',()=>{
- assert.equal(catalog.weapons.length,6);assert.equal(catalog.secondary.length,3);assert.equal(weapons.loadouts.length,3);
- assert.equal(new Set(catalog.weapons.map(x=>x.evolution)).size,6);
+test('eighteen real survivor starters; three original campaign loadouts remain independent',()=>{
+ assert.equal(catalog.weapons.length,18);assert.equal(catalog.secondary.length,8);assert.equal(weapons.loadouts.length,3);
+ assert.equal(new Set(catalog.weapons.map(x=>x.evolution)).size,18);
  for(const x of catalog.weapons)assert.equal(world(x.id).player.weapon,x.id);
 });
 test('prism targets below the ship, rebounds on the lower wall and splits just once at maximum rank',()=>{
@@ -72,7 +72,7 @@ test('needle, drone and mine have independent mechanics; growth multipliers affe
   enemy(w,240,260);frame(w,.4);
   if(id==='mine')assert.ok(hits(w,'mine').length>0);
   else if(id==='drone')assert.ok(w.bullets.filter(b=>b.kind==='drone'&&b.homing>0).length>=2);
-  else assert.ok(w.bullets.some(b=>b.kind==='needle'&&b.damage>12&&b.pierce===2));
+  else if(id==='drum')assert.ok(hits(w,'nova').length);else if(id!=='needle')assert.ok(w.bullets.some(b=>b.kind===id&&b.damage>0));else assert.ok(w.bullets.some(b=>b.kind==='needle'&&b.damage>12&&b.pierce===2));
  }
  const low=world('ricochet'),high=world('ricochet');
  high.stats={damage:1.5,cooldown:.6,area:1.3,duration:1.2};

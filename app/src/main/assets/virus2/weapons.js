@@ -374,11 +374,31 @@
       ['implosion','引力种子','在射程内最密处种下奇点，牵引、坍缩并灼烧。','二重天井','坍缩后在同一位置再次牵引并引爆。','#b99aff'],
       ['arc','跃迁电弧','电弧沿相邻目标跳跃并感电；四阶起有延时余击。','分叉风暴','闪电从首目标分叉；新支路避开已命中的敌人。','#80d9ff'],
       ['lance','极光刻线','对齐射程内的敌人，两段光束先后贯穿，第二段施加破甲。','十字天光','主光束贯穿后，命中点横向再开一道双向切线。','#ff96cd'],
+      ...[
+        ['petal','樱花扇','五瓣扇射','花雨','额外反向开花',.69,5,.29,'fire'],
+        ['bee','蜂后','放飞追踪蜂群','蜂群','蜂群数量翻倍',1.2,3,.7,'shock'],
+        ['frost','冰晶弓','寒冰穿刺','极寒','加射冰晶并扩大穿透',.63,2,.11,'frost'],
+        ['wheel','风车','旋转四向飞刃','飓风','八向风刃',.55,4,1.571,'fracture'],
+        ['sun','小太阳','近身灼热星环','日冕','加发外环',1.6,10,.628,'fire'],
+        ['bell','风铃','慢速追踪冰铃','霜铃','回响追踪',1,4,1.0,'frost'],
+        ['meteor','流星锤','重型燃烧弹','陨石雨','爆裂双星',1.45,1,.18,'fire'],
+        ['cross','十字弩','直线穿甲重弩','猎龙','双重贯穿',.52,1,.08,'fracture'],
+        ['spark','电光蝶','交错摆动电弹','蝶舞','双倍电蝶',.38,2,.45,'shock'],
+        ['pearl','珍珠炮','弹墙珍珠','龙宫','散射珍珠',.83,3,.43,'frost'],
+        ['mist','雾灯','缓行穿透火雾','灯海','双排火雾',1.1,5,.38,'fire'],
+        ['leaf','竹叶','高速穿甲飞叶','千叶','二重叶阵',.29,2,.15,'fracture']
+      ].map(([id,title,desc,evo,detail,period,count,spread,element])=>[id,title,desc,evo,detail,
+        {fire:'#ff955a',shock:'#ffd54b',frost:'#80eaff',fracture:'#aee884'}[element],{period,count,spread,element}]),
       ['nova','潮汐震环','向外发出冰潮，击退并减速靠近的普通敌人。','回流潮','第一道冲击环扩散到边界后，反向回扫一次。','#ff987c']
-    ].map(([id,title,desc,evolution,evolutionDesc,color])=>Object.freeze({id,title,desc,evolution,evolutionDesc,color,maxRank:5})),
+    ].map(([id,title,desc,evolution,evolutionDesc,color,pattern])=>Object.freeze({id,title,desc,evolution,evolutionDesc,color,pattern,maxRank:5})),
     secondary: [
       ['needle','追星针','自动追瞄最近目标，单发快、空窗短。','#e1efff'],
       ['drone','伴飞萤','左右交替发射会转向的萤火弹。','#91ffcb'],
+      ['fan','彩羽','扇射三枚火羽。','#ff987c'],
+      ['ice','雪团','冰冻贯穿弹。','#86eaff'],
+      ['firefly','萤群','多方向追踪弹。','#94ed91'],
+      ['drum','震鼓','近身冲击波。','#e6aa75'],
+      ['needleRain','暴雨','快速穿甲连发。','#f8cbff'],
       ['mine','落星雷','在阵前敌群埋雷，短暂预警后爆破。','#ffd78f']
     ].map(([id,title,desc,color])=>Object.freeze({id,title,desc,color,maxRank:3}))
   });
@@ -435,6 +455,21 @@
   function mainAttack(w,s,id,rank,t,st,charged){
     const p=w.player, m=rank>=5, a=Math.atan2(t.y-p.y,t.x-p.x), boost=charged?1.4:1;
     const dmg=p.damage*st.damage*(1+.13*(rank-1))*boost, size=Math.min(1.55,st.area)*(charged?1.12:1);
+    const pattern=SURVIVOR.weapons.find(x=>x.id===id)?.pattern;
+    if(pattern){
+      const {count,spread,element}=pattern;
+      const base=id==='wheel'?s.clock*3:id==='spark'?a+.36*Math.sin(13*s.clock):a;
+      const speed={mist:135,meteor:300,bee:390,bell:260,leaf:910,sun:265}[id]||610;
+      for(let i=0;i<count*(m?2:1);i++){
+        const offset=i<count?0:id==='petal'?Math.PI:spread/2;
+        shot(w,p.x,p.y,base+offset+(i%count-(count-1)/2)*spread,speed,id,
+          dmg*({meteor:5,cross:2.3,mist:1.1,leaf:.69}[id]||.96),
+          {r:({meteor:18,mist:14,bell:9}[id]||5)*size,life:(id==='sun'?.52:1.2)*st.duration,
+           homing:id==='bee'||id==='bell'?5:0,pierce:element==='fracture'||id==='frost'||id==='mist'?rank:0,
+           v2Weapon:id==='pearl'?'ricochet':id,survivorBank:id==='pearl',wallBounces:id==='pearl'?3:0,hitMeta:{element}});
+      }
+      return;
+    }
     if(id==='ricochet'){
       const angles=rank>=3?[-.15,0,.15]:[0];
       for(const shift of angles)shot(w,p.x,p.y,a+shift,720,'ricochet',dmg*1.18,
@@ -502,7 +537,7 @@
         if(f.age===f.life&&f.echo)
           next.push({...f,age:0,returning:true,seen:new Set(),echo:false,amount:f.amount*.85});
       } else {
-        const isMine=f.type==='mine', pull=isMine?0:113;
+        const isMine=f.type==='mine', pull=isMine?0:113*(V2.runs.stats(w).pullRate||1);
         fx(w,'seed',isMine?'mine':'implosion',f.x,f.y,f.r,Math.min(.09,dt*1.1),{progress:f.age/f.life,boosted:!!f.echo});
         for(const e of w.enemies){
           if(!onField(w,e))continue;
@@ -527,6 +562,14 @@
   function sideAttack(w,s,side,t,st){
     const p=w.player,rank=clamp(finite(side.rank,1),1,3),a=Math.atan2(t.y-p.y,t.x-p.x);
     const dmg=p.damage*st.damage*st.secondaryPower*(1+.20*(rank-1));
+    if(side.id==='drum'){makeField(s,'wave',p,172*st.area,dmg,.34,{seen:new Set()});return 1.1;}
+    const spec={fan:[3,.31,'fire',.57],ice:[1,0,'frost',.46],firefly:[4,1.25,'shock',.88],needleRain:[1,0,'fracture',.18]}[side.id];
+    if(spec){
+      const [n,gap,element,delay]=spec;
+      for(let i=0;i<n;i++)shot(w,p.x,p.y,a+(i-(n-1)/2)*gap,545,side.id,dmg*(n===1?.85:.65),
+        {pierce:side.id==='ice'?rank+1:0,homing:side.id==='firefly'?6:0,hitMeta:{element}});
+      return delay;
+    }
     if(side.id==='mine'){
       const at=bestCluster(w,65*st.area,true,206)||t;
       makeField(s,'mine',at,(59+rank*7)*st.area,2.2*dmg,.30*st.duration);
@@ -570,7 +613,7 @@
       s.cd[id]=finite(s.cd[id],0)-dt;if(s.cd[id]>0)continue;
       if(!nearest()||dist2(p,t)>reachFor(id,rank,st)**2){s.cd[id]=.075;continue;}
       mainAttack(w,s,id,rank,t,st,false);
-      s.cd[id]+=SV_PERIOD[id]*(id==='lance'&&rank<=2?.88:1)*st.cooldown*(1-(rank-1)*.04);
+      s.cd[id]+=(weapon.pattern?.period||SV_PERIOD[id])*(id==='lance'&&rank<=2?.88:1)*st.cooldown*(1-(rank-1)*.04);
     }
     s.side-=dt;
     if(s.side<=0){
