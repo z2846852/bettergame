@@ -8,6 +8,7 @@ const assets=path.resolve(__dirname,'../app/src/main/assets/virus2');
  const server=http.createServer((req,res)=>{const b=req.url.split('?')[0].replace(/^\/+/, '')||'index.html';
    if(!/^(index\.html|[\w-]+\.(css|js)|art\/(?:home\.webp|arena\.webp|sprites\.png))$/.test(b)||!fs.existsSync(path.join(assets,b))){res.writeHead(404).end();return;}
    res.setHeader('Content-Type',({html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',webp:'image/webp',png:'image/png'})[b.split('.').pop()]);
+   if(process.env.V2_TEST_CORRUPT_ART===b){res.end('corrupt test fixture, still HTTP 200');return;}
    fs.createReadStream(path.join(assets,b)).pipe(res);});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  let browser;
@@ -15,13 +16,32 @@ const assets=path.resolve(__dirname,'../app/src/main/assets/virus2');
   browser=await pw.chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
   const device=await browser.newContext({viewport:{width:393,height:852},deviceScaleFactor:1.5,hasTouch:true,isMobile:true,locale:'zh-CN',reducedMotion:'reduce'});
   const p=await device.newPage(),errors=[],artRequests=new Map();p.on('response',r=>{if(/\/art\//.test(r.url()))artRequests.set(new URL(r.url()).pathname,r.status());});p.on('pageerror',e=>errors.push(e.message));
+  // Instrument the real canvas without changing game state. A successful HTTP response is not a successful decode/draw.
+  await p.addInitScript(()=>{
+    window.__illustrationDraws={};const draw=CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
+      const result=draw.call(this,image,...args);
+      if(this.canvas.id==='canvas' && image instanceof HTMLImageElement && image.naturalWidth>0){
+        const key=new URL(image.src).pathname.split('/').pop();
+        window.__illustrationDraws[key]=(window.__illustrationDraws[key]||0)+1;
+      }
+      return result;
+    };
+  });
   const snap=async name=>{if(shots)await p.screenshot({path:path.join(shots,name+'.png')});};
   await p.goto('http://127.0.0.1:'+server.address().port+'/index.html');
   assert.equal(await p.locator('#loadouts button').count(),6);
   assert.equal(await p.locator('#boot-error').isHidden(),true);await p.waitForFunction(()=>document.querySelector('.cover-illustration').naturalWidth>0,null,{timeout:12000});await snap('01-home');
-  await p.locator('#loadouts button').nth(3).tap();await p.locator('#run-launch').tap();
+  const arcLabel=await p.evaluate(()=>V2.weapons.survivorCatalog.weapons.find(item=>item.id==='arc')?.title);
+  // Choose by the accessible weapon name, independent of layout and visual styling.
+  assert.ok(arcLabel,'arc starter has a readable label');
+  await p.getByRole('button',{name:arcLabel,exact:true}).tap();await p.locator('#run-launch').tap();
   await p.waitForFunction(()=>window.V2App?.getWorld()?.enemies?.length>=8,{},{timeout:15000});
   assert.equal(await p.locator('#skill').isVisible(),false);
+  try{await p.waitForFunction(()=>window.__illustrationDraws['arena.webp']>0&&window.__illustrationDraws['sprites.png']>0,null,{timeout:12000});}
+  catch(error){throw new Error('Battle illustration never decoded and drew on canvas: '+JSON.stringify(await p.evaluate(()=>window.__illustrationDraws)),{cause:error});}
+  console.log('Decoded and drawn on battle canvas',JSON.stringify(await p.evaluate(()=>window.__illustrationDraws)));
+  if(process.env.V2_ART_ONLY==='1'){assert.deepEqual(errors,[]);return;}
   const active=p.locator('#canvas'),rect=await active.boundingBox();assert.ok(rect.height>550,'playable portrait area is too small');
   const initial=await p.evaluate(()=>({x:V2App.getWorld().player.x,phase:V2App.getWorld().phase,t:V2App.getWorld().stageTime}));await snap('02-battle');const raw=await p.context().newCDPSession(p);const point={x:rect.x+rect.width*.5,y:rect.y+rect.height*.67};
   await raw.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
@@ -94,7 +114,7 @@ const assets=path.resolve(__dirname,'../app/src/main/assets/virus2');
     }
     return {phase:w.phase,t:w.stageTime,kills:w.kills,score:w.score};
   });
-  assert.ok(['won','lost'].includes(end.phase),JSON.stringify(end));await p.waitForFunction(()=>V2App.state().modal==='result');await snap('09-result');console.log('Formal real result:',JSON.stringify(end));
+  assert.ok(['won','lost'].includes(end.phase),JSON.stringify(end));await p.waitForFunction(()=>V2App.state().modal==='result');await snap('09-result');console.log('Automated engine/result UI smoke (not human playability):',JSON.stringify(end));
   assert.deepEqual(errors,[]);for(const art of ['home.webp','arena.webp','sprites.png'])assert.equal(artRequests.get('/art/'+art),200,'local art request '+art);console.log(JSON.stringify({phone:'393x852; mobile Chromium/CDP touch',rect,selected:at,firstLevel:level,choices,errors,screenshots:shots||null},null,2));
  } finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -19,17 +19,6 @@ jobs:
       - name: Reserve preview version
         run: echo "APP_BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: tests/package-lock.json
-      - name: Exercise Virus 2 engine, deterministic sessions and player controls
-        run: |
-          npm --prefix tests ci --ignore-scripts --no-audit --no-fund
-          node scripts/test_virus2_integration.cjs
-          node scripts/test_virus2_shell_dom.mjs
-          python3 -m unittest discover -s tests -p 'test_virus2_payload.py'
       - uses: actions/checkout@v4
         with:
           repository: mashukui/web-games
@@ -48,6 +37,38 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Build APK for fast trial
+        run: gradle --no-daemon -PappBuildNumber="$APP_BUILD_NUMBER" :app:assembleDebug
+      - name: Verify signing certificate and app metadata
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 3
+      - name: Copy signed trial APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk better-game-lab.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: better-game-lab-fast-trial-apk
+          path: better-game-lab.apk
+          if-no-files-found: error
+      # Fast APK is now downloadable; quality checks below do not delay its availability.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - name: Exercise Virus 2 engine, deterministic sessions and player controls
+        run: |
+          npm --prefix tests ci --ignore-scripts --no-audit --no-fund
+          node scripts/test_virus2_integration.cjs
+          node scripts/test_virus2_shell_dom.mjs
+          python3 -m unittest discover -s tests -p 'test_virus2_payload.py'
+      - name: Browser smoke verifies decoded and painted Virus 2 illustrations
+        run: |
+          npm --prefix tests install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          export NODE_PATH="$PWD/tests/node_modules"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          test -n "$CHROME_PATH"
+          V2_ART_ONLY=1 node scripts/test_virus2_survivor_browser.cjs
       - name: Verify open parking rules and all 100 levels
         run: node scripts/test_parking_all_out.cjs
       - name: Verify ant puzzle rules and all 1200 levels
@@ -56,16 +77,10 @@ jobs:
           node scripts/test_ant_art.cjs
       - name: Verify offline card campaign
         run: node scripts/test_pulse.cjs
-      - name: Unit tests and APK
-        run: gradle --no-daemon -PappBuildNumber="$APP_BUILD_NUMBER" :app:testDebugUnitTest :app:assembleDebug
-      - name: Verify signing certificate and app metadata
-        run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 3
+      - name: Run Android host unit tests after packaging
+        run: gradle --no-daemon -PappBuildNumber="$APP_BUILD_NUMBER" :app:testDebugUnitTest
       - name: Verify the tested Virus 2 payload in the signed APK
-        run: python3 scripts/check_virus2_payload.py app/build/outputs/apk/debug/app-debug.apk
-      - name: Copy apk
-        run: cp app/build/outputs/apk/debug/app-debug.apk better-game-lab.apk
+        run: python3 scripts/check_virus2_payload.py better-game-lab.apk
       - name: Test full-offline APK migration and delta compatibility
         run: python3 scripts/test_apk_delta.py
       - name: Verify complete offline Virus archive in the signed APK
