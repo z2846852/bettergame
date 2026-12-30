@@ -6,6 +6,19 @@
       "sha": "3973d15b12b4aa4a4d7767d486ad72619f783d1b",
       "source": "compat/legacy-native/UpdateManager.kt.template",
       "commit": "9394f8b6b4b5a36caf4b3f6bb4f549c9e69edd59"
+    },
+    "scripts/apk_delta.py": {
+      "source": "scripts/apk_delta.py",
+      "sha": "573268ce236355e5aedc7c4fa9d42573d11bbf1a",
+      "commit": "2e6ab86ae218d587241cc0783f304d09b28c0ab7",
+      "mode": "local-overlay",
+      "overlayBlobSha": "212fc2f73bd777d0b0ad0dfd743be4c5107a52cf",
+      "note": "Shared apply_patch decoder; retain host-specific publishing and release policy."
+    },
+    "scripts/test_mykit_delta_framing.py": {
+      "source": "scripts/test_apk_delta.py",
+      "sha": "8e7c1547fb98449a8a4a8b7ee5f1b0a294f8d56a",
+      "commit": "2e6ab86ae218d587241cc0783f304d09b28c0ab7"
     }
   }
 }
