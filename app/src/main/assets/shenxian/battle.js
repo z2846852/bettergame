@@ -17,8 +17,8 @@
     units: {}, order: [], nums: [], clock: 0, last: 0
   };
 
-  var UNIT = 150;          // 常规头像边长
-  var BOSS_W = 240, BOSS_H = 200;
+  var UNIT_W = 192, UNIT_H = 168;
+  var field = null;
 
   function loadImg(art, cb) {
     if (IMG[art]) { cb(IMG[art]); return; }
@@ -45,23 +45,45 @@
     c.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
   }
 
+  // A mobile portrait formation: enemy back/front above, ally front/back below.
+  // Keep slot identity stable throughout a battle (including after a death).
+  function formation(height, defs) {
+    var top = 100, bottom = height - 155;
+    var band = Math.min(90, Math.max(48, (bottom - top) * 0.085));
+    var middle = (top + bottom) / 2;
+    var rowPitch = Math.max(1, (bottom - top - band) / 4);
+    var rows = {
+      'enemy:back': top + rowPitch * 0.5,
+      'enemy:front': top + rowPitch * 1.5,
+      'ally:front': middle + band / 2 + rowPitch * 0.5,
+      'ally:back': middle + band / 2 + rowPitch * 1.5
+    };
+    var counts = {};
+    defs.forEach(function (d) {
+      var key = d.side + ':' + d.pos;
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    var cardH = Math.max(30, Math.min(UNIT_H, rowPitch - 90));
+    var cardW = Math.min(UNIT_W, cardH * 1.38);
+    return {
+      middle: middle, band: band, rows: rows, top: top, bottom: bottom,
+      cards: defs.map(function (d) {
+        var key = d.side + ':' + d.pos;
+        var x = d.side === 'enemy' ? VW / 2 + (d.slot - (counts[key] - 1) / 2) * 218 : VW / 2 + (d.slot - 1) * 218;
+        var y = rows[key];
+        // Enemy groups without a back row use the empty space instead of hugging the centre.
+        if (d.side === 'enemy' && d.pos === 'front' && !counts['enemy:back']) y -= rowPitch * 0.30;
+        return { x: x, y: y, w: Math.min(205, cardW * (d.boss ? 1.10 : 1)), h: Math.min(rowPitch - 50, cardH * (d.boss ? 1.07 : 1)) };
+      })
+    };
+  }
+
   function layout() {
-    var top = vh * 0.18, bottom = vh * 0.80;
-    var gap = (bottom - top) / 3;
-    for (var i = 0; i < S.order.length; i++) {
-      var u = S.order[i], d = u.def;
-      var x, y = top + (d.slot + 0.5) * gap;
-      if (d.side === 'ally') {
-        x = d.pos === 'front' ? 310 : 142;
-        if (d.pos === 'back') y -= gap * 0.16;
-      } else {
-        x = d.pos === 'back' ? 655 : (d.boss ? 548 : 578);
-      }
-      u.x = x;
-      u.y = y;
-      u.w = d.boss ? BOSS_W : UNIT;
-      u.h = d.boss ? BOSS_H : UNIT;
-    }
+    field = formation(vh, S.order.map(function (u) { return u.def; }));
+    S.order.forEach(function (u, i) {
+      var f = field.cards[i];
+      u.x = f.x; u.y = f.y; u.w = f.w; u.h = f.h;
+    });
   }
 
   function resize() {
@@ -83,26 +105,42 @@
     ctx.fillStyle = '#14100e';
     ctx.fillRect(0, 0, VW, vh);
     if (im && im.width) drawCover(ctx, im, 0, 0, VW, vh);
-    // 压暗上下两端，让血条/名字更清楚
+    // Warm enemy and cool ally overlays keep the two formations readable over the illustration.
     var g = ctx.createLinearGradient(0, 0, 0, vh);
-    g.addColorStop(0, 'rgba(12,9,7,0.72)');
-    g.addColorStop(0.28, 'rgba(12,9,7,0.16)');
-    g.addColorStop(0.82, 'rgba(12,9,7,0.16)');
-    g.addColorStop(1, 'rgba(12,9,7,0.78)');
+    g.addColorStop(0, 'rgba(39,12,11,0.74)');
+    g.addColorStop(0.45, 'rgba(43,15,10,0.27)');
+    g.addColorStop(0.55, 'rgba(12,26,35,0.26)');
+    g.addColorStop(1, 'rgba(8,19,26,0.80)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, VW, vh);
+    if (!field) return;
+    var y = field.middle;
+    var line = ctx.createLinearGradient(0, 0, VW, 0);
+    line.addColorStop(0, 'rgba(236,198,110,0)');
+    line.addColorStop(0.5, 'rgba(236,198,110,0.72)');
+    line.addColorStop(1, 'rgba(236,198,110,0)');
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(20, y - field.band / 2); ctx.lineTo(VW - 20, y - field.band / 2);
+    ctx.moveTo(20, y + field.band / 2); ctx.lineTo(VW - 20, y + field.band / 2);
+    ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '700 22px system-ui, sans-serif';
+    ctx.fillStyle = '#ffd0b2'; ctx.fillText('敌方 ↑', 125, y);
+    ctx.fillStyle = '#e7cb83'; ctx.fillText('VS', VW / 2, y);
+    ctx.fillStyle = '#b6e4ec'; ctx.fillText('↓ 我方', VW - 125, y);
   }
 
   function drawUnit(u) {
     var d = u.def;
-    var w = d.boss ? BOSS_W : UNIT;
-    var h = d.boss ? BOSS_H : UNIT;
+    var w = u.w, h = u.h;
     if (u.fade <= 0.02) return;
 
     var sh = u.shake > 0 ? Math.sin(S.clock * 0.07) * 7 * u.shake : 0;
-    var lunge = (u.lunge > 0 ? u.lunge : 0) * (d.side === 'ally' ? 1 : -1) * 22;
-    var x = u.x - w / 2 + lunge + sh;
-    var y = u.y - h / 2;
+    var lunge = Math.max(0, u.lunge) * (d.side === 'ally' ? -1 : 1) * 22;
+    var x = u.x - w / 2 + sh;
+    var y = u.y - h / 2 + lunge;
 
     ctx.save();
     ctx.globalAlpha = u.fade;
@@ -110,7 +148,7 @@
     // 影子
     ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.beginPath();
-    ctx.ellipse(u.x + lunge, u.y + h / 2 + 8, w * 0.42, 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(u.x + sh, u.y + lunge + h / 2 + 8, w * 0.42, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // 头像框
@@ -134,7 +172,7 @@
 
     // 金属边
     ctx.lineWidth = d.boss ? 6 : 5;
-    ctx.strokeStyle = d.side === 'ally' ? '#e8b650' : '#a8452f';
+    ctx.strokeStyle = d.side === 'ally' ? '#77d2df' : '#d87a58';
     if (d.boss) ctx.strokeStyle = '#ff6b3d';
     rr(ctx, x, y, w, h, d.boss ? 20 : 16);
     ctx.stroke();
@@ -145,13 +183,13 @@
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 6;
     ctx.strokeStyle = 'rgba(0,0,0,0.86)';
-    ctx.strokeText(d.name, u.x + lunge, y - 16);
-    ctx.fillStyle = d.side === 'ally' ? '#ffe6b4' : '#ffd0c0';
-    ctx.fillText(d.name, u.x + lunge, y - 16);
+    ctx.strokeText(d.name, u.x + sh, y - 14, w + 14);
+    ctx.fillStyle = d.side === 'ally' ? '#e2f6fa' : '#ffd0c0';
+    ctx.fillText(d.name, u.x + sh, y - 14, w + 14);
 
     // 血条
-    var bw = d.boss ? 210 : 132, bh = d.boss ? 18 : 15;
-    var bx = u.x + lunge - bw / 2, by = y + h + 16;
+    var bw = w - 14, bh = d.boss ? 16 : 13;
+    var bx = u.x + sh - bw / 2, by = y + h + 7;
     var pct = u.max > 0 ? Math.max(0, Math.min(1, u.hp / u.max)) : 0;
     ctx.fillStyle = 'rgba(0,0,0,0.65)';
     rr(ctx, bx - 3, by - 3, bw + 6, bh + 6, 9);
@@ -163,8 +201,7 @@
     var r = Math.round(180 * (1 - pct) + 60);
     var gg = Math.round(200 * pct + 40);
     ctx.fillStyle = 'rgb(' + Math.min(230, r) + ',' + Math.min(210, gg) + ',60)';
-    rr(ctx, bx, by, Math.max(2, bw * pct), bh, 7);
-    ctx.fill();
+    if (pct > 0) { rr(ctx, bx, by, Math.max(2, bw * pct), bh, Math.min(6, bw * pct / 2)); ctx.fill(); }
     ctx.strokeStyle = 'rgba(0,0,0,0.5)';
     ctx.lineWidth = 2;
     rr(ctx, bx, by, bw, bh, 7);
@@ -176,13 +213,13 @@
       ctx.font = '700 17px system-ui, "Noto Sans SC", sans-serif';
       ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-      ctx.strokeText(hpText, u.x + lunge, by + bh / 2 + 1);
+      ctx.strokeText(hpText, u.x + sh, by + bh / 2 + 1);
       ctx.fillStyle = '#fdf3dd';
-      ctx.fillText(hpText, u.x + lunge, by + bh / 2 + 1);
+      ctx.fillText(hpText, u.x + sh, by + bh / 2 + 1);
     } else {
-      ctx.font = '700 20px system-ui, "Noto Sans SC", sans-serif';
+      ctx.font = '700 18px system-ui, "Noto Sans SC", sans-serif';
       ctx.fillStyle = 'rgba(246,234,214,0.92)';
-      ctx.fillText(hpText, u.x + lunge, by + bh + 18);
+      ctx.fillText(hpText, u.x + sh, by + bh + 12, w);
     }
     ctx.restore();
   }
@@ -211,14 +248,15 @@
     ctx.clearRect(0, 0, VW, vh);
     drawBg();
     var i;
-    for (i = 0; i < S.order.length; i++) if (S.order[i].def.pos === 'back') drawUnit(S.order[i]);
-    for (i = 0; i < S.order.length; i++) if (S.order[i].def.pos !== 'back') drawUnit(S.order[i]);
+    // Draw far-to-near in the actual screen order; acting units can jump into the middle.
+    var ordered = S.order.slice().sort(function (a, b) { return a.y - b.y; });
+    for (i = 0; i < ordered.length; i++) drawUnit(ordered[i]);
     drawNums();
   }
 
   // ------------------------------------------------------------- 事件
   // 数字冒出的高度：落在头像上半部，避开头顶的名字
-  function headY(u) { return u.y - (u.h || UNIT) * 0.28; }
+  function headY(u) { return u.y - (u.h || UNIT_H) * 0.28; }
 
   function addNum(x, y, text, kind) {
     var font, color;

@@ -222,7 +222,7 @@ h1, h2, h3 { margin: 0; }
 }
 .battle-name { color: var(--gold2); font-weight: 700; }
 .skill-pop {
-  position: absolute; top: 8.5%; left: 0; right: 0; text-align: center; font-size: 25px; font-weight: 900;
+  position: absolute; top: calc(50% - 15px); left: 0; right: 0; text-align: center; font-size: 23px; font-weight: 900;
   letter-spacing: 4px; padding: 6px 0; color: #ffd66b; opacity: 0; pointer-events: none;
   background: linear-gradient(90deg, rgba(16, 10, 6, 0), rgba(16, 10, 6, .74) 24%, rgba(16, 10, 6, .74) 76%, rgba(16, 10, 6, 0));
   text-shadow: 0 0 18px rgba(255, 180, 60, .95), 0 2px 0 #6b4413;
