@@ -14,10 +14,13 @@
   <!-- 1) 首页 -->
   <section id="scr-home" class="screen home">
     <div class="home-bg" aria-hidden="true"></div>
-    <div class="resbar">
-      <div class="res-chip"><span class="ic ic-gem"></span><span id="res-gems">0</span></div>
-      <div class="res-chip"><span class="ic ic-coin"></span><span id="res-coins">0</span></div>
-      <div class="res-chip res-frag"><span class="ic ic-frag"></span><span id="res-frags">0</span></div>
+    <div class="home-top">
+      <button id="btn-exit" class="btn-back home-exit" type="button">‹ 游戏库</button>
+      <div class="resbar">
+        <div class="res-chip"><span class="ic ic-gem"></span><span id="res-gems">0</span></div>
+        <div class="res-chip"><span class="ic ic-coin"></span><span id="res-coins">0</span></div>
+        <div class="res-chip res-frag"><span class="ic ic-frag"></span><span id="res-frags">0</span></div>
+      </div>
     </div>
     <div class="home-title">
       <h1 class="logo">神仙打架</h1>
@@ -33,9 +36,26 @@
         <button id="btn-single" class="mini-btn" type="button">单抽 60 钻</button>
         <button id="btn-codex" class="mini-btn" type="button"><span id="mini-codex">图鉴 0/20</span></button>
         <button id="btn-team" class="mini-btn" type="button">队伍</button>
-        <button id="btn-map" class="mini-btn" type="button">开战</button>
+        <button id="btn-shop" class="mini-btn wide" type="button">商城</button>
+        <button id="btn-map" class="mini-btn wide" type="button">开战</button>
       </div>
     </div>
+  </section>
+
+  <!-- 2) 商城（假内购） -->
+  <section id="scr-shop" class="screen sub" hidden>
+    <header class="sub-head">
+      <button id="shop-back" class="btn-back" type="button">‹ 返回</button>
+      <h2 class="sub-title">商城</h2>
+      <span class="sub-note" id="shop-paid">累计 ¥0</span>
+    </header>
+    <div class="shop-top">
+      <div class="res-chip"><span class="ic ic-gem"></span><span id="shop-gems">0</span></div>
+      <div class="res-chip"><span class="ic ic-coin"></span><span id="shop-coins">0</span></div>
+      <div class="res-chip"><span class="ic ic-frag"></span><span id="shop-frags">0</span></div>
+    </div>
+    <div class="shop-body" id="shop-body"></div>
+    <p class="shop-note">单机模拟充值，不产生任何真实扣费</p>
   </section>
 
   <!-- 3) 图鉴 -->
@@ -46,6 +66,7 @@
       <span class="sub-note" id="codex-count">0 / 20</span>
     </header>
     <div class="progress"><div class="progress-fill" id="codex-bar"></div></div>
+    <div class="codex-goals" id="codex-goals"></div>
     <div class="codex-grid" id="codex-grid"></div>
     <p class="codex-foot">概率公示：凡品 50% · 灵品 35% · 仙品 12% · 神品 3%｜十连必出仙品↑ · 50 抽必出神品</p>
   </section>
@@ -69,20 +90,15 @@
     </footer>
   </section>
 
-  <!-- 5) 关卡地图 -->
+  <!-- 5) 关卡地图（12 节点，可滚动） -->
   <section id="scr-map" class="screen map" hidden>
     <div class="map-bg" aria-hidden="true"></div>
     <header class="sub-head">
       <button id="map-back" class="btn-back" type="button">‹ 返回</button>
       <h2 class="sub-title">第一章 · 花果山</h2>
-      <span class="sub-note"></span>
+      <span class="sub-note" id="map-progress">0/12</span>
     </header>
-    <div class="map-stage">
-      <svg class="map-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M15,66 C28,60 36,53 46,45 C55,38 34,31 21,24" vector-effect="non-scaling-stroke"></path>
-      </svg>
-      <div class="map-nodes" id="map-nodes"></div>
-    </div>
+    <div class="map-scroll" id="map-scroll"></div>
     <p class="map-hint" id="map-hint"></p>
   </section>
 
@@ -120,6 +136,18 @@
     <div class="detail-panel">
       <button id="detail-close" class="btn-back" type="button">‹ 返回</button>
       <div class="detail-body" id="detail-body"></div>
+    </div>
+  </div>
+
+  <!-- 假支付 overlay -->
+  <div id="ov-pay" class="overlay" hidden>
+    <div class="pay-panel">
+      <h3 class="pay-title" id="pay-title">确认支付</h3>
+      <p class="pay-item" id="pay-item"></p>
+      <p class="pay-price" id="pay-price"></p>
+      <p class="pay-result" id="pay-result" hidden></p>
+      <p class="pay-tip">单机模拟充值，不会真的扣费</p>
+      <div class="pay-actions" id="pay-actions"></div>
     </div>
   </div>
 

@@ -1,4 +1,4 @@
-/* 《神仙打架》界面与流程：首页 / 图鉴 / 队伍 / 关卡地图 / 抽卡 overlay / 结算
+/* 《神仙打架》界面与流程：首页 / 商城(假内购) / 图鉴 / 队伍 / 关卡地图 / 战斗 / 抽卡 / 结算
  * 约束：无框架、无外链、全部 createElement + textContent 拼装 DOM。
  */
 (function () {
@@ -11,12 +11,14 @@
   var save = null;
   var cur = 'home';
   var pickCtx = null;
-  var battleStage = 0;
+  var battleStage = null;   // 关卡 id
   var speedX = 1;
   var reveal = null;
   var toastTimer = 0;
+  var payCtx = null;
+  var payLock = false;
 
-  var SCREENS = { home: 'scr-home', codex: 'scr-codex', team: 'scr-team', map: 'scr-map', battle: 'scr-battle' };
+  var SCREENS = { home: 'scr-home', shop: 'scr-shop', codex: 'scr-codex', team: 'scr-team', map: 'scr-map', battle: 'scr-battle' };
 
   function $(id) { return document.getElementById(id); }
 
@@ -51,6 +53,12 @@
     return b;
   }
 
+  function stars(n) {
+    var s = '';
+    for (var i = 0; i < n; i++) s += '★';
+    return s;
+  }
+
   // ------------------------------------------------------------ 存档
   function freshSeed() {
     return (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
@@ -70,6 +78,19 @@
     try { window.localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* 隐私模式忽略 */ }
   }
 
+  function todayStr() {
+    var d = new Date();
+    var m = d.getMonth() + 1, day = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' + m : m) + '-' + (day < 10 ? '0' + day : day);
+  }
+
+  // 真机震动（宿主注入 SXHaptics；浏览器里静默忽略）
+  function pulse(ms) {
+    try {
+      if (window.SXHaptics && window.SXHaptics.pulse) window.SXHaptics.pulse(ms || 20);
+    } catch (e) { /* ignore */ }
+  }
+
   // ------------------------------------------------------------ 通用
   function go(name) {
     for (var k in SCREENS) {
@@ -77,6 +98,7 @@
     }
     cur = name;
     if (name === 'home') renderHome();
+    else if (name === 'shop') renderShop();
     else if (name === 'codex') renderCodex();
     else if (name === 'team') renderTeam();
     else if (name === 'map') renderMap();
@@ -90,24 +112,161 @@
     void t.offsetWidth;
     t.classList.add('go');
     window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(function () { t.hidden = true; }, 1900);
+    toastTimer = window.setTimeout(function () { t.hidden = true; }, 1600);
+  }
+
+  function flyText(text) {
+    var f = el('div', 'fly-text', text);
+    f.style.left = (34 + Math.random() * 30) + '%';
+    $('app').appendChild(f);
+    window.setTimeout(function () { if (f.parentNode) f.parentNode.removeChild(f); }, 1200);
   }
 
   // ------------------------------------------------------------ 首页
   function renderHome() {
     $('res-gems').textContent = String(save.gems);
     $('res-coins').textContent = String(save.coins);
-    $('res-frags').textContent = String(C.fragTotal(save));
+    $('res-frags').textContent = String(save.frag);
     $('mini-codex').textContent = '图鉴 ' + C.ownedCount(save) + '/20';
     var mapBtn = $('btn-map');
     if (C.ownedCount(save) > 0) mapBtn.classList.remove('is-off');
     else mapBtn.classList.add('is-off');
   }
 
+  // ------------------------------------------------------------ 商城（假内购）
+  function renderShop() {
+    $('shop-gems').textContent = String(save.gems);
+    $('shop-coins').textContent = String(save.coins);
+    $('shop-frags').textContent = String(save.frag);
+    $('shop-paid').textContent = '累计 ¥' + save.shop.totalPaid;
+
+    var body = $('shop-body');
+    clear(body);
+    body.appendChild(packCard(D.SHOP.first, 'first'));
+    body.appendChild(packCard(D.SHOP.monthly, 'monthly'));
+
+    var grid = el('div', 'shop-grid');
+    D.SHOP.gems.forEach(function (p) { grid.appendChild(packCard(p, 'gem')); });
+    body.appendChild(el('h3', 'shop-sec', '钻石'));
+    body.appendChild(grid);
+  }
+
+  function packCard(pack, kind) {
+    var card = el('div', 'shop-item si-' + kind);
+    var head = el('div', 'si-head');
+    head.appendChild(el('span', 'si-name', pack.name));
+    if (pack.tag) head.appendChild(el('span', 'si-tag', pack.tag));
+    card.appendChild(head);
+    card.appendChild(el('div', 'si-desc', pack.desc || (pack.gems + ' 钻')));
+
+    var foot = el('div', 'si-foot');
+    if (kind === 'first') {
+      var bought = save.shop.firstBuy;
+      foot.appendChild(el('span', 'si-state' + (bought ? ' done' : ''), bought ? '已领取' : '限购 1 次'));
+      var b = btn('btn-gold si-buy' + (bought ? ' off' : ''), '¥' + pack.price);
+      b.disabled = bought;
+      b.addEventListener('click', function () { openPay('first'); });
+      foot.appendChild(b);
+    } else if (kind === 'monthly') {
+      var st = C.monthlyState(save, todayStr());
+      foot.appendChild(el('span', 'si-state' + (st.active ? ' on' : ''),
+        st.active ? ('剩余 ' + st.left + ' 天') : '未开通'));
+      var b2 = btn('btn-gold si-buy', st.active ? ('续费 ¥' + pack.price) : ('¥' + pack.price));
+      b2.addEventListener('click', function () { openPay('monthly'); });
+      foot.appendChild(b2);
+      var claim = btn('btn-ghost si-claim' + (st.canClaim ? '' : ' off'), '领取今日 100 钻');
+      claim.disabled = !st.canClaim;
+      claim.addEventListener('click', function () {
+        var got = C.shopClaimMonthly(save, todayStr());
+        if (got > 0) { persist(); renderShop(); renderHome(); toast('月卡今日 100 钻已到账'); flyText('+' + got + ' 钻'); }
+      });
+      card.appendChild(foot);
+      var foot2 = el('div', 'si-foot');
+      foot2.appendChild(claim);
+      card.appendChild(foot2);
+      return card;
+    } else {
+      var b3 = btn('btn-gold si-buy', '¥' + pack.price);
+      b3.addEventListener('click', function () { openPay(pack.id); });
+      foot.appendChild(b3);
+    }
+    card.appendChild(foot);
+    return card;
+  }
+
+  function openPay(packId) {
+    var pack = C.findPack(packId);
+    if (!pack) return;
+    if (packId === 'first' && save.shop.firstBuy) { toast('首充大礼包已经领过了'); return; }
+    if (payLock) return;
+    payCtx = { id: packId, pack: pack };
+    $('pay-title').textContent = '确认支付';
+    $('pay-item').textContent = pack.name;
+    $('pay-price').textContent = '¥' + pack.price;
+    $('pay-result').hidden = true;
+    $('pay-result').textContent = '';
+    setPayActions('confirm');
+    $('ov-pay').hidden = false;
+  }
+
+  function setPayActions(state) {
+    var acts = $('pay-actions');
+    clear(acts);
+    if (state === 'confirm') {
+      var cancel = btn('btn-ghost', '取消');
+      cancel.addEventListener('click', closePay);
+      var okBtn = btn('btn-gold', '确认支付');
+      okBtn.addEventListener('click', doPay);
+      acts.appendChild(cancel);
+      acts.appendChild(okBtn);
+    } else if (state === 'paying') {
+      acts.appendChild(el('div', 'pay-state', '支付中…'));
+    } else {
+      acts.appendChild(el('div', 'pay-state pay-ok', '支付成功 ✓'));
+    }
+  }
+
+  function closePay() {
+    if (payLock) return;
+    payCtx = null;
+    $('ov-pay').hidden = true;
+  }
+
+  function doPay() {
+    if (!payCtx || payLock) return;
+    payLock = true;
+    var id = payCtx.id;
+    setPayActions('paying');           // 按钮被移除 → 天然防连点
+    window.setTimeout(function () {
+      var res = C.shopBuy(save, id, todayStr());
+      persist();
+      setPayActions('success');
+      if (res) {
+        var txt = '钻石 +' + res.gems;
+        if (res.card) txt += res.card.card ? (' · 新卡 ' + res.card.card.name) : (' · 碎片 +' + res.card.frag);
+        if (res.days) txt += ' · 月卡 ' + res.days + ' 天';
+        $('pay-result').textContent = txt;
+        $('pay-result').hidden = false;
+        pulse(30);
+      }
+      window.setTimeout(function () {
+        payLock = false;
+        $('ov-pay').hidden = true;
+        if (res) {
+          if (res.gems) flyText('+' + res.gems + ' 钻');
+          if (res.card && res.card.card) flyText('新卡 ' + res.card.card.name);
+        }
+        payCtx = null;
+        renderShop();
+        renderHome();
+      }, 620);
+    }, 700);
+  }
+
   // ------------------------------------------------------------ 抽卡
   function doGacha(count) {
     var cost = count === 10 ? D.PRICE.ten : D.PRICE.single;
-    if (save.gems < cost) { toast('钻石不够了，去推图拿钻石'); return; }
+    if (save.gems < cost) { toast('钻石不够了，去推图或商城拿钻石'); return; }
     save.gems -= cost;
     var results = C.gacha(save, count);
     persist();
@@ -133,11 +292,11 @@
     return tile;
   }
 
-  // SSR 金色光圈 + 粒子（粒子靠 CSS nth-child 定位，不用内联样式）
   function playSSR(tile) {
     if (tile.classList.contains('fx-ssr') || tile.classList.contains('fx-ur')) return;
     tile.classList.add('fx-ssr');
     for (var i = 0; i < 8; i++) tile.appendChild(el('i', 'spark'));
+    pulse(15);
   }
 
   function playUR(tile) {
@@ -151,6 +310,7 @@
     banner.classList.remove('go');
     void banner.offsetWidth;
     banner.classList.add('go');
+    pulse(40);
     window.setTimeout(function () { banner.hidden = true; }, 900);
   }
 
@@ -221,8 +381,7 @@
     window.clearTimeout(rv.timer);
     for (var i = 0; i < rv.tiles.length; i++) rv.tiles[i].classList.add('flipped');
 
-    var newCnt = 0;
-    var fragSum = 0;
+    var newCnt = 0, fragSum = 0;
     for (var k = 0; k < rv.results.length; k++) {
       if (rv.results[k].isNew) newCnt++;
       fragSum += rv.results[k].frag;
@@ -245,8 +404,28 @@
   // ------------------------------------------------------------ 图鉴
   function renderCodex() {
     var owned = C.ownedCount(save);
-    $('codex-count').textContent = owned + ' / 20';
+    $('codex-count').textContent = owned + ' / 20' + (owned >= 20 ? ' · 全图鉴达成' : '');
     $('codex-bar').style.width = (owned / D.CARDS.length * 100) + '%';
+
+    var goals = $('codex-goals');
+    clear(goals);
+    C.codexState(save).forEach(function (g) {
+      var b = btn('goal ' + (g.claimed ? 'claimed' : (g.canClaim ? 'ready' : 'locked')));
+      b.appendChild(el('span', 'goal-name', g.key === 'all' ? '榜上有名' : (g.need + ' 张')));
+      b.appendChild(el('span', 'goal-gems', g.claimed ? '已领' : ('+' + g.gems + ' 钻')));
+      b.disabled = !g.canClaim;
+      b.addEventListener('click', function () {
+        var got = C.claimCodex(save, g.key);
+        if (got > 0) {
+          persist();
+          renderCodex();
+          renderHome();
+          toast('领取 ' + got + ' 钻');
+          flyText('+' + got + ' 钻');
+        }
+      });
+      goals.appendChild(b);
+    });
 
     var grid = $('codex-grid');
     clear(grid);
@@ -258,6 +437,7 @@
         slot.appendChild(mkImg('art/' + c.art, 'codex-img'));
         slot.appendChild(el('span', 'codex-name', c.name));
         slot.appendChild(el('span', 'codex-rar rc-' + c.rarity, c.rarity));
+        slot.appendChild(el('span', 'codex-star', 'Lv' + (rec.lv || 1) + ' ' + stars(rec.star || 1)));
         if (rec.n > 1) slot.appendChild(el('span', 'codex-dup', '×' + rec.n));
         slot.addEventListener('click', function () { openDetail(c); });
       } else {
@@ -272,6 +452,8 @@
   function openDetail(c) {
     var body = $('detail-body');
     clear(body);
+    var rec = save.cards[c.id];
+    var st = C.cardStats(c, rec);
 
     var art = el('div', 'detail-art rb-' + c.rarity);
     art.appendChild(mkImg('art/' + c.art, 'detail-img'));
@@ -285,28 +467,60 @@
     var meta = el('div', 'detail-meta');
     meta.appendChild(el('span', 'meta-chip', c.role + ' · ' + D.ROLES[c.role]));
     meta.appendChild(el('span', 'meta-chip', D.POS_NAME[c.pos]));
-    meta.appendChild(el('span', 'meta-chip', '战力 ' + C.cardPower(c)));
+    meta.appendChild(el('span', 'meta-chip', '战力 ' + C.cardPower(save, c.id)));
     body.appendChild(meta);
 
     var stats = el('div', 'detail-stats');
-    stats.appendChild(el('span', 'stat-chip', '生命 ' + c.hp));
-    stats.appendChild(el('span', 'stat-chip', '攻击 ' + c.atk));
+    stats.appendChild(el('span', 'stat-chip', '生命 ' + st.hp));
+    stats.appendChild(el('span', 'stat-chip', '攻击 ' + st.atk));
     body.appendChild(stats);
 
     body.appendChild(el('p', 'detail-skill-title', '【' + c.skillName + '】'));
     body.appendChild(el('p', 'detail-skill', c.skillDesc));
     body.appendChild(el('p', 'detail-line', '「' + c.line + '」'));
 
-    var rec = save.cards[c.id];
-    if (rec && rec.frag > 0) {
-      body.appendChild(el('p', 'detail-frag', '重复碎片：' + rec.frag + '（阶段 A 只累计，不升星）'));
+    if (rec) {
+      // 等级 / 星级 / 升星
+      var grow = el('div', 'grow-box');
+      var line = el('div', 'grow-line');
+      line.appendChild(el('span', 'grow-lv', 'Lv ' + st.lv + ' / ' + st.lvCap));
+      line.appendChild(el('span', 'grow-star', stars(st.star) + ' ' + st.star + '/5'));
+      grow.appendChild(line);
+      grow.appendChild(el('div', 'grow-exp', st.expToNext > 0
+        ? ('经验 ' + st.exp + ' / ' + st.expToNext)
+        : '已到当前星级等级上限'));
+
+      var cost = st.starCost;
+      var maxStar = st.star >= 5;
+      var can = !maxStar && save.frag >= cost;
+      var label = maxStar ? '已满 5 星' : ('升星 ★' + (st.star + 1) + ' · 碎片 ' + cost);
+      var sbtn = btn('btn-gold star-btn' + (can ? '' : ' off'), label);
+      sbtn.disabled = !can;
+      sbtn.addEventListener('click', function () {
+        if (!C.starUp(save, c.id)) { toast('碎片不够'); return; }
+        persist();
+        pulse(30);
+        toast(c.name + ' 升到 ' + (save.cards[c.id].star) + ' 星！');
+        flyText('★' + save.cards[c.id].star);
+        openDetail(c);
+        renderCodex();
+      });
+      grow.appendChild(sbtn);
+      if (!maxStar && !can) {
+        grow.appendChild(el('div', 'grow-need', '碎片还差 ' + (cost - save.frag) + '（碎片池 ' + save.frag + '）'));
+      } else {
+        grow.appendChild(el('div', 'grow-need', '通用碎片池：' + save.frag));
+      }
+      body.appendChild(grow);
+    } else {
+      body.appendChild(el('p', 'detail-frag', '还没抽到这张，去十连试试'));
     }
     $('ov-detail').hidden = false;
   }
 
   // ------------------------------------------------------------ 队伍
   function renderTeam() {
-    $('team-power').textContent = '战力 ' + C.teamPower(save.team);
+    $('team-power').textContent = '战力 ' + C.teamPower(save);
     ['front', 'back'].forEach(function (pos) {
       var row = $(pos === 'front' ? 'row-front' : 'row-back');
       clear(row);
@@ -316,10 +530,12 @@
           var c = id ? D.card(id) : null;
           var cell = btn('slot ' + (c ? 'filled rb-' + c.rarity : 'empty'));
           if (c) {
+            var rec = save.cards[id];
             cell.appendChild(mkImg('art/' + c.art, 'slot-img'));
-            cell.appendChild(el('span', 'slot-name rc-' + c.rarity, shortName(c.name)));
-            cell.appendChild(el('span', 'slot-power', '战力 ' + C.cardPower(c)));
             cell.appendChild(el('span', 'slot-role', c.role));
+            cell.appendChild(el('span', 'slot-name rc-' + c.rarity, shortName(c.name)));
+            cell.appendChild(el('span', 'slot-grow', 'Lv' + (rec.lv || 1) + ' ' + stars(rec.star || 1)));
+            cell.appendChild(el('span', 'slot-power', '战力 ' + C.cardPower(save, id)));
           } else {
             cell.appendChild(el('span', 'slot-plus', '＋'));
             cell.appendChild(el('span', 'slot-hint', '空位'));
@@ -342,27 +558,22 @@
 
     var list = $('pick-list');
     clear(list);
-    var ids = C.ownedIds(save).sort(function (a, b) {
-      return C.cardPower(D.card(b)) - C.cardPower(D.card(a));
-    });
-    if (!ids.length) {
-      list.appendChild(el('p', 'pick-empty', '还没有卡，先去十连抽'));
-    }
+    var ids = C.ownedIds(save).sort(function (a, b) { return C.cardPower(save, b) - C.cardPower(save, a); });
+    if (!ids.length) list.appendChild(el('p', 'pick-empty', '还没有卡，先去十连抽'));
     ids.forEach(function (id) {
       var c = D.card(id);
       var rec = save.cards[id];
+      var st = C.cardStats(c, rec);
       var where = C.findSlot(save.team, id);
       var row = btn('pick-row rb-' + c.rarity);
       row.appendChild(mkImg('art/' + c.art, 'pick-img'));
       var info = el('div', 'pick-info');
       info.appendChild(el('span', 'pick-name rc-' + c.rarity, c.name + (rec.n > 1 ? ' ×' + rec.n : '')));
-      info.appendChild(el('span', 'pick-sub', c.rarity + ' · ' + c.role + ' · ' + D.POS_NAME[c.pos] + ' · 生命 ' + c.hp + ' · 攻击 ' + c.atk));
+      info.appendChild(el('span', 'pick-sub', 'Lv' + st.lv + ' ' + stars(st.star) + ' · ' + c.rarity + ' · ' + c.role + ' · ' + D.POS_NAME[c.pos] + ' · 生命 ' + st.hp + ' · 攻击 ' + st.atk));
       row.appendChild(info);
       var right = el('span', 'pick-right');
-      right.appendChild(el('span', 'pick-power', '战力 ' + C.cardPower(c)));
-      if (where) {
-        right.appendChild(el('span', 'pick-where', (where.pos === pos && where.index === index) ? '当前' : '已上阵'));
-      }
+      right.appendChild(el('span', 'pick-power', '战力 ' + C.cardPower(save, id)));
+      if (where) right.appendChild(el('span', 'pick-where', (where.pos === pos && where.index === index) ? '当前' : '已上阵'));
       row.appendChild(right);
       row.addEventListener('click', function () {
         if (!pickCtx) return;
@@ -382,45 +593,69 @@
   }
 
   // ------------------------------------------------------------ 关卡地图
-  function renderMap() {
-    var wrap = $('map-nodes');
-    clear(wrap);
-    D.STAGES.forEach(function (st, i) {
-      var cleared = i < save.stageCleared;
-      var open = i <= save.stageCleared;
-      var node = btn('map-node mn-' + i + (cleared ? ' cleared' : (open ? ' open' : ' locked')));
-      node.appendChild(el('span', 'mn-dot', cleared ? '✓' : String(i + 1)));
-      var txt = el('span', 'mn-text');
-      txt.appendChild(el('span', 'mn-name', st.id + ' ' + st.name));
-      txt.appendChild(el('span', 'mn-sub', cleared ? '已通关 · 可重刷' : (open ? st.note : '未解锁')));
-      node.appendChild(txt);
-      node.addEventListener('click', function () {
-        if (!open) { toast('先打通上一关'); return; }
-        if (C.teamSize(save.team) < 6) {
-          toast('还差 ' + (6 - C.teamSize(save.team)) + ' 人，先去队伍补满');
-          go('team');
-          return;
-        }
-        startBattle(i);
-      });
-      wrap.appendChild(node);
+  function mapNode(st) {
+    var cleared = C.stageCleared(save, st.id);
+    var open = C.stageUnlocked(save, st);
+    var node = btn('map-node ' + (cleared ? 'cleared' : (open ? 'open' : 'locked')) + (st.kind === 'boss' ? ' is-boss' : ''));
+    var num = st.id.split('-')[1];
+    node.appendChild(el('span', 'mn-dot', cleared ? '✓' : num));
+    node.appendChild(el('span', 'mn-name', st.id + ' ' + st.name));
+    node.appendChild(el('span', 'mn-sub', cleared ? '已通关' : (open ? '可挑战' : '未解锁')));
+    if (st.kind === 'boss') node.appendChild(el('span', 'mn-kind', 'BOSS'));
+    else if (st.kind === 'elite') node.appendChild(el('span', 'mn-kind', '精英'));
+    node.addEventListener('click', function () {
+      if (!open) { toast('先打通前面的关卡'); return; }
+      if (C.teamSize(save.team) < 6) {
+        toast('还差 ' + (6 - C.teamSize(save.team)) + ' 人，先去队伍补满');
+        go('team');
+        return;
+      }
+      startBattle(st.id);
     });
-    var hint = $('map-hint');
-    hint.textContent = C.teamSize(save.team) >= 6
-      ? ('当前战力 ' + C.teamPower(save.team) + ' · 点亮的关卡可以开打')
+    return node;
+  }
+
+  function renderMap() {
+    var wrap = $('map-scroll');
+    clear(wrap);
+    var rows = {};
+    D.STAGES.forEach(function (st) {
+      if (!rows[st.row]) rows[st.row] = [];
+      rows[st.row].push(st);
+    });
+    Object.keys(rows).map(Number).sort(function (a, b) { return a - b; }).forEach(function (key) {
+      var items = rows[key];
+      var rowEl = el('div', 'map-row' + (items.length > 1 ? ' branch' : ''));
+      if (items.length > 1) rowEl.appendChild(el('span', 'map-fork', '分支'));
+      items.forEach(function (st) { rowEl.appendChild(mapNode(st)); });
+      wrap.appendChild(rowEl);
+    });
+    $('map-progress').textContent = C.clearanceCount(save) + '/' + D.STAGES.length;
+    $('map-hint').textContent = C.teamSize(save.team) >= 6
+      ? ('当前战力 ' + C.teamPower(save) + ' · 点亮的关卡可以开打')
       : '队伍还没满 6 人，点关卡会带你去组队';
   }
 
+  function nextStageId(id) {
+    var idx = -1;
+    for (var i = 0; i < D.STAGES.length; i++) if (D.STAGES[i].id === id) idx = i;
+    for (var k = idx + 1; k < D.STAGES.length; k++) {
+      if (C.stageUnlocked(save, D.STAGES[k])) return D.STAGES[k].id;
+    }
+    return null;
+  }
+
   // ------------------------------------------------------------ 战斗
-  function startBattle(idx) {
-    var units = C.allyUnits(save.team);
+  function startBattle(stageId) {
+    var units = C.allyUnits(save.team, save);
     if (units.length < 6) {
       toast('还差 ' + (6 - units.length) + ' 人，先去队伍补满');
       go('team');
       return;
     }
-    var stage = D.STAGES[idx];
-    battleStage = idx;
+    var stage = D.stage(stageId);
+    if (!stage) return;
+    battleStage = stageId;
     speedX = 1;
     $('btn-speed').textContent = '1x';
     $('battle-stage').textContent = stage.id + ' ' + stage.name;
@@ -449,32 +684,32 @@
   }
 
   function endBattle(sim) {
-    var stage = D.STAGES[battleStage];
+    var stage = D.stage(battleStage);
     window.SXBattle.stop();
     if (sim.result === 'win') {
-      var rw = stage.reward;
-      save.coins += rw.coins;
-      save.gems += rw.gems;
-      var rows = ['金币 +' + rw.coins, '钻石 +' + rw.gems];
-      if (rw.frag > 0) {
-        var names = C.grantFrag(save, rw.frag);
-        rows.push('碎片 +' + rw.frag + (names.length ? '（' + names.join('、') + '）' : ''));
-      }
-      if (rw.card) {
-        var got = C.grantCard(save, (C.hashSeed(save.seed) + save.battles * 131) >>> 0);
-        rows.push(got.dup ? ('图鉴已满 · 神品碎片 +' + got.frag) : ('新卡到手：' + got.card.name + '（' + got.card.rarity + '）'));
-      }
-      if (battleStage + 1 > save.stageCleared) save.stageCleared = battleStage + 1;
+      var out = C.applyStageReward(save, stage.id);
       persist();
-      showResult(true, battleStage, rows, sim.rounds);
+      var rows = [];
+      rows.push((out.first ? '首通' : '重刷') + ' · 金币 +' + out.coins);
+      if (out.gems) rows.push('钻石 +' + out.gems);
+      if (out.frag) rows.push('碎片 +' + out.frag);
+      if (out.exp) rows.push('经验 +' + out.exp);
+      if (out.card) {
+        rows.push(out.card.card
+          ? ('新卡到手：' + out.card.card.name + '（' + out.card.card.rarity + '）')
+          : ('图鉴已满 · 碎片 +' + out.card.frag));
+      }
+      if (out.levels && out.levels.length) {
+        rows.push('升级：' + out.levels.map(function (l) { return shortName(D.card(l.id).name) + ' Lv+' + l.levels; }).join('、'));
+      }
+      showResult(true, stage.id, rows, sim.rounds);
     } else {
       var left = Math.round(sim.left.enemy * 100);
-      var rows2 = ['对方还剩 ' + left + '% 血量', '战力 ' + C.teamPower(save.team) + ' 还差一点'];
-      showResult(false, battleStage, rows2, sim.rounds);
+      showResult(false, stage.id, ['对方还剩 ' + left + '% 血量', '战力 ' + C.teamPower(save) + ' 还差一点'], sim.rounds);
     }
   }
 
-  function showResult(win, idx, rows, rounds) {
+  function showResult(win, stageId, rows, rounds) {
     var title = $('res-title');
     title.textContent = win ? '胜利' : '惜败';
     title.className = 'result-title ' + (win ? 'win' : 'lose');
@@ -487,11 +722,12 @@
     var acts = $('res-actions');
     clear(acts);
     if (win) {
-      if (idx + 1 < D.STAGES.length) {
+      var nextId = nextStageId(stageId);
+      if (nextId) {
         var bNext = btn('btn-gold res-btn', '下一关');
         bNext.addEventListener('click', function () {
           $('ov-result').hidden = true;
-          startBattle(idx + 1);
+          startBattle(nextId);
         });
         acts.appendChild(bNext);
       }
@@ -505,7 +741,7 @@
       var bAgain = btn('btn-gold res-btn', '再来一次');
       bAgain.addEventListener('click', function () {
         $('ov-result').hidden = true;
-        startBattle(idx);
+        startBattle(stageId);
       });
       acts.appendChild(bAgain);
       var bTeam = btn('btn-ghost res-btn', '返回队伍');
@@ -524,11 +760,18 @@
     $('btn-single').addEventListener('click', function () { doGacha(1); });
     $('btn-codex').addEventListener('click', function () { go('codex'); });
     $('btn-team').addEventListener('click', function () { go('team'); });
+    $('btn-shop').addEventListener('click', function () { go('shop'); });
     $('btn-map').addEventListener('click', function () {
       if (!C.ownedCount(save)) { toast('先去十连抽点卡，再开打'); return; }
       go('map');
     });
+    $('btn-exit').addEventListener('click', function () {
+      // 宿主（Android WebView）拦 virus2://home 会 finish 回到大厅
+      if (window.SXHaptics) window.location.href = 'virus2://home';
+      else toast('真机上这里会回到游戏库');
+    });
 
+    $('shop-back').addEventListener('click', function () { go('home'); });
     $('codex-back').addEventListener('click', function () { go('home'); });
     $('team-back').addEventListener('click', function () { go('home'); });
     $('map-back').addEventListener('click', function () { go('home'); });
@@ -566,12 +809,14 @@
   bind();
   go('home');
 
-  // 阶段 C 接 Android 的钩子（当前先实现成可用的返回/暂停）
+  // Android 宿主钩子：SXActivity 的返回键 / 生命周期
   window.SXApp = {
     back: function () {
       if (!$('ov-detail').hidden) { $('ov-detail').hidden = true; return true; }
       if (!$('ov-pick').hidden) { closePick(); return true; }
       if (!$('ov-result').hidden) { $('ov-result').hidden = true; go('map'); return true; }
+      if (!$('ov-pay').hidden) { if (!payLock) closePay(); return true; }
+      if (!$('ov-gacha').hidden) { acceptGacha(); return true; }
       if (cur === 'home') return false;
       if (cur === 'battle') window.SXBattle.stop();
       go('home');

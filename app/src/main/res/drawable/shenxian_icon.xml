@@ -1,0 +1,38 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+  <!-- 《神仙打架》图标：深皮革底 + 金边卡牌 + 如意金箍棒 + 金光 -->
+  <path
+      android:pathData="M11,5 L37,5 C40.3,5 43,7.7 43,11 L43,37 C43,40.3 40.3,43 37,43 L11,43 C7.7,43 5,40.3 5,37 L5,11 C5,7.7 7.7,5 11,5 Z"
+      android:fillColor="#2A1A14"
+      android:strokeColor="#E8B650"
+      android:strokeWidth="2.2"
+      android:strokeLineJoin="round" />
+  <path
+      android:pathData="M11,9 L37,9 C38.7,9 40,10.3 40,12 L40,36 C40,37.7 38.7,39 37,39 L11,39 C9.3,39 8,37.7 8,36 L8,12 C8,10.3 9.3,9 11,9 Z"
+      android:fillColor="#00000000"
+      android:strokeColor="#7A5C34"
+      android:strokeWidth="1.2" />
+  <!-- 金箍棒 -->
+  <path
+      android:pathData="M15,35 L33,12"
+      android:fillColor="#00000000"
+      android:strokeColor="#FFD27A"
+      android:strokeWidth="3.6"
+      android:strokeLineCap="round" />
+  <path
+      android:pathData="M12.4,35.4 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0"
+      android:fillColor="#C9532B" />
+  <path
+      android:pathData="M35.6,11.6 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0"
+      android:fillColor="#C9532B" />
+  <!-- 金光 / 星芒 -->
+  <path
+      android:pathData="M15,13 L16.6,17.4 L21,19 L16.6,20.6 L15,25 L13.4,20.6 L9,19 L13.4,17.4 Z"
+      android:fillColor="#FFF3D0" />
+  <path
+      android:pathData="M34,31 L35,34 L38,35 L35,36 L34,39 L33,36 L30,35 L33,34 Z"
+      android:fillColor="#FFD27A" />
+</vector>

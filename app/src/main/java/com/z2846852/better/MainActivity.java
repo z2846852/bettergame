@@ -33,7 +33,7 @@ public final class MainActivity extends Activity {
         ImageView ship=new ImageView(this);ship.setImageBitmap(VirusArt.shipPreview(this,0,true));ship.setScaleType(ImageView.ScaleType.FIT_CENTER);ship.setContentDescription("战机");head.addView(ship,new LinearLayout.LayoutParams(dp(80),dp(80)));hero.addView(head);
         Button play=Ui.button(this,"进入航线  ›",Ui.ACCENT);Ui.primary(play);LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(-1,dp(50));action.topMargin=dp(12);hero.addView(play,action);play.setOnClickListener(v->open("virus"));
         header(root,"全新独立游戏");
-        card(root,"蹦蹦英雄团 · 弹力原野","横版蹦跳 + 卡牌对决 + 英雄小队","v4",R.drawable.v4_icon,0xFFFFC23D);
+        card(root,"神仙打架 · 西游封神","抽卡集卡 · 6 人自动战场 · 多线推图","shenxian",R.drawable.shenxian_icon,0xFFE8B650);
         card(root,"圈地 · CLAIM","60 秒实时圈地 · 光带闭合占格 · 三档对手","virus3",R.drawable.claim_icon,0xFF4FE3D2);
         card(root,"消灭病毒2 · 裂隙","六波肉鸽远征 · 进化配方与岔路 · GM 试验场","virus2",R.drawable.virus2_icon,0xFF70FFC1);
         header(root,"实用工具");
@@ -59,5 +59,5 @@ public final class MainActivity extends Activity {
         TextView arrow=text("›",24,Ui.MUTED,false);item.addView(arrow);item.setContentDescription(name+"，"+description);item.setOnClickListener(v->open(mode));
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.bottomMargin=dp(6);root.addView(item,ip);
     }
-    private void open(String mode){Intent i=new Intent(this,mode.equals("v4")?V4Activity.class:mode.equals("virus3")?Virus3Activity.class:mode.equals("virus2")?Virus2Activity.class:mode.equals("location_test")?LocationTestActivity.class:mode.equals("virus")?VirusActivity.class:(mode.equals("webgames")||mode.startsWith("puzzle_"))?WebGamesActivity.class:DemoActivity.class);i.putExtra("mode",mode);startActivity(i);}
+    private void open(String mode){Intent i=new Intent(this,mode.equals("shenxian")?SXActivity.class:mode.equals("v4")?V4Activity.class:mode.equals("virus3")?Virus3Activity.class:mode.equals("virus2")?Virus2Activity.class:mode.equals("location_test")?LocationTestActivity.class:mode.equals("virus")?VirusActivity.class:(mode.equals("webgames")||mode.startsWith("puzzle_"))?WebGamesActivity.class:DemoActivity.class);i.putExtra("mode",mode);startActivity(i);}
 }

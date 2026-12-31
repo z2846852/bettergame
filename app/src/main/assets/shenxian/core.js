@@ -1,4 +1,4 @@
-/* 《神仙打架》核心逻辑（无 DOM）：随机 / 存档 / 抽卡保底 / 队伍 / 战斗结算
+/* 《神仙打架》核心逻辑（无 DOM）：随机 / 存档 / 抽卡保底 / 队伍 / 成长(等级·升星) / 关卡进度 / 商城 / 战斗结算
  * UMD：浏览器挂 window.SXCore，Node 可 require('./core.js')
  * 战斗为一套纯函数模拟：runBattle 产出事件流，界面只做回放（可跳过、可 2x）。
  */
@@ -7,6 +7,8 @@
   else root.SXCore = factory(root.SXData);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (D) {
   'use strict';
+
+  var G = D.GROWTH;
 
   // ---------------------------------------------------------------- 随机
   // 可复现 PRNG（mulberry32）：同 seed + 同序号 → 同结果
@@ -37,21 +39,24 @@
     };
   }
 
-  // ---------------------------------------------------------------- 存档
+  // ---------------------------------------------------------------- 存档 v2
   function newSave(seed) {
     var s = hashSeed(seed === undefined || seed === null ? 1 : seed);
     if (!s) s = 1;
     return {
-      v: 1,
+      v: 2,
       seed: s,
       gems: 6000,
       coins: 60000,
-      cards: {},          // id -> { n: 拥有次数, frag: 碎片数 }
+      cards: {},          // id -> { n, lv, star, exp }
+      frag: 0,            // 通用碎片池（升星消耗）
       sinceUR: 0,         // 距上次 UR 的抽数（保底计数）
       pulls: 0,           // 累计抽数（同时用于派生随机序号）
-      stageCleared: 0,    // 已通关的关卡数（0 = 一关未过）
       battles: 0,
-      team: { front: [null, null, null], back: [null, null, null] }
+      team: { front: [null, null, null], back: [null, null, null] },
+      progress: {},       // stageId -> { cleared: true, times: n }
+      shop: { firstBuy: false, monthly: { startDay: '', lastClaimDay: '', days: 0 }, totalPaid: 0 },
+      codexClaims: {}     // 图鉴里程碑领取记录
     };
   }
 
@@ -64,38 +69,83 @@
     return n;
   }
 
-  // 读档容错：任何脏数据都尽量修好，修不好就回落默认值，永不抛错
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+  // 读档容错 + v1→v2 迁移：脏数据尽量修好，修不好回落默认值，永不抛错
   function sanitizeSave(raw) {
-    var s = newSave(1);
-    if (!raw || typeof raw !== 'object') return s;
-    s.seed = toInt(raw.seed, 1, 0xffffffff, 1) || 1;
+    if (!raw || typeof raw !== 'object') return newSave(1);
+    var s = newSave(toInt(raw.seed, 1, 0xffffffff, 1) || 1);
+
+    // 未知字段原样保留
+    for (var k in raw) if (has(raw, k) && !has(s, k)) s[k] = raw[k];
+
+    s.v = 2;
     s.gems = toInt(raw.gems, 0, 99999999, 6000);
     s.coins = toInt(raw.coins, 0, 999999999, 60000);
     s.sinceUR = toInt(raw.sinceUR, 0, D.PITY.urCount - 1, 0);
     s.pulls = toInt(raw.pulls, 0, 99999999, 0);
-    s.stageCleared = toInt(raw.stageCleared, 0, D.STAGES.length, 0);
     s.battles = toInt(raw.battles, 0, 99999999, 0);
 
+    // 卡牌：v1 只有 {n, frag}，碎片汇总进通用池；v2 起带 lv/star/exp
     var src = raw.cards && typeof raw.cards === 'object' ? raw.cards : {};
+    var fragSum = 0;
     var ids = Object.keys(src);
     for (var i = 0; i < ids.length; i++) {
       if (!D.card(ids[i])) continue;
       var rec = src[ids[i]] || {};
       var n = toInt(rec.n, 0, 999999, 0);
       if (n <= 0) continue;
-      s.cards[ids[i]] = { n: n, frag: toInt(rec.frag, 0, 999999, 0) };
+      s.cards[ids[i]] = {
+        n: n,
+        lv: toInt(rec.lv, 1, 35, 1),
+        star: toInt(rec.star, 1, 5, 1),
+        exp: toInt(rec.exp, 0, 99999, 0)
+      };
+      fragSum += toInt(rec.frag, 0, 99999, 0);
     }
+    s.frag = toInt(raw.frag, 0, 9999999, 0) + fragSum;
 
     // 队伍：去重、去掉没拥有的、越界归零
     var taken = {};
     var rows = ['front', 'back'];
     for (var r = 0; r < rows.length; r++) {
       var row = raw.team && raw.team[rows[r]] ? raw.team[rows[r]] : [];
-      for (var k = 0; k < 3; k++) {
-        var id = row[k];
+      for (var q = 0; q < 3; q++) {
+        var id = row[q];
         if (!id || !s.cards[id] || taken[id]) continue;
         taken[id] = 1;
-        s.team[rows[r]][k] = id;
+        s.team[rows[r]][q] = id;
+      }
+    }
+
+    // 关卡进度：v2 用 progress 表；v1 只有 stageCleared 数字（1-1..1-3）
+    if (raw.progress && typeof raw.progress === 'object') {
+      for (var p = 0; p < D.STAGES.length; p++) {
+        var sid = D.STAGES[p].id;
+        var pr = raw.progress[sid];
+        if (pr && pr.cleared) s.progress[sid] = { cleared: true, times: toInt(pr.times, 1, 99999, 1) };
+      }
+    } else if (raw.stageCleared) {
+      var clearedCount = toInt(raw.stageCleared, 0, 3, 0);
+      for (var c = 0; c < clearedCount && c < 3; c++) s.progress[D.STAGES[c].id] = { cleared: true, times: 1 };
+    }
+
+    // 商城
+    var sh = raw.shop && typeof raw.shop === 'object' ? raw.shop : {};
+    var mn = sh.monthly && typeof sh.monthly === 'object' ? sh.monthly : {};
+    s.shop.firstBuy = !!sh.firstBuy;
+    s.shop.totalPaid = toInt(sh.totalPaid, 0, 99999999, 0);
+    s.shop.monthly = {
+      startDay: /^\d{4}-\d{2}-\d{2}$/.test(String(mn.startDay || '')) ? mn.startDay : '',
+      lastClaimDay: /^\d{4}-\d{2}-\d{2}$/.test(String(mn.lastClaimDay || '')) ? mn.lastClaimDay : '',
+      days: toInt(mn.days, 0, 3650, 0)
+    };
+
+    // 图鉴里程碑领取记录
+    if (raw.codexClaims && typeof raw.codexClaims === 'object') {
+      for (var g = 0; g < D.CODEX_GOALS.length; g++) {
+        var key = D.CODEX_GOALS[g].key;
+        if (raw.codexClaims[key]) s.codexClaims[key] = true;
       }
     }
     return s;
@@ -104,19 +154,107 @@
   function ownedIds(save) {
     var out = [];
     for (var id in save.cards) {
-      if (Object.prototype.hasOwnProperty.call(save.cards, id) && save.cards[id].n > 0 && D.card(id)) out.push(id);
+      if (has(save.cards, id) && save.cards[id].n > 0 && D.card(id)) out.push(id);
     }
     return out;
   }
 
   function ownedCount(save) { return ownedIds(save).length; }
+  function fragTotal(save) { return save.frag || 0; }
 
-  function fragTotal(save) {
-    var t = 0;
-    for (var id in save.cards) {
-      if (Object.prototype.hasOwnProperty.call(save.cards, id)) t += save.cards[id].frag || 0;
+  // ---------------------------------------------------------------- 成长（升星 / 升级）
+  // 等级上限 = 10 + 5×星（1 星 15 级，5 星 35 级）
+  function lvCap(star) { return G.lvBaseCap + G.lvCapPerStar * Math.max(1, Math.min(5, star || 1)); }
+  function expToNext(lv) { return G.expBase + G.expPerLv * lv; }
+  function starCost(star) { return star >= 5 ? 0 : G.starCost[star - 1]; }
+
+  // 最终属性 = 基础 × (1+0.06×(lv-1)) × (1+0.12×(star-1))
+  function cardStats(card, rec) {
+    var lv = rec && rec.lv ? rec.lv : 1;
+    var star = rec && rec.star ? rec.star : 1;
+    var lvMul = 1 + G.lvStep * (lv - 1);
+    var starMul = 1 + G.starStep * (star - 1);
+    var cap = lvCap(star);
+    return {
+      lv: lv, star: star, lvMul: lvMul, starMul: starMul, lvCap: cap,
+      hp: Math.round(card.hp * lvMul * starMul),
+      atk: Math.round(card.atk * lvMul * starMul),
+      exp: rec && rec.exp ? rec.exp : 0,
+      expToNext: lv >= cap ? 0 : expToNext(lv),
+      starCost: starCost(star)
+    };
+  }
+
+  // 加经验：满则连升，到上限溢出丢弃；返回升级记录或 null
+  function addExp(save, id, amount) {
+    var rec = save.cards[id];
+    if (!rec || rec.n <= 0 || !(amount > 0)) return null;
+    var from = rec.lv || 1;
+    var cap = lvCap(rec.star || 1);
+    var left = amount;
+    var guard = 0;
+    while (left > 0 && rec.lv < cap && guard < 100) {
+      guard++;
+      var need = expToNext(rec.lv) - (rec.exp || 0);
+      if (left >= need) { left -= need; rec.lv++; rec.exp = 0; }
+      else { rec.exp = (rec.exp || 0) + left; left = 0; }
     }
-    return t;
+    if (rec.lv >= cap) rec.exp = 0;
+    return rec.lv > from ? { id: id, from: from, to: rec.lv, levels: rec.lv - from } : null;
+  }
+
+  // 上阵的 6 张卡各得全额经验（未上阵不得）
+  function grantExpTeam(save, amount) {
+    var out = [];
+    var rows = ['front', 'back'];
+    for (var r = 0; r < rows.length; r++) {
+      for (var i = 0; i < 3; i++) {
+        var id = save.team[rows[r]][i];
+        if (!id || !save.cards[id]) continue;
+        var up = addExp(save, id, amount);
+        if (up) out.push(up);
+      }
+    }
+    return out;
+  }
+
+  function starUp(save, id) {
+    var rec = save.cards[id];
+    if (!rec || rec.n <= 0) return false;
+    var star = rec.star || 1;
+    if (star >= 5) return false;
+    var cost = starCost(star);
+    if (save.frag < cost) return false;
+    save.frag -= cost;
+    rec.star = star + 1;
+    if ((rec.lv || 1) > lvCap(rec.star)) rec.lv = lvCap(rec.star);
+    return true;
+  }
+
+  function cardPower(save, id) {
+    var c = D.card(id);
+    if (!c) return 0;
+    var st = cardStats(c, save && save.cards ? save.cards[id] : null);
+    return Math.round(st.hp / 5 + st.atk * 2);
+  }
+
+  function teamPower(save) {
+    var total = 0, rows = ['front', 'back'];
+    for (var r = 0; r < rows.length; r++) {
+      for (var i = 0; i < 3; i++) {
+        var id = save.team[rows[r]][i];
+        if (id) total += cardPower(save, id);
+      }
+    }
+    return total;
+  }
+
+  function teamSize(team) {
+    var n = 0, rows = ['front', 'back'];
+    for (var r = 0; r < rows.length; r++) {
+      for (var i = 0; i < 3; i++) if (team[rows[r]][i]) n++;
+    }
+    return n;
   }
 
   // ---------------------------------------------------------------- 抽卡
@@ -134,7 +272,9 @@
     return 'R';
   }
 
-  // 单抽：mutate save（cards / sinceUR / pulls），返回本次结果
+  function ownedCard(save, c) { save.cards[c.id] = { n: 1, lv: 1, star: 1, exp: 0 }; }
+
+  // 单抽：mutate save（cards / frag / sinceUR / pulls），返回本次结果
   function pullOne(save, force) {
     var rng = createRng(mixSeed(save.seed, save.pulls));
     save.pulls = (save.pulls + 1) >>> 0;
@@ -149,15 +289,13 @@
     var rec = save.cards[card.id];
     var isNew = !rec || rec.n <= 0;
     var frag = 0;
-    if (isNew) {
-      save.cards[card.id] = { n: 1, frag: rec ? (rec.frag || 0) : 0 };
-    } else {
+    if (isNew) ownedCard(save, card);
+    else {
       frag = D.RARITY[rarity].frag;
       rec.n += 1;
-      rec.frag = (rec.frag || 0) + frag;
+      save.frag = (save.frag || 0) + frag;
     }
     save.sinceUR = rarity === 'UR' ? 0 : Math.min(save.sinceUR + 1, D.PITY.urCount - 1);
-
     return { card: card, rarity: rarity, isNew: isNew, frag: frag };
   }
 
@@ -177,29 +315,6 @@
   }
 
   // ---------------------------------------------------------------- 队伍
-  function cardPower(c) {
-    return Math.round((c.hp || 0) / 5 + (c.atk || 0) * 2);
-  }
-
-  function teamPower(team) {
-    var total = 0, rows = ['front', 'back'];
-    for (var r = 0; r < rows.length; r++) {
-      for (var i = 0; i < 3; i++) {
-        var c = D.card(team[rows[r]][i]);
-        if (c) total += cardPower(c);
-      }
-    }
-    return total;
-  }
-
-  function teamSize(team) {
-    var n = 0, rows = ['front', 'back'];
-    for (var r = 0; r < rows.length; r++) {
-      for (var i = 0; i < 3; i++) if (team[rows[r]][i]) n++;
-    }
-    return n;
-  }
-
   function findSlot(team, id) {
     var rows = ['front', 'back'];
     for (var r = 0; r < rows.length; r++) {
@@ -222,11 +337,9 @@
     return team;
   }
 
-  // 一键最强：按战力取前 6，按卡牌 pos 尽量落位，空位补齐
+  // 一键最强：按战力取前 6，按卡牌 pos 尽量落位
   function autoTeam(save) {
-    var ids = ownedIds(save).sort(function (a, b) {
-      return cardPower(D.card(b)) - cardPower(D.card(a));
-    });
+    var ids = ownedIds(save).sort(function (a, b) { return cardPower(save, b) - cardPower(save, a); });
     var picked = ids.slice(0, 6);
     var front = [], back = [];
     for (var i = 0; i < picked.length; i++) {
@@ -240,22 +353,176 @@
     return { front: front, back: back };
   }
 
+  // ---------------------------------------------------------------- 关卡 / 进度 / 奖励
+  function stageCleared(save, id) {
+    var p = save.progress[id];
+    return !!(p && p.cleared);
+  }
+
+  // 解锁：req 里任意一个通关即可（req 为空 = 首关常开）
+  function stageUnlocked(save, st) {
+    if (!st.req || !st.req.length) return true;
+    for (var i = 0; i < st.req.length; i++) if (stageCleared(save, st.req[i])) return true;
+    return false;
+  }
+
+  function clearanceCount(save) {
+    var n = 0;
+    for (var i = 0; i < D.STAGES.length; i++) if (stageCleared(save, D.STAGES[i].id)) n++;
+    return n;
+  }
+
+  // 必掉随机一张未拥有卡；全收齐了转 50 碎片
+  function grantCard(save) {
+    var pool = [];
+    for (var i = 0; i < D.CARDS.length; i++) {
+      if (!save.cards[D.CARDS[i].id]) pool.push(D.CARDS[i]);
+    }
+    if (!pool.length) { save.frag = (save.frag || 0) + 50; return { card: null, frag: 50, dup: true }; }
+    var rng = createRng(mixSeed(save.seed, save.battles * 977 + save.pulls + 31));
+    var c = pool[Math.floor(rng() * pool.length)];
+    ownedCard(save, c);
+    return { card: c, frag: 0, dup: false };
+  }
+
+  // 结算奖励：首通 / 重刷分开；经验给上阵的 6 张卡
+  function applyStageReward(save, stageId) {
+    var st = D.stage(stageId);
+    if (!st) return null;
+    var wasCleared = stageCleared(save, stageId);
+    var r = wasCleared ? st.again : st.first;
+    var out = {
+      first: !wasCleared,
+      coins: r.coins || 0, gems: r.gems || 0, frag: r.frag || 0, exp: r.exp || 0,
+      levels: [], card: null
+    };
+    save.coins += out.coins;
+    save.gems += out.gems;
+    save.frag = (save.frag || 0) + out.frag;
+    if (out.exp) out.levels = grantExpTeam(save, out.exp);
+    if (r.card) out.card = grantCard(save);
+    save.progress[stageId] = { cleared: true, times: ((save.progress[stageId] && save.progress[stageId].times) || 0) + 1 };
+    return out;
+  }
+
+  // ---------------------------------------------------------------- 商城（假内购）
+  function dayNumber(day) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
+    if (!m) return NaN;
+    return Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000);
+  }
+
+  function monthlyState(save, today) {
+    var m = save.shop.monthly;
+    if (!m.startDay || !m.days) return { active: false, left: 0, canClaim: false, claimedToday: false };
+    var elapsed = dayNumber(today) - dayNumber(m.startDay);
+    if (!isFinite(elapsed)) elapsed = 0;
+    var left = m.days - elapsed;
+    return {
+      active: left > 0,
+      left: Math.max(0, left),
+      canClaim: left > 0 && m.lastClaimDay !== today,
+      claimedToday: m.lastClaimDay === today
+    };
+  }
+
+  function findPack(id) {
+    if (id === 'first') return D.SHOP.first;
+    if (id === 'monthly') return D.SHOP.monthly;
+    for (var i = 0; i < D.SHOP.gems.length; i++) if (D.SHOP.gems[i].id === id) return D.SHOP.gems[i];
+    return null;
+  }
+
+  function firstPackCard(save) {
+    var pool = [], i;
+    for (i = 0; i < D.CARDS.length; i++) {
+      if (D.CARDS[i].rarity === 'SSR' && !save.cards[D.CARDS[i].id]) pool.push(D.CARDS[i]);
+    }
+    if (!pool.length) {
+      for (i = 0; i < D.CARDS.length; i++) if (!save.cards[D.CARDS[i].id]) pool.push(D.CARDS[i]);
+    }
+    if (!pool.length) { save.frag = (save.frag || 0) + 40; return { card: null, frag: 40 }; }
+    var rng = createRng(mixSeed(save.seed, save.shop.totalPaid * 31 + 7));
+    var c = pool[Math.floor(rng() * pool.length)];
+    ownedCard(save, c);
+    return { card: c, frag: 0 };
+  }
+
+  // 假内购：立即到账 + 首充卡 / 月卡天数；返回摘要（null = 不可购买）
+  function shopBuy(save, packId, today) {
+    var pack = findPack(packId);
+    if (!pack) return null;
+    if (packId === 'first' && save.shop.firstBuy) return null;
+
+    var out = { pack: pack, gems: pack.gems || 0, card: null, days: 0, price: pack.price };
+    save.gems += out.gems;
+    save.shop.totalPaid += pack.price;
+
+    if (packId === 'first') {
+      save.shop.firstBuy = true;
+      out.card = firstPackCard(save);
+    } else if (packId === 'monthly') {
+      var m = save.shop.monthly;
+      var st = monthlyState(save, today);
+      if (st.active) m.days += pack.days;
+      else { m.startDay = today; m.lastClaimDay = ''; m.days = pack.days; }
+      out.days = pack.days;
+    }
+    return out;
+  }
+
+  function shopClaimMonthly(save, today) {
+    var st = monthlyState(save, today);
+    if (!st.canClaim) return 0;
+    save.shop.monthly.lastClaimDay = today;
+    save.gems += D.SHOP.monthly.daily;
+    return D.SHOP.monthly.daily;
+  }
+
+  // ---------------------------------------------------------------- 图鉴里程碑
+  function codexState(save) {
+    var owned = ownedCount(save);
+    var out = [];
+    for (var i = 0; i < D.CODEX_GOALS.length; i++) {
+      var g = D.CODEX_GOALS[i];
+      out.push({
+        key: g.key, need: g.need, gems: g.gems, label: g.label,
+        owned: owned, claimed: !!save.codexClaims[g.key],
+        canClaim: owned >= g.need && !save.codexClaims[g.key]
+      });
+    }
+    return out;
+  }
+
+  function claimCodex(save, key) {
+    var goal = null;
+    for (var i = 0; i < D.CODEX_GOALS.length; i++) if (D.CODEX_GOALS[i].key === key) goal = D.CODEX_GOALS[i];
+    if (!goal) return 0;
+    if (save.codexClaims[key]) return 0;
+    if (ownedCount(save) < goal.need) return 0;
+    save.codexClaims[key] = true;
+    save.gems += goal.gems;
+    return goal.gems;
+  }
+
   // ---------------------------------------------------------------- 战斗
   var RAGE_GAIN = 40;   // 每次行动获得的怒气
   var RAGE_FULL = 100;  // 满 100 放技能（+40 × 3 次行动 = 第 3 次行动放技能）
 
-  function allyUnits(team) {
+  function allyUnits(team, save) {
     var out = [];
     var rows = ['front', 'back'];
     for (var r = 0; r < rows.length; r++) {
       var pos = rows[r];
       for (var i = 0; i < 3; i++) {
-        var c = D.card(team[pos][i]);
+        var id = team[pos][i];
+        var c = D.card(id);
         if (!c) continue;
+        var st = cardStats(c, save && save.cards ? save.cards[id] : null);
         out.push({
           uid: (pos === 'front' ? 'f' : 'b') + i,
           cardId: c.id, name: c.name, side: 'ally', pos: pos, slot: i,
-          hp: c.hp, maxHp: c.hp, atk: c.atk, baseAtk: c.atk, rage: 0, alive: true,
+          hp: st.hp, maxHp: st.hp, atk: st.atk, baseAtk: st.atk, rage: 0, alive: true,
           mods: [], art: c.art, rarity: c.rarity, skill: c.effects, skillName: c.skillName, boss: false
         });
       }
@@ -406,7 +673,7 @@
     function pickTargets(ef, foes) {
       var alive = aliveList(foes);
       if (!alive.length) return [];
-      var i, k;
+      var i;
       if (ef.t === 'all') return alive;
       if (ef.t === 'allFront') {
         var f = [];
@@ -543,39 +810,6 @@
     };
   }
 
-  // ---------------------------------------------------------------- 关卡奖励
-  function grantFrag(save, n) {
-    var ids = ownedIds(save);
-    if (!ids.length || n <= 0) return [];
-    var rng = createRng(mixSeed(save.seed, save.battles * 31 + save.pulls));
-    var got = [];
-    for (var i = 0; i < n; i++) {
-      var c = D.card(ids[Math.floor(rng() * ids.length)]);
-      if (!c) continue;
-      save.cards[c.id].frag = (save.cards[c.id].frag || 0) + 1;
-      got.push(c.name);
-    }
-    return got;
-  }
-
-  // 必掉随机一张未拥有卡；全收齐了就转成 UR 碎片
-  function grantCard(save, seed) {
-    var pool = [];
-    for (var i = 0; i < D.CARDS.length; i++) {
-      if (!save.cards[D.CARDS[i].id]) pool.push(D.CARDS[i]);
-    }
-    if (!pool.length) {
-      var ur = D.byRarity('UR');
-      var pick = ur[Math.floor(createRng(seed)() * ur.length) % ur.length];
-      save.cards[pick.id].frag = (save.cards[pick.id].frag || 0) + 40;
-      return { card: pick, frag: 40, dup: true };
-    }
-    var rng = createRng(seed);
-    var c2 = pool[Math.floor(rng() * pool.length)];
-    save.cards[c2.id] = { n: 1, frag: 0 };
-    return { card: c2, frag: 0, dup: false };
-  }
-
   return {
     // 随机
     createRng: createRng,
@@ -586,23 +820,42 @@
     ownedIds: ownedIds,
     ownedCount: ownedCount,
     fragTotal: fragTotal,
+    // 成长
+    lvCap: lvCap,
+    expToNext: expToNext,
+    starCost: starCost,
+    cardStats: cardStats,
+    addExp: addExp,
+    grantExpTeam: grantExpTeam,
+    starUp: starUp,
+    cardPower: cardPower,
+    teamPower: teamPower,
+    teamSize: teamSize,
     // 抽卡
     gacha: gacha,
     pullOne: pullOne,
     // 队伍
-    cardPower: cardPower,
-    teamPower: teamPower,
-    teamSize: teamSize,
     findSlot: findSlot,
     assignSlot: assignSlot,
     clearSlot: clearSlot,
     autoTeam: autoTeam,
+    // 关卡 / 进度 / 奖励
+    stageCleared: stageCleared,
+    stageUnlocked: stageUnlocked,
+    clearanceCount: clearanceCount,
+    applyStageReward: applyStageReward,
+    grantCard: grantCard,
+    // 商城
+    monthlyState: monthlyState,
+    shopBuy: shopBuy,
+    shopClaimMonthly: shopClaimMonthly,
+    findPack: findPack,
+    // 图鉴
+    codexState: codexState,
+    claimCodex: claimCodex,
     // 战斗
     allyUnits: allyUnits,
     enemyUnits: enemyUnits,
-    runBattle: runBattle,
-    // 奖励
-    grantFrag: grantFrag,
-    grantCard: grantCard
+    runBattle: runBattle
   };
 });

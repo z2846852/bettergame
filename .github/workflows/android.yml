@@ -66,6 +66,8 @@ jobs:
         run: |
           node scripts/test_claim_integration.cjs
           python3 -m unittest discover -s tests -p 'test_claim_payload.py'
+      - name: Verify shenxian core rules, gacha and shop
+        run: node scripts/test_shenxian_core.cjs
       - name: Browser smoke verifies decoded and painted Virus 2 illustrations
         run: |
           npm --prefix tests install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.62.1
@@ -121,5 +123,5 @@ jobs:
             gh release upload "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --clobber
             gh release edit "$tag" --latest
           else
-            gh release create "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --target "$GITHUB_SHA" --title "Game $tag" --notes "新增《圈地 · CLAIM》：60 秒实时圈地、光带闭合占格、三档电脑对手。消灭病毒：闸阵、战场双用核心、三类副武器技巧追击、显微战场、动态声音与出战工坊重构。APK 签名及差分校验通过后发布。" --latest
+            gh release create "$tag" better-game-lab.apk release-updates/Game-updates.json "${patches[@]}" --target "$GITHUB_SHA" --title "Game $tag" --notes "新增《神仙打架》：西游封神卡牌收集养成，抽卡集卡 + 6 人自动战斗 + 模拟内购。新增《圈地 · CLAIM》：60 秒实时圈地、光带闭合占格、三档电脑对手。消灭病毒：闸阵、战场双用核心、三类副武器技巧追击、显微战场、动态声音与出战工坊重构。APK 签名及差分校验通过后发布。" --latest
           fi

@@ -157,42 +157,187 @@
     }
   ];
 
-  // 关卡（阶段 A 三关）
+  // 成长参数（B2 升星 / B3 升级）
+  var GROWTH = {
+    starCost: [10, 20, 40, 80],   // 1→2 / 2→3 / 3→4 / 4→5 星所需碎片
+    starStep: 0.12,               // 每星全属性 +12%（乘法）
+    lvStep: 0.06,                 // 每级全属性 +6%
+    lvBaseCap: 10,                // 1 星等级上限
+    lvCapPerStar: 5,              // 每星 +5 级上限
+    expBase: 40,                  // expToNext(lv) = 40 + 20×lv
+    expPerLv: 20,
+    expNormal: 60, expElite: 100, expBoss: 180
+  };
+
+  // 第一章：12 个节点（1-1..1-3 → 分支 1-4A/1-4B → 1-5..1-7 → 分支 1-8A/1-8B → 1-9 → Boss 1-10）
+  // req：解锁前置（数组内任意一个通关即解锁，空数组 = 首关必开）；row：地图行号
   var STAGES = [
     {
-      // 数值口径：初始 10 张队伍 ≈ 4.3 回合、100% 胜、100% 场次能出技能（见 scripts/test_shenxian_core.cjs）
-      id: '1-1', name: '花果山脚', note: '一群小妖在晒太阳',
+      id: '1-1', name: '花果山脚', kind: 'normal', row: 0, req: [],
+      note: '一群小妖在晒太阳',
       enemies: [
         { name: '小妖', art: 'enemy_minion.webp', hp: 1600, atk: 70, pos: 'front' },
         { name: '小妖', art: 'enemy_minion.webp', hp: 1600, atk: 70, pos: 'front' },
         { name: '小妖', art: 'enemy_minion.webp', hp: 1600, atk: 70, pos: 'front' }
       ],
-      reward: { coins: 300, gems: 20, frag: 2, card: false }
+      first: { coins: 300, gems: 20, frag: 2, exp: 60 },
+      again: { coins: 120, frag: 1, exp: 60 }
     },
     {
-      // 初始 10 张队伍 ≈ 5.3 回合、100% 胜
-      id: '1-2', name: '水帘洞口', note: '洞里的小妖越挤越多',
+      id: '1-2', name: '山腰桃林', kind: 'normal', row: 1, req: ['1-1'],
+      note: '桃子被偷光了，只剩妖',
       enemies: [
         { name: '小妖', art: 'enemy_minion.webp', hp: 1500, atk: 85, pos: 'front' },
         { name: '小妖', art: 'enemy_minion.webp', hp: 1500, atk: 85, pos: 'front' },
         { name: '小妖', art: 'enemy_minion.webp', hp: 1500, atk: 85, pos: 'front' },
         { name: '小妖', art: 'enemy_minion.webp', hp: 1500, atk: 85, pos: 'back' }
       ],
-      reward: { coins: 450, gems: 30, frag: 3, card: false }
+      first: { coins: 300, gems: 20, frag: 2, exp: 60 },
+      again: { coins: 120, frag: 1, exp: 60 }
     },
     {
-      id: '1-3', name: '混世魔王', note: '魔王亲自下场',
-      // 注：Boss 数值按模拟结果定（原方案 6000/150 通关率恒 100%）：
-      // 7000 HP / 950 ATK → 初始 10 张队伍 73.5% 胜、20 张 100% 胜、约 8 回合；
-      // 我方单次最大承伤 ~1539（暴击），前排 SR/SSR 能吃 2 下以上，不秒杀。
-      // 想要更短回合需把 ATK 抬到 1050+，则会出现 4% 的一击必杀，故取 950。
+      id: '1-3', name: '水帘洞口', kind: 'normal', row: 2, req: ['1-2'],
+      note: '洞门有水，妖有一群',
       enemies: [
-        { name: '混世魔王', art: 'enemy_boss.webp', hp: 7000, atk: 950, pos: 'front', boss: true },
-        { name: '小妖', art: 'enemy_minion.webp', hp: 800, atk: 85, pos: 'front' },
-        { name: '小妖', art: 'enemy_minion.webp', hp: 800, atk: 85, pos: 'front' }
+        { name: '小妖', art: 'enemy_minion.webp', hp: 1600, atk: 110, pos: 'front' },
+        { name: '小妖', art: 'enemy_minion.webp', hp: 1600, atk: 110, pos: 'front' },
+        { name: '小妖', art: 'enemy_minion.webp', hp: 1600, atk: 110, pos: 'front' },
+        { name: '妖将', art: 'enemy_boss.webp', hp: 2200, atk: 130, pos: 'back' }
       ],
-      reward: { coins: 1000, gems: 100, frag: 0, card: true }
+      first: { coins: 300, gems: 20, frag: 2, exp: 60 },
+      again: { coins: 120, frag: 1, exp: 60 }
+    },
+    {
+      id: '1-4A', name: '水帘洞窟', kind: 'normal', row: 3, req: ['1-3'],
+      note: '洞里全是碎片，也有妖',
+      enemies: [
+        { name: '小妖', art: 'enemy_minion.webp', hp: 1850, atk: 130, pos: 'front' },
+        { name: '小妖', art: 'enemy_minion.webp', hp: 1850, atk: 130, pos: 'front' },
+        { name: '小妖', art: 'enemy_minion.webp', hp: 1850, atk: 130, pos: 'front' },
+        { name: '小妖', art: 'enemy_minion.webp', hp: 1850, atk: 130, pos: 'back' }
+      ],
+      first: { coins: 250, gems: 25, frag: 4, exp: 60 },
+      again: { coins: 100, frag: 2, exp: 60 }
+    },
+    {
+      id: '1-4B', name: '混世坡', kind: 'normal', row: 3, req: ['1-3'],
+      note: '坡上妖少，钱多',
+      enemies: [
+        { name: '山精', art: 'enemy_minion.webp', hp: 1700, atk: 150, pos: 'front' },
+        { name: '山精', art: 'enemy_minion.webp', hp: 1700, atk: 150, pos: 'front' },
+        { name: '山精', art: 'enemy_minion.webp', hp: 1700, atk: 150, pos: 'front' },
+        { name: '混世妖将', art: 'enemy_boss.webp', hp: 2300, atk: 170, pos: 'back' }
+      ],
+      first: { coins: 500, gems: 15, frag: 1, exp: 60 },
+      again: { coins: 250, exp: 60 }
+    },
+    {
+      id: '1-5', name: '石桥哨口', kind: 'normal', row: 4, req: ['1-4A', '1-4B'],
+      note: '桥上有哨，桥上有人',
+      enemies: [
+        { name: '妖兵', art: 'enemy_minion.webp', hp: 1750, atk: 160, pos: 'front' },
+        { name: '妖兵', art: 'enemy_minion.webp', hp: 1750, atk: 160, pos: 'front' },
+        { name: '妖兵', art: 'enemy_minion.webp', hp: 1750, atk: 160, pos: 'front' },
+        { name: '哨口妖将', art: 'enemy_boss.webp', hp: 2900, atk: 180, pos: 'back' }
+      ],
+      first: { coins: 300, gems: 20, frag: 2, exp: 60 },
+      again: { coins: 120, frag: 1, exp: 60 }
+    },
+    {
+      id: '1-6', name: '天兵巡道', kind: 'elite', row: 5, req: ['1-5'],
+      note: '精英：天兵列队巡山',
+      enemies: [
+        { name: '天兵', art: 'enemy_minion.webp', hp: 1900, atk: 190, pos: 'front' },
+        { name: '天兵', art: 'enemy_minion.webp', hp: 1900, atk: 190, pos: 'front' },
+        { name: '天兵', art: 'enemy_minion.webp', hp: 1900, atk: 190, pos: 'front' },
+        { name: '巡道天将', art: 'enemy_boss.webp', hp: 3100, atk: 210, pos: 'back' }
+      ],
+      first: { coins: 600, gems: 40, frag: 5, exp: 100 },
+      again: { coins: 200, frag: 2, exp: 100 }
+    },
+    {
+      id: '1-7', name: '南天门坡', kind: 'normal', row: 6, req: ['1-6'],
+      note: '翻过这道坡就是南天门',
+      enemies: [
+        { name: '天兵', art: 'enemy_minion.webp', hp: 1700, atk: 200, pos: 'front' },
+        { name: '天兵', art: 'enemy_minion.webp', hp: 1700, atk: 200, pos: 'front' },
+        { name: '天兵', art: 'enemy_minion.webp', hp: 1700, atk: 200, pos: 'front' },
+        { name: '天兵', art: 'enemy_minion.webp', hp: 1700, atk: 200, pos: 'back' },
+        { name: '天门守将', art: 'enemy_boss.webp', hp: 2200, atk: 230, pos: 'back' }
+      ],
+      first: { coins: 300, gems: 20, frag: 2, exp: 60 },
+      again: { coins: 120, frag: 1, exp: 60 }
+    },
+    {
+      id: '1-8A', name: '云梯栈道', kind: 'normal', row: 7, req: ['1-7'],
+      note: '云梯难爬，妖也难缠',
+      enemies: [
+        { name: '天兵', art: 'enemy_minion.webp', hp: 1700, atk: 230, pos: 'front' },
+        { name: '天兵', art: 'enemy_minion.webp', hp: 1700, atk: 230, pos: 'front' },
+        { name: '天兵', art: 'enemy_minion.webp', hp: 1700, atk: 230, pos: 'front' },
+        { name: '栈道守将', art: 'enemy_boss.webp', hp: 4100, atk: 280, pos: 'back' }
+      ],
+      first: { coins: 350, gems: 30, frag: 3, exp: 60 },
+      again: { coins: 150, frag: 2, exp: 60 }
+    },
+    {
+      id: '1-8B', name: '妖洞后山', kind: 'normal', row: 7, req: ['1-7'],
+      note: '后山只有妖，没有天兵',
+      enemies: [
+        { name: '山精', art: 'enemy_minion.webp', hp: 1600, atk: 250, pos: 'front' },
+        { name: '山精', art: 'enemy_minion.webp', hp: 1600, atk: 250, pos: 'front' },
+        { name: '山精', art: 'enemy_minion.webp', hp: 1600, atk: 250, pos: 'front' },
+        { name: '后山妖将', art: 'enemy_boss.webp', hp: 4200, atk: 300, pos: 'back' }
+      ],
+      first: { coins: 450, gems: 25, frag: 2, exp: 60 },
+      again: { coins: 200, frag: 1, exp: 60 }
+    },
+    {
+      id: '1-9', name: '混世魔宫前', kind: 'normal', row: 8, req: ['1-8A', '1-8B'],
+      note: '魔宫门口，亲卫列阵',
+      enemies: [
+        { name: '妖将', art: 'enemy_minion.webp', hp: 2050, atk: 280, pos: 'front' },
+        { name: '妖将', art: 'enemy_minion.webp', hp: 2050, atk: 280, pos: 'front' },
+        { name: '妖将', art: 'enemy_minion.webp', hp: 2050, atk: 280, pos: 'front' },
+        { name: '魔王亲卫', art: 'enemy_boss.webp', hp: 3150, atk: 320, pos: 'back' }
+      ],
+      first: { coins: 300, gems: 20, frag: 2, exp: 60 },
+      again: { coins: 120, frag: 1, exp: 60 }
+    },
+    {
+      id: '1-10', name: '混世魔王', kind: 'boss', row: 9, req: ['1-9'],
+      note: 'Boss：魔王亲自下场',
+      enemies: [
+        { name: '混世魔王', art: 'enemy_boss.webp', hp: 9000, atk: 880, pos: 'front', boss: true },
+        { name: '小妖', art: 'enemy_minion.webp', hp: 1600, atk: 220, pos: 'front' },
+        { name: '小妖', art: 'enemy_minion.webp', hp: 1600, atk: 220, pos: 'front' }
+      ],
+      first: { coins: 1000, gems: 100, frag: 0, exp: 180, card: true },
+      again: { coins: 400, frag: 4, exp: 180 }
     }
+  ];
+
+  // 模拟充值商城（单机、不接任何真实支付；金额单位：元）
+  var SHOP = {
+    first: { id: 'first', name: '首充大礼包', price: 6, gems: 120, card: true, tag: '双倍', desc: '120 钻（首充双倍）+ 随机 1 张未拥有的仙品' },
+    monthly: { id: 'monthly', name: '月卡', price: 30, gems: 300, daily: 100, days: 30, tag: '30 天', desc: '立刻 300 钻，之后 30 天每天可领 100 钻' },
+    gems: [
+      { id: 'g6', name: '60 钻', price: 6, gems: 60, desc: '1 次单抽' },
+      { id: 'g30', name: '300 钻', price: 30, gems: 300, desc: '5 次单抽' },
+      { id: 'g68', name: '680 钻', price: 68, gems: 680, desc: '1 次十连 + 单抽' },
+      { id: 'g128', name: '1280 钻', price: 128, gems: 1280, desc: '2 次十连 + 200 钻' },
+      { id: 'g328', name: '3280 钻', price: 328, gems: 3280, desc: '6 次十连' },
+      { id: 'g648', name: '6480 钻', price: 648, gems: 6480, desc: '12 次十连' }
+    ]
+  };
+
+  // 图鉴收集奖励里程碑（达到数量后可领一次）
+  var CODEX_GOALS = [
+    { key: '5', need: 5, gems: 100, label: '集齐 5 张' },
+    { key: '10', need: 10, gems: 100, label: '集齐 10 张' },
+    { key: '15', need: 15, gems: 100, label: '集齐 15 张' },
+    { key: '20', need: 20, gems: 100, label: '集齐 20 张' },
+    { key: 'all', need: 20, gems: 200, label: '封神榜上有名' }
   ];
 
   var CARD_MAP = {};
@@ -201,8 +346,12 @@
   var BY_RARITY = { R: [], SR: [], SSR: [], UR: [] };
   for (var j = 0; j < CARDS.length; j++) BY_RARITY[CARDS[j].rarity].push(CARDS[j]);
 
+  var STAGE_MAP = {};
+  for (var k = 0; k < STAGES.length; k++) STAGE_MAP[STAGES[k].id] = STAGES[k];
+
   function byRarity(rarity) { return BY_RARITY[rarity] || []; }
   function card(id) { return CARD_MAP[id] || null; }
+  function stage(id) { return STAGE_MAP[id] || null; }
 
   return {
     RARITY: RARITY,
@@ -216,6 +365,11 @@
     CARD_MAP: CARD_MAP,
     BY_RARITY: BY_RARITY,
     STAGES: STAGES,
+    STAGE_MAP: STAGE_MAP,
+    GROWTH: GROWTH,
+    SHOP: SHOP,
+    CODEX_GOALS: CODEX_GOALS,
+    stage: stage,
     byRarity: byRarity,
     card: card
   };
