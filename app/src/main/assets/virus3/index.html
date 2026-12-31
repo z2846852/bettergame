@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070b14">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>圈地 · CLAIM</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <button id="back" class="ghost small" aria-label="返回游戏库">‹ 游戏库</button>
+    <div class="brand" aria-hidden="true"><b>圈地</b><small>CLAIM</small></div>
+    <button id="sound" class="ghost small icon" aria-label="声音开关" aria-pressed="true">♪</button>
+  </header>
+
+  <section class="hud" aria-label="对局信息">
+    <div class="clock-row">
+      <span class="clock" id="clock">1:00</span>
+      <div class="clock-track"><i id="clock-fill"></i></div>
+      <span class="clock-tag" id="clock-tag">60 秒定胜负</span>
+    </div>
+    <div class="turf">
+      <div class="turf-item you">
+        <span class="turf-who"><i class="chip"></i>你<span class="lives" id="lives-0"></span></span>
+        <b id="pct-0">0%</b>
+      </div>
+      <div class="turf-item rival" id="turf-1">
+        <span class="turf-who"><i class="chip"></i><i id="name-1">赤尾</i><span class="lives" id="lives-1"></span></span>
+        <b id="pct-1">0%</b>
+      </div>
+      <div class="turf-item rival" id="turf-2">
+        <span class="turf-who"><i class="chip"></i><i id="name-2">金牙</i><span class="lives" id="lives-2"></span></span>
+        <b id="pct-2">0%</b>
+      </div>
+    </div>
+  </section>
+
+  <div id="taunt" class="taunt" aria-live="polite"></div>
+
+  <main class="board-wrap">
+    <div class="board-glow" aria-hidden="true"></div>
+    <canvas id="board" aria-label="圈地棋盘：按住屏幕拖动，圈住更多地盘"></canvas>
+  </main>
+
+  <p id="hint" class="hint">按住拖动圈地 · 回到自己的颜色闭合</p>
+
+  <footer class="bottombar">
+    <button id="restart" class="ghost">重开本局</button>
+    <button id="level-pill" class="pill" aria-label="更换难度">对手：普通</button>
+  </footer>
+
+  <div id="intro" class="overlay" hidden>
+    <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="intro-title">
+      <p class="kicker">60 秒实时圈地 · 三人混战</p>
+      <h1 id="intro-title">圈 地</h1>
+      <p class="lede">按住屏幕拖动就能走。离开自己的颜色会拖出一条<b>光带</b>，绕回自己的地——或碰到自己的光带——立刻闭合，圈住的地（<b>包括对手的</b>）全归你。</p>
+      <ol class="rules">
+        <li><span>1</span><div><b>按住拖动</b>手指往哪拖，人往哪走；松手就停。</div></li>
+        <li><span>2</span><div><b>闭合圈地</b>光带围住多少吃多少，对手的地盘也能吞。</div></li>
+        <li><span>3</span><div><b>撞墙、被截断就出局</b>对手碰到你的光带你会爆；每条命 1 秒后在自己领地重生。</div></li>
+        <li><span>4</span><div><b>60 秒定胜负</b>时间到，地盘最大者胜；抢先过半直接封盘。</div></li>
+      </ol>
+      <div class="levels" id="levels" role="radiogroup" aria-label="对手强度"></div>
+      <p class="best-line" id="best-line"></p>
+      <button id="start" class="primary">开局</button>
+    </section>
+  </div>
+
+  <div id="result" class="overlay" hidden>
+    <section class="sheet result-sheet" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <p class="kicker" id="result-kicker">对局结束</p>
+      <h1 id="result-title">你赢了</h1>
+      <div class="final-pct"><strong id="final-pct">0%</strong><small>你的地盘</small></div>
+      <div class="rank-list" id="rank-list"></div>
+      <p class="result-note" id="result-note"></p>
+      <button id="again" class="primary">再来一局</button>
+      <button id="change-level" class="ghost wide">换个难度</button>
+    </section>
+  </div>
+
+</div>
+<script src="engine.js"></script>
+<script src="ai.js"></script>
+<script src="audio.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
