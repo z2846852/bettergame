@@ -14,6 +14,7 @@
         android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".LocationTestActivity" android:screenOrientation="portrait" android:exported="false" />
         <activity android:name=".Virus2Activity" android:theme="@style/GamePlayTheme" android:screenOrientation="portrait" android:exported="false" />
+        <activity android:name=".V4Activity" android:theme="@style/GamePlayTheme" android:screenOrientation="portrait" android:exported="false" />
         <activity android:name=".VirusActivity" android:theme="@style/GamePlayTheme" android:screenOrientation="portrait" android:exported="false" />
         <activity android:name=".WebGamesActivity" android:screenOrientation="portrait" android:exported="false" />
         <receiver android:name=".InstallResultReceiver" android:exported="false" />

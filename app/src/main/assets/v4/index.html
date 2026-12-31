@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#BEEAFB">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>蹦蹦英雄团 · 弹力原野</title>
+<script src="palette.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <section id="screen-home" class="screen">
+    <canvas id="home-canvas" width="360" height="640" aria-label="蹦蹦英雄团首页插画"></canvas>
+    <div class="home-ui">
+      <header class="topbar">
+        <button id="btn-exit" class="ghost-btn" type="button">‹ 游戏库</button>
+        <button id="btn-settings" class="ghost-btn" type="button">设置</button>
+      </header>
+      <div class="home-copy">
+        <h1>蹦蹦英雄团</h1>
+        <p>弹力原野 · 竖屏单手冒险</p>
+      </div>
+      <div class="home-actions">
+        <button id="btn-start" class="primary-btn big" type="button">开始冒险</button>
+        <button id="btn-camp" class="secondary-btn" type="button">营地</button>
+      </div>
+    </div>
+  </section>
+  <section id="screen-camp" class="screen" hidden>
+    <header class="topbar camp-top">
+      <button id="camp-back" class="ghost-btn" type="button">‹ 返回</button>
+      <h2>营地</h2>
+      <span id="camp-coin" class="coin-chip">金币 0</span>
+    </header>
+    <div id="camp-body" class="camp-body"></div>
+  </section>
+  <section id="screen-game" class="screen" hidden>
+    <canvas id="game-canvas" width="360" height="640" aria-label="跑图与战斗画面"></canvas>
+    <div id="hud" class="hud"></div>
+    <div id="banner" class="banner" hidden></div>
+    <div id="run-hint" class="run-hint">点=跳 · 按住蓄力高跳</div>
+    <div id="duel-ui" class="duel-ui" hidden>
+      <div id="hand" class="hand"></div>
+      <div class="duel-actions">
+        <button id="btn-left" class="act-btn" type="button">← 移2</button>
+        <button id="btn-stomp" class="act-btn" type="button">踩踏</button>
+        <button id="btn-right" class="act-btn" type="button">移2 →</button>
+        <button id="btn-end" class="act-btn primary" type="button">结束回合</button>
+      </div>
+    </div>
+  </section>
+  <div id="modal" class="modal-wrap" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <h3 id="modal-title"></h3>
+      <div id="modal-body"></div>
+      <div id="modal-actions" class="modal-actions"></div>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status" hidden></div>
+</main>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="render.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
