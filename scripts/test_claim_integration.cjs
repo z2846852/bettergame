@@ -110,7 +110,13 @@ function match(levelId, seed) {
   assert.ok(ranking.reduce((a, r) => a + r.pct, 0) > 0, 'bots own some land');
   for (const r of ranking) assert.ok(Number.isFinite(r.pct) && r.pct >= 0 && r.pct <= 1);
   for (let i = 1; i < ranking.length; i++) assert.ok(ranking[i - 1].pct >= ranking[i].pct, 'ranking is sorted');
-  if (g.winner >= 0) assert.equal(ranking[0].id, g.winner);
+  if (g.winner >= 0) {
+    // 引擎规则：胜者在未出局者中产生（'last' 可能让地盘更少的人封盘），
+    // 因此只断言「胜者是未出局者中地盘最大的」，不强制等于全场第一。
+    const contenders = ranking.filter((r) => !g.players[r.id].eliminated);
+    assert.ok(!g.players[g.winner].eliminated, 'winner must not be eliminated');
+    assert.equal(contenders[0].id, g.winner);
+  }
   assert.ok(tally.closes > 0, `bots should claim land (${levelId}/${seed})`);
   return { level: levelId, finished: g.finishReason, winner: g.winner, closes: tally.closes, deaths: tally.deaths, cuts: tally.cuts, pct: g.percentages().map((v) => Math.round(v * 100)) };
 }
