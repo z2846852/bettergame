@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14100e">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>神仙打架 · 西游封神抽卡团</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- 1) 首页 -->
+  <section id="scr-home" class="screen home">
+    <div class="home-bg" aria-hidden="true"></div>
+    <div class="resbar">
+      <div class="res-chip"><span class="ic ic-gem"></span><span id="res-gems">0</span></div>
+      <div class="res-chip"><span class="ic ic-coin"></span><span id="res-coins">0</span></div>
+      <div class="res-chip res-frag"><span class="ic ic-frag"></span><span id="res-frags">0</span></div>
+    </div>
+    <div class="home-title">
+      <h1 class="logo">神仙打架</h1>
+      <p class="logo-sub">西游封神抽卡团</p>
+      <p class="logo-tag">抽神仙 · 组队伍 · 看他们自动打架</p>
+    </div>
+    <div class="home-bottom">
+      <button id="btn-ten" class="btn-gold btn-ten" type="button">
+        <span class="bt-main">十连抽 · 540 钻</span>
+        <span class="bt-sub">必出一张仙品</span>
+      </button>
+      <div class="home-row">
+        <button id="btn-single" class="mini-btn" type="button">单抽 60 钻</button>
+        <button id="btn-codex" class="mini-btn" type="button"><span id="mini-codex">图鉴 0/20</span></button>
+        <button id="btn-team" class="mini-btn" type="button">队伍</button>
+        <button id="btn-map" class="mini-btn" type="button">开战</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3) 图鉴 -->
+  <section id="scr-codex" class="screen sub" hidden>
+    <header class="sub-head">
+      <button id="codex-back" class="btn-back" type="button">‹ 返回</button>
+      <h2 class="sub-title">图鉴</h2>
+      <span class="sub-note" id="codex-count">0 / 20</span>
+    </header>
+    <div class="progress"><div class="progress-fill" id="codex-bar"></div></div>
+    <div class="codex-grid" id="codex-grid"></div>
+    <p class="codex-foot">概率公示：凡品 50% · 灵品 35% · 仙品 12% · 神品 3%｜十连必出仙品↑ · 50 抽必出神品</p>
+  </section>
+
+  <!-- 4) 队伍 -->
+  <section id="scr-team" class="screen sub" hidden>
+    <header class="sub-head">
+      <button id="team-back" class="btn-back" type="button">‹ 返回</button>
+      <h2 class="sub-title">队伍</h2>
+      <span class="sub-note" id="team-power">战力 0</span>
+    </header>
+    <div class="team-body">
+      <h3 class="team-label">前排 3 格</h3>
+      <div class="team-row" id="row-front"></div>
+      <h3 class="team-label">后排 3 格</h3>
+      <div class="team-row" id="row-back"></div>
+      <p class="team-tip" id="team-tip">点格子换人</p>
+    </div>
+    <footer class="team-foot">
+      <button id="btn-auto" class="btn-gold" type="button">一键最强</button>
+    </footer>
+  </section>
+
+  <!-- 5) 关卡地图 -->
+  <section id="scr-map" class="screen map" hidden>
+    <div class="map-bg" aria-hidden="true"></div>
+    <header class="sub-head">
+      <button id="map-back" class="btn-back" type="button">‹ 返回</button>
+      <h2 class="sub-title">第一章 · 花果山</h2>
+      <span class="sub-note"></span>
+    </header>
+    <div class="map-stage">
+      <svg class="map-path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M15,66 C28,60 36,53 46,45 C55,38 34,31 21,24" vector-effect="non-scaling-stroke"></path>
+      </svg>
+      <div class="map-nodes" id="map-nodes"></div>
+    </div>
+    <p class="map-hint" id="map-hint"></p>
+  </section>
+
+  <!-- 6) 战斗 -->
+  <section id="scr-battle" class="screen battle" hidden>
+    <canvas id="battle-canvas" class="battle-canvas"></canvas>
+    <div class="battle-top">
+      <span class="battle-name" id="battle-stage"></span>
+      <span class="battle-round" id="battle-round">第 1 回合</span>
+    </div>
+    <div class="skill-pop" id="skill-pop" hidden></div>
+    <div class="battle-ctl">
+      <button id="btn-speed" class="ctl-btn" type="button">1x</button>
+      <button id="btn-skip" class="ctl-btn ctl-primary" type="button">跳过</button>
+    </div>
+  </section>
+
+  <!-- 抽卡结果 overlay -->
+  <div id="ov-gacha" class="overlay gacha" hidden>
+    <div class="gacha-inner">
+      <div class="gacha-head" id="gacha-head">十连抽</div>
+      <div class="gacha-grid" id="gacha-grid"></div>
+      <div class="gacha-foot" id="gacha-foot" hidden>
+        <p class="gacha-sum" id="gacha-sum"></p>
+        <button id="btn-accept" class="btn-gold btn-accept" type="button">收下</button>
+      </div>
+      <button id="btn-skip-gacha" class="ghost-link" type="button">跳过</button>
+    </div>
+    <div class="fx-flash" id="fx-flash" aria-hidden="true"></div>
+    <div class="fx-banner" id="fx-banner" hidden aria-hidden="true">神品降临！</div>
+  </div>
+
+  <!-- 卡牌详情 overlay -->
+  <div id="ov-detail" class="overlay" hidden>
+    <div class="detail-panel">
+      <button id="detail-close" class="btn-back" type="button">‹ 返回</button>
+      <div class="detail-body" id="detail-body"></div>
+    </div>
+  </div>
+
+  <!-- 结算 overlay -->
+  <div id="ov-result" class="overlay" hidden>
+    <div class="result-panel">
+      <h2 class="result-title" id="res-title">胜利</h2>
+      <div class="result-body" id="res-body"></div>
+      <div class="result-actions" id="res-actions"></div>
+    </div>
+  </div>
+
+  <!-- 上阵选择 sheet -->
+  <div id="ov-pick" class="overlay sheet-ov" hidden>
+    <div class="sheet">
+      <header class="sheet-head">
+        <h3 class="sheet-title" id="pick-title">选择上阵</h3>
+        <button id="btn-pick-off" class="btn-ghost sheet-off" type="button" hidden>卸下</button>
+        <button id="pick-close" class="btn-back" type="button">关闭</button>
+      </header>
+      <div class="pick-list" id="pick-list"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+</div>
+
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="battle.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
