@@ -114,6 +114,13 @@
     p.trail.length = 0;
   };
 
+  ClaimGame.prototype.releaseLand = function (p) {
+    this.clearTrail(p);
+    for (var c = 0; c < this.total; c++) {
+      if (this.owners[c] === p.id) this.owners[c] = -1;
+    }
+  };
+
   ClaimGame.prototype.kill = function (p, cause, by) {
     if (!p.alive) return;
     p.alive = false;
@@ -122,7 +129,7 @@
     p.deathBy = by === undefined ? -1 : by;
     this.clearTrail(p);
     p.lives--;
-    if (p.lives <= 0) p.eliminated = true;
+    if (p.lives <= 0) { p.eliminated = true; this.releaseLand(p); }
     else p.respawn = 1.1;
     this.events.push({
       type: 'death',
@@ -142,6 +149,7 @@
     if (!spot) {
       p.eliminated = true;
       p.alive = false;
+      this.releaseLand(p);
       this.events.push({ type: 'eliminated', player: p.id });
       return;
     }
