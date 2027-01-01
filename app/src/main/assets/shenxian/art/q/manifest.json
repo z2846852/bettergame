@@ -1,0 +1,242 @@
+[
+  {
+    "id": "sun_wukong",
+    "art": "art/q/sun_wukong.webp",
+    "width": 448,
+    "height": 448,
+    "name": "孙悟空",
+    "role": "斗",
+    "bytes": 61280,
+    "sha256": "fce2479f2cefa6d338ff8a288255367400f1606449e4a282cc7eac4f0b0236f5"
+  },
+  {
+    "id": "nvwa",
+    "art": "art/q/nvwa.webp",
+    "width": 448,
+    "height": 448,
+    "name": "女娲",
+    "role": "辅",
+    "bytes": 62624,
+    "sha256": "768d365acd49a930defa8960a67d0b9ea837efabc92a09ba2a3ad774d50bc4d6"
+  },
+  {
+    "id": "nezha",
+    "art": "art/q/nezha.webp",
+    "width": 448,
+    "height": 448,
+    "name": "哪吒",
+    "role": "斗",
+    "bytes": 53678,
+    "sha256": "fb7caadc962a348c85d19da2169894fc5f916f199bfdc4291d996b3ba85e996d"
+  },
+  {
+    "id": "erlang",
+    "art": "art/q/erlang.webp",
+    "width": 448,
+    "height": 448,
+    "name": "二郎神",
+    "role": "射",
+    "bytes": 59370,
+    "sha256": "dd65ed137913d0c842a8b58e499030c92bd39f173fb2f2a3d18e5b4c5282830a"
+  },
+  {
+    "id": "jiangziya",
+    "art": "art/q/jiangziya.webp",
+    "width": 448,
+    "height": 448,
+    "name": "姜子牙",
+    "role": "辅",
+    "bytes": 63168,
+    "sha256": "0609cd691e2ac52d357da0590ce9fe6167b62fdeaf2a870eddeecb1cb710357e"
+  },
+  {
+    "id": "baigu",
+    "art": "art/q/baigu.webp",
+    "width": 448,
+    "height": 448,
+    "name": "白骨夫人",
+    "role": "术",
+    "bytes": 46566,
+    "sha256": "0e2d621ae79d75800979a1349c1b0d26e346fbe8bdf34f385afb1cdf926e2b6e"
+  },
+  {
+    "id": "zhu_bajie",
+    "art": "art/q/zhu_bajie.webp",
+    "width": 448,
+    "height": 448,
+    "name": "猪八戒",
+    "role": "护",
+    "bytes": 44824,
+    "sha256": "b1099565c7891959feef4e5592cd7de9e10e7516401a0d0bd33d1d2ec87a92b5"
+  },
+  {
+    "id": "shaseng",
+    "art": "art/q/shaseng.webp",
+    "width": 448,
+    "height": 448,
+    "name": "沙僧",
+    "role": "斗",
+    "bytes": 51098,
+    "sha256": "9dce155dbe7c2305eaa2a381a4c7cc014fca2fce4afb1af68b694fb158ba96e3"
+  },
+  {
+    "id": "niumowang",
+    "art": "art/q/niumowang.webp",
+    "width": 448,
+    "height": 448,
+    "name": "牛魔王",
+    "role": "护",
+    "bytes": 62140,
+    "sha256": "ba3f55c847242f80c19eb8b7c9e25605e422ca20ae19b347aa0b3cb716585555"
+  },
+  {
+    "id": "tieshan",
+    "art": "art/q/tieshan.webp",
+    "width": 448,
+    "height": 448,
+    "name": "铁扇公主",
+    "role": "术",
+    "bytes": 58342,
+    "sha256": "5d3cfcfe32beb61fd752f9ca36c62bd040ee0faa9bc488a0cc29956ffe118c1c"
+  },
+  {
+    "id": "longwang",
+    "art": "art/q/longwang.webp",
+    "width": 448,
+    "height": 448,
+    "name": "龙王三太子",
+    "role": "射",
+    "bytes": 66590,
+    "sha256": "e33848870099b5fc40ed67de667c5befa6f2de0f0dccc8a542a8ac0db291f4ff"
+  },
+  {
+    "id": "leizhenzi",
+    "art": "art/q/leizhenzi.webp",
+    "width": 448,
+    "height": 448,
+    "name": "雷震子",
+    "role": "射",
+    "bytes": 67942,
+    "sha256": "84db726dd6494ff248c19a5256935fc7bc9361a58446173cba736d1f08fe71da"
+  },
+  {
+    "id": "xiaozuanfeng",
+    "art": "art/q/xiaozuanfeng.webp",
+    "width": 448,
+    "height": 448,
+    "name": "小钻风",
+    "role": "斗",
+    "bytes": 63414,
+    "sha256": "e129523e0bf657bce098df9c04916eb4ef9d7d7a1820ea3ced477cf74a21cd3d"
+  },
+  {
+    "id": "benboerba",
+    "art": "art/q/benboerba.webp",
+    "width": 448,
+    "height": 448,
+    "name": "奔波儿灞",
+    "role": "辅",
+    "bytes": 61606,
+    "sha256": "cd0b33f5f36d10f3a24a1f64cbb8151c1730ae6d64d87d4dd8c8480903ba8e99"
+  },
+  {
+    "id": "xiabing",
+    "art": "art/q/xiabing.webp",
+    "width": 448,
+    "height": 448,
+    "name": "虾兵",
+    "role": "护",
+    "bytes": 63084,
+    "sha256": "086eb8542922614c75f039a43902c5863166fae4523edea936a0659f27f797f0"
+  },
+  {
+    "id": "xiejiang",
+    "art": "art/q/xiejiang.webp",
+    "width": 448,
+    "height": 448,
+    "name": "蟹将",
+    "role": "护",
+    "bytes": 61602,
+    "sha256": "68d36965a6b76c31f3167c1ce963d66974473b1b0e7617edbe96cdafe51c68ed"
+  },
+  {
+    "id": "tudigong",
+    "art": "art/q/tudigong.webp",
+    "width": 448,
+    "height": 448,
+    "name": "土地公",
+    "role": "辅",
+    "bytes": 73104,
+    "sha256": "bbbfd870a5ee9066b9bb2a6461206e4a5e01138d30db131f5aa39be4d7f74aa1"
+  },
+  {
+    "id": "tianbing",
+    "art": "art/q/tianbing.webp",
+    "width": 448,
+    "height": 448,
+    "name": "天兵",
+    "role": "斗",
+    "bytes": 68590,
+    "sha256": "97d923a859e25f04b8a0b59123d44f79904a208eafa071c9219495d951409da8"
+  },
+  {
+    "id": "houzi",
+    "art": "art/q/houzi.webp",
+    "width": 448,
+    "height": 448,
+    "name": "花果山小猴",
+    "role": "射",
+    "bytes": 56224,
+    "sha256": "04060bc49e72afb6f9312758c7449961419b037d16501086c5032538224b1785"
+  },
+  {
+    "id": "laogui",
+    "art": "art/q/laogui.webp",
+    "width": 448,
+    "height": 448,
+    "name": "老龟",
+    "role": "护",
+    "bytes": 67682,
+    "sha256": "8e6114455eba208143ef8c6f9c7c892c282f73230738032934c624fb23bf9929"
+  },
+  {
+    "id": "enemy_minion",
+    "art": "art/q/enemy_minion.webp",
+    "width": 448,
+    "height": 448,
+    "name": "巡山小妖",
+    "role": "敌",
+    "bytes": 46338,
+    "sha256": "5cfca0120e42851bebfbe3f87c35750937d5aec86dee75a87ff4940190975f26"
+  },
+  {
+    "id": "enemy_boss",
+    "art": "art/q/enemy_boss.webp",
+    "width": 448,
+    "height": 448,
+    "name": "混世魔王",
+    "role": "首",
+    "bytes": 50662,
+    "sha256": "3da8c3922e5b2ec79105a490b1eb73c87cb2666d2710284764c2348827b9f99d"
+  },
+  {
+    "id": "extra_celestial",
+    "art": "art/q/extra_celestial.webp",
+    "width": 448,
+    "height": 448,
+    "name": "天将",
+    "role": "敌",
+    "bytes": 55248,
+    "sha256": "a4156045b64addfe1b714307f77615edad3323032d2e040d9105f838533a9abc"
+  },
+  {
+    "id": "extra_stone",
+    "art": "art/q/extra_stone.webp",
+    "width": 448,
+    "height": 448,
+    "name": "山精",
+    "role": "敌",
+    "bytes": 55904,
+    "sha256": "529b3f08774b085a043459c8b14a8041decded7910ee31c059909d4a8eedd7e7"
+  }
+]

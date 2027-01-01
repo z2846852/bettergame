@@ -124,8 +124,9 @@ h1, h2, h3 { margin: 0; }
 
 /* ---------------- 图鉴 ---------------- */
 .codex-grid {
-  flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 12px 6px; align-content: start;
+  /* Implicit tracks take each card's natural height; a short viewport scrolls rather than stacking rows on the names below. */
+  flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  display: grid; grid-auto-rows: max-content; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 12px 6px; align-content: start;
 }
 .codex-slot {
   position: relative; aspect-ratio: 3 / 4; border-radius: 6px; border: 2px solid var(--line);

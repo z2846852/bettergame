@@ -533,6 +533,58 @@ section('8. 关卡战斗模拟（主线 12 节点）');
   ok(Date.now() - t0 < 4000, '200 场模拟耗时合理', (Date.now() - t0) + 'ms');
 }
 
+// 玩家实际会做的决策：换站位、换队友。用同 seed 对照验证生命和命中对象，而不只查标签。
+section('8b. 站位与职业诀（实战事件对照）');
+{
+  const team = (f, b = []) => C.allyUnits({front:f, back:b}, null);
+  const enemies = (positions, n = 150) => C.enemyUnits({enemies:positions.map((pos,i) => ({
+    name:'陪练'+i, hp:100000, atk:n, pos, art:'enemy_minion.webp'
+  }))});
+  const fight = (allies, foes, maxRounds=1) => C.runBattle({allies, enemies:foes, maxRounds, seed:57});
+  const hit = (s, uid) => s.events.filter(e => e.t==='hit' && e.uid===uid);
+  const e = enemies(['front','back']);
+  const backshot = fight(team([],['erlang']),e);
+  const frontshot = fight(team([],['erlang']),enemies(['front']));
+  ok(hit(backshot,'b0')[0].target==='e1' && hit(frontshot,'b0')[0].target==='e0',
+    '射手普攻：有后排绕前，无后排不空打');
+  const mfg = team(['tieshan','nezha','tianbing']);
+  const tagged = fight(mfg,e);
+  const untagged = fight(mfg.map(u => u.cardId==='tieshan' ? {...u, role:null} : u),e);
+  const etched = hit(tagged,'f0')[0], broken = hit(tagged,'f1')[0], clean = hit(tagged,'f2')[0];
+  ok(etched.marked && !broken.marked && broken.dmg >= hit(untagged,'f1')[0].dmg*1.29 &&
+     broken.hp===etched.hp-broken.dmg && clean.dmg===hit(untagged,'f2')[0].dmg,
+    '术留下的印只增幅下一次斗系普攻，伤害实际扣血，第二名斗系不重复受益');
+  const foes = enemies(['front','front'],85), tanks = team(['xiejiang']);
+  const guard = fight(tanks,foes,2);
+  const control = fight(tanks.map(u=>({...u,role:null})),foes,2);
+  const guarded = hit(guard,'e0'), controlFirst = hit(control,'e0');
+  ok(guarded.length===2 && guarded.every((x,i)=>x.guarded && x.dmg<controlFirst[i].dmg) &&
+     hit(guard,'e1').every((x,i)=>!x.guarded && x.dmg===hit(control,'e1')[i].dmg) &&
+     !hit(fight(team([],['xiejiang']),foes),'e0')[0].guarded,
+    '护将放前排每回合真减一次伤；同回合第二击、护将移去后排都不触发');
+  const support = (slot) => {
+    const r=[null,null,null]; r[slot]='benboerba';
+    return fight(team(['tianbing'],r),enemies(['front']),2);
+  };
+  const beside=support(0), away=support(1), heal=beside.events.filter(x=>x.t==='heal');
+  ok(heal.length===1 && heal[0].target==='f0' && heal[0].amount===29 &&
+     beside.left.ally>away.left.ally && !away.events.some(x=>x.t==='heal'),
+    '辅将普攻后只照应同列伤员；换列就没有这笔治疗，满血不刷治疗数字');
+  const bossUnits=C.enemyUnits(D.stage('1-10'));
+  const defend=team(['laogui','xiejiang'],['nvwa']);
+  // 高血量仅用于保证双方能经历第三次行动，技能、目标选择、回放均走正式引擎。
+  const siege=fight(defend.map(u=>({...u,hp:99999,maxHp:99999})),bossUnits,3);
+  const cast=siege.events.findIndex(x=>x.t==='skill'&&x.uid==='e0'&&x.name==='混世横扫');
+  const end=siege.events.findIndex((x,i)=>i>cast&&x.t==='actEnd'&&x.uid==='e0');
+  ok(cast>0 && siege.events.slice(0,cast).filter(x=>x.t==='act'&&x.uid==='e0').length===2 &&
+     siege.events.slice(cast,end).filter(x=>x.t==='hit').map(x=>x.target).join(',')==='f0,f1',
+    '魔王第三次行动横扫实际存活的前排，不提前、不穿后排');
+  ok(D.CARDS.every(c=>C.roleTactic(c.role)?.desc) &&
+     JSON.stringify(tagged)===JSON.stringify(fight(mfg,e)) &&
+     !mfg.some(u=>u.marked||u.guardRound) && !e.some(u=>u.marked),
+    '职业说明覆盖整卡池；同种子同阵容可重播，法印和金身不会污染下一场');
+}
+
 // ------------------------------------------------------------------ 9. 静态扫描
 section('9. 静态扫描（离线 / CSP / 无内联 / Android 接入）');
 {
@@ -587,9 +639,14 @@ section('9. 静态扫描（离线 / CSP / 无内联 / Android 接入）');
   let badRefs = [];
   refs.forEach((r) => {
     if (/^(data:|blob:|#)/.test(r)) return;
-    if (!fs.existsSync(path.join(SX, r)) && !fs.existsSync(path.join(SX, 'art', r))) badRefs.push(r);
+    const qOnly = ['extra_stone.webp', 'extra_celestial.webp'].includes(r) && fs.existsSync(path.join(SX, 'art', 'q', r));
+    if (!qOnly && !fs.existsSync(path.join(SX, r)) && !fs.existsSync(path.join(SX, 'art', r))) badRefs.push(r);
   });
   ok(badRefs.length === 0, '引用的本地文件都存在', Array.from(new Set(badRefs)).join(','));
+  const qFiles = D.CARDS.map(c => c.art).concat(['enemy_minion.webp','enemy_boss.webp','extra_stone.webp','extra_celestial.webp']);
+  const qPaths = qFiles.map(f => path.join(SX, 'art', 'q', f));
+  const hashes = qPaths.filter(f => fs.existsSync(f)).map(f => require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex'));
+  ok(hashes.length === qFiles.length && new Set(hashes).size === qFiles.length, 'Q版24张独立素材齐全');
 
   const dataText = fs.readFileSync(path.join(SX, 'data.js'), 'utf8');
   ok(D.CARDS.filter((c) => dataText.indexOf(c.art) < 0).length === 0, 'data.js 卡面贴图齐全');

@@ -1,0 +1,105 @@
+/* Q版画风：角色朝代、武器与外形由原创插画表现；职业色仅作辅助。
+   全部选择器作用域限定于 Q 版，经典原画的样式与布局不变。 */
+#btn-skin{white-space:nowrap;min-height:40px;padding:0 9px;font-size:11px}
+.q-home-trio:empty{display:none}
+html[data-skin=q]{--bg:#fff5dd;--bg2:#f8e8c7;--parch:#fff9ed;--gold:#d08428;--gold2:#8c481b;--ink:#402a37;--ink-dim:#79605b;--line:#dcb98d;--r-R:#a2a093;--r-SR:#478bc0;--r-SSR:#9e69d2;--r-UR:#db8b23;background:#ead8c0;color:var(--ink)}
+html[data-skin=q] [data-role="护"]{--role:#396db3;--role-soft:#dcecf8}
+html[data-skin=q] [data-role="斗"]{--role:#b74940;--role-soft:#ffe0d6}
+html[data-skin=q] [data-role="术"]{--role:#784aa0;--role-soft:#f2dcff}
+html[data-skin=q] [data-role="射"]{--role:#936322;--role-soft:#fce9ba}
+html[data-skin=q] [data-role="辅"]{--role:#247856;--role-soft:#d6f1df}
+html[data-skin=q] body,html[data-skin=q] #app{background:#f8e8c7;color:var(--ink)}
+html[data-skin=q] .screen.sub{background:radial-gradient(ellipse at 50% 0%,#fffaf0 0,#f9e9cc 74%,#efd7ac)}
+html[data-skin=q] .home-bg::after{background:linear-gradient(180deg,rgba(255,244,215,.84),rgba(255,240,201,.5) 38%,rgba(255,235,196,.92) 100%)}
+html[data-skin=q] .home-top{display:grid;grid-template-columns:auto auto 1fr;gap:5px;align-items:center;padding:9px 10px 0}
+html[data-skin=q] .home-top .resbar{grid-column:1/-1;justify-content:center;margin-top:3px}
+html[data-skin=q] .home-exit{justify-self:start}
+html[data-skin=q] #btn-skin{justify-self:start;min-height:40px;border-color:#986d4b;background:#fff8e6;box-shadow:0 2px 0 #bd975e;color:#5e3829}
+html[data-skin=q] .res-chip{background:#fff9eb;border:1px solid #cdac79;color:#60472f;box-shadow:0 2px 0 #d8bef2;height:30px;padding:0 11px}
+html[data-skin=q] .home-title{padding:0 14px;gap:0}
+html[data-skin=q] .logo{font-size:clamp(40px,13vw,62px);letter-spacing:3px;background:linear-gradient(#943c30,#dd6b36);background-clip:text;-webkit-background-clip:text;filter:drop-shadow(0 2px 0 #fff7db) drop-shadow(0 3px 0 #98624b)}
+html[data-skin=q] .logo-sub{color:#7b4c31;text-shadow:0 1px 0 #fff8e8;font-size:14px;letter-spacing:3px;margin-top:4px}
+html[data-skin=q] .logo-tag{color:#624a43;text-shadow:none;font-size:10px;margin-top:4px}
+html[data-skin=q] .q-home-trio{display:flex;align-items:center;justify-content:center;width:100%;height:clamp(82px,21vh,170px);margin-top:12px;isolation:isolate}
+html[data-skin=q] .skin-preview-art{width:31%;max-height:100%;aspect-ratio:1;object-fit:cover;border:3px solid var(--role,#a87d40);border-radius:26% 26% 18% 18%;background:var(--role-soft);box-shadow:0 5px 0 #b99466,0 8px 20px #86574440}
+html[data-skin=q] .skin-preview-art:nth-child(1){transform:rotate(-7deg) translateX(5px);z-index:1}
+html[data-skin=q] .skin-preview-art:nth-child(2){transform:scale(1.13) translateY(-6px);z-index:2}
+html[data-skin=q] .skin-preview-art:nth-child(3){transform:rotate(7deg) translateX(-5px);z-index:1}
+html[data-skin=q] .home-bottom{padding:4px 14px 16px;gap:9px}
+html[data-skin=q] .btn-gold{border-color:#aa6935;background:linear-gradient(#ffe9a6,#ffbc55);color:#61391e;border-radius:15px;box-shadow:0 4px 0 #aa6935,0 7px 13px #75532a30;text-shadow:0 1px 0 #fff3cd}
+html[data-skin=q] .btn-ten{animation:none;min-height:66px}
+html[data-skin=q] .btn-ghost,html[data-skin=q] .btn-back,html[data-skin=q] .mini-btn{background:linear-gradient(#fffaf0,#f2ddb6);border-color:#c59d68;color:#54392d;box-shadow:0 2px 0 #c59d68;border-radius:13px;text-shadow:none}
+html[data-skin=q] .mini-btn{min-height:48px;font-weight:800;font-size:13px}
+html[data-skin=q] #btn-map{background:linear-gradient(#bcecc8,#88c49a);border-color:#568b69;box-shadow:0 3px 0 #568b69;color:#28472f}
+html[data-skin=q] .sub-head{background:#fffaebd9;border-bottom:1px solid #dbba88;padding-bottom:8px}
+html[data-skin=q] .sub-title{color:#5e3829;text-shadow:none;font-weight:900}
+html[data-skin=q] .sub-note{color:#785742}
+html[data-skin=q] .progress{background:#e9d5aa;border:1px solid #d7b27f}
+html[data-skin=q] .progress-fill{background:linear-gradient(90deg,#65ae87,#e2bf55)}
+html[data-skin=q] .goal{background:#fff8e8;border-color:#d9ba88;box-shadow:none}
+html[data-skin=q] .goal-name{color:#664331}
+html[data-skin=q] .goal-gems{color:#785b3e}
+html[data-skin=q] .codex-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:6px 12px 10px}
+html[data-skin=q] .codex-slot{aspect-ratio:1 / 1.24;border:2px solid var(--role,#bfa081);background:var(--role-soft,#f7dfbd);border-radius:12px;box-shadow:0 3px 0 var(--role,#c6a57b);overflow:hidden}
+html[data-skin=q] .codex-slot.previewable{opacity:1;border:2px solid var(--role);background:var(--role-soft)}
+html[data-skin=q] .codex-img{position:absolute;inset:0 auto auto 0;width:100%;height:calc(100% - 28px);object-fit:cover;object-position:center top}
+html[data-skin=q] .codex-name{padding:3px 4px;bottom:0;height:24px;display:flex;align-items:center;justify-content:center;background:var(--role);color:white;text-shadow:0 1px 1px #0005;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+html[data-skin=q] .codex-rar{top:4px;left:4px;border-radius:5px;background:#282032e8;font-size:10px;color:#fff}
+html[data-skin=q] .codex-role,html[data-skin=q] .codex-unknown,html[data-skin=q] .codex-star{position:absolute;font-weight:800;white-space:nowrap;font-size:9px;padding:2px 4px;border-radius:5px;color:white;box-shadow:0 1px 2px #0004}
+html[data-skin=q] .codex-role{right:4px;top:4px;background:var(--role);font-size:10px}
+html[data-skin=q] .codex-unknown,html[data-skin=q] .codex-star{bottom:26px;left:4px;background:#392d2ed9}
+html[data-skin=q] .codex-dup{right:4px;top:auto;bottom:26px}
+html[data-skin=q] .codex-foot{color:#765c48}
+html[data-skin=q] .team-label,html[data-skin=q] .team-tip{font-size:13px;color:#614333}
+html[data-skin=q] .team-row [data-role]{border-color:var(--role);background:var(--role-soft);border-radius:13px;box-shadow:0 3px 0 var(--role)}
+html[data-skin=q] .slot-role{background:var(--role,#674833);color:#fff;font-size:12px;border-radius:6px;padding:3px 5px}
+html[data-skin=q] .slot-hint{color:#805e3c}
+html[data-skin=q] .slot-name,html[data-skin=q] .slot-grow,html[data-skin=q] .slot-power{color:#fff;text-shadow:0 1px 3px #000}
+html[data-skin=q] .slot-plus{color:#8e6b46}
+html[data-skin=q] .gacha{background:radial-gradient(ellipse at 50% 35%,#fceecb,#e9b685)}
+html[data-skin=q] .gacha-head{color:#61392d;text-shadow:0 1px 0 #fff8ea}
+html[data-skin=q] .g-front{background:var(--role-soft);border-color:var(--role,#a58156)}
+html[data-skin=q] .g-back{background:radial-gradient(circle,#ffeac3,#cb8c5d);border-color:#a87342}
+html[data-skin=q] .g-back-mark{color:#795133;text-shadow:0 1px 0 #fff3d5}
+html[data-skin=q] .g-role{color:#fff;background:var(--role,#664931);border-radius:3px;margin:0 3px;line-height:13px;font-weight:800}
+html[data-skin=q] .g-name{color:white;text-shadow:0 1px 2px #211517}
+html[data-skin=q] .gacha-sum,html[data-skin=q] .ghost-link{color:#68412d;text-shadow:none}
+html[data-skin=q] .detail-panel,html[data-skin=q] .result-panel,html[data-skin=q] .pick-panel,html[data-skin=q] .pay-panel{background:linear-gradient(#fffaf0,#f8e6bd);color:var(--ink);border-color:#b38c58;box-shadow:0 10px 35px #3c292a59;border-radius:20px}
+html[data-skin=q] .detail-art{background:var(--role-soft);border-color:var(--role);height:min(36vh,270px);aspect-ratio:auto}
+html[data-skin=q] .detail-img{object-fit:contain;object-position:center}
+html[data-skin=q] .detail-name{color:#563a30;text-shadow:none}
+html[data-skin=q] .detail-badge{background:#513c45;color:#fff}
+html[data-skin=q] .detail-skill-title{color:#8b472a}
+html[data-skin=q] .detail-skill,html[data-skin=q] .detail-line,html[data-skin=q] .detail-frag{color:#58443b}
+html[data-skin=q] .meta-chip,html[data-skin=q] .stat-chip,html[data-skin=q] .grow-box,html[data-skin=q] .res-row{background:#fff8e8;border:1px solid #d7bc8f;color:#654733}
+html[data-skin=q] .grow-lv,html[data-skin=q] .grow-star,html[data-skin=q] .grow-need{color:#956228}
+html[data-skin=q] .pick-row{border-color:var(--role,#d8bf93);background:var(--role-soft,#fff6df)}
+html[data-skin=q] .pick-power{color:#64422c}
+html[data-skin=q] .pick-name{color:#5a3931}
+html[data-skin=q] .pick-row:active{background:#f3c698}
+html[data-skin=q] .map-bg::after{background:linear-gradient(#fff1d173,#f9df9a75)}
+html[data-skin=q] .map-node{background:#fff8e9ed;border:2px solid #be965f;box-shadow:0 3px 0 #ac8153;border-radius:14px}
+html[data-skin=q] .mn-name,html[data-skin=q] .map-node.open .mn-name{color:#603d2b;text-shadow:none}
+html[data-skin=q] .mn-sub,html[data-skin=q] .map-node.cleared .mn-sub{color:#49754c;text-shadow:none}
+html[data-skin=q] .map-hint{color:#69482a;background:#fff4dce0;bottom:0;padding:4px;font-weight:800}
+html[data-skin=q] .map-row::before,html[data-skin=q] .map-row::after{border-color:#aa835e}
+html[data-skin=q] .result-title.win{color:#98641b;text-shadow:0 1px 0 #fff1cf}
+html[data-skin=q] .result-title.lose{color:#845654}
+html[data-skin=q] .shop-item{background:#fff6e1;border-color:#dcb888}
+html[data-skin=q] .si-name,html[data-skin=q] .pay-item,html[data-skin=q] .pay-price{color:#70412c}
+html[data-skin=q] .toast{background:#654b3a;color:#fff7df;border-color:#c5a173}
+html[data-skin=q] .battle-top{border-color:#eac27b;background:#51352de6}
+html[data-skin=q] .battle-name,html[data-skin=q] .battle-round{color:#fff2d0}
+@media(max-height:680px){html[data-skin=q] .home-title{justify-content:center}html[data-skin=q] .q-home-trio{height:100px;margin-top:7px}html[data-skin=q] .skin-preview-art{width:29%;max-width:94px}html[data-skin=q] .home-bottom{gap:6px;padding-bottom:12px}html[data-skin=q] .btn-ten{min-height:60px}}
+@media(prefers-reduced-motion:reduce){html[data-skin=q] .btn-ten,html[data-skin=q] .map-node.open .mn-dot{animation:none}}
+html[data-skin=q] .battle-ctl .ctl-btn{background:#fff5df;border:2px solid #bf925e;color:#54382d;border-radius:14px;box-shadow:0 3px 0 #8f6239}
+html[data-skin=q] .battle-ctl .ctl-primary{background:linear-gradient(#ffdf91,#f6b54f);border-color:#b86e2e;color:#603a20;box-shadow:0 3px 0 #8e5429}
+html[data-skin=q] #ov-detail,html[data-skin=q] #ov-result,html[data-skin=q] #ov-pick,html[data-skin=q] #ov-pay{background:rgba(55,36,42,.7)}
+/* 新增换肤按钮不能挤走经典原画下的货币字段，小屏始终换行。 */
+html[data-skin=classic] .home-top{flex-wrap:wrap}
+html[data-skin=classic] .home-top .resbar{flex:1 0 100%;justify-content:center}
+html[data-skin=q] .goal.ready{border-color:#c58938;background:linear-gradient(#fff0b8,#f2c878);box-shadow:0 2px 0 #b98b4c}
+html[data-skin=q] .goal.ready .goal-name{color:#71421a}
+html[data-skin=q] .goal.ready .goal-gems{color:#7a4e20}
+html[data-skin=q] .goal.claimed{border-color:#70a283;background:#d9edda}
+html[data-skin=q] .goal.claimed .goal-gems{color:#286444}

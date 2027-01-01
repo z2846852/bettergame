@@ -3,15 +3,15 @@
  * CHROME_PATH: installed desktop Chromium. SX_CAPTURE_DIR: optional screenshots.
  */
 'use strict';
-const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
+const fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict');
 const { chromium } = require(process.env.SX_PLAYWRIGHT || 'playwright');
-const assets = path.resolve(__dirname, '../app/src/main/assets/shenxian');
+const assets = process.env.SX_ASSET_DIR || path.resolve(__dirname, '../app/src/main/assets/shenxian');
 const D = require(path.join(assets, 'data.js')), C = require(path.join(assets, 'core.js'));
 const front = ['sun_wukong','nezha','zhu_bajie'], back = ['nvwa','erlang','jiangziya'];
 const names = ids => ids.map(id => D.card(id).art);
 const key = 'better.shenxian.v1';
-const mime = {html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',webp:'image/webp'};
+const serve = require('./shenxian_test_server.cjs');
 function fixture(boss) {
   const save = C.newSave(1951);
   for (const id of [...front,...back]) save.cards[id] = {n:1,lv:15,star:2,exp:0};
@@ -20,13 +20,7 @@ function fixture(boss) {
   return save;
 }
 (async()=>{
-  const server = http.createServer((req,res)=>{
-    const file = req.url.split('?')[0].replace(/^\/+/, '') || 'index.html';
-    if (!/^(index\.html|[\w-]+\.(css|js)|art\/[\w-]+\.webp)$/.test(file) || !fs.existsSync(path.join(assets,file))) {res.writeHead(404).end(); return;}
-    res.setHeader('Content-Type',mime[file.split('.').pop()]);
-    fs.createReadStream(path.join(assets,file)).pipe(res);
-  });
-  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  const {server,url} = await serve(assets);
   let browser;
   try {
     browser = await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{}),args:['--no-sandbox']});
@@ -41,12 +35,13 @@ function fixture(boss) {
         proto.drawImage=function(image,x,y,w,h,...rest){
           const result=draw.call(this,image,x,y,w,h,...rest);
           if(this.canvas.id==='battle-canvas'&&image instanceof HTMLImageElement&&image.naturalWidth&&Number.isFinite(h)) {
-            window.__sxFrame.push({art:new URL(image.src).pathname.split('/').pop(),x:x+w/2,y:y+h/2});
+            const src=new URL(image.currentSrc).pathname;
+            window.__sxFrame.push({art:src.split('/').pop(),src,x:x+w/2,y:y+h/2});
           }
           return result;
         };
       });
-      await page.goto('http://127.0.0.1:'+server.address().port);
+      await page.goto(url);
       async function seed(boss) {
         await page.evaluate(([key,save])=>localStorage.setItem(key,JSON.stringify(save)),[key,fixture(boss)]);
         await page.reload();
@@ -110,8 +105,26 @@ function fixture(boss) {
       await seed(true);
       await start('1-10',3);
       await formation(3,false,true);
+      // Old saves route to the same encounters. Check the actual *enemy half* of
+      // each painted frame, not a filename returned by the skin selector.
+      for(const [skin,sid,cast] of [
+        ['q','1-4B',['extra_stone','extra_stone','extra_stone','enemy_boss']],
+        ['q','1-6',['tianbing','tianbing','tianbing','extra_celestial']],
+        ['classic','1-6',['enemy_minion','enemy_minion','enemy_minion','enemy_boss']]
+      ]) {
+        await seed(true);
+        if(await page.locator('html').getAttribute('data-skin')!==skin) await page.locator('#btn-skin').tap();
+        await start(sid,cast.length);
+        const actual=await page.evaluate(()=>{
+          const cv=document.querySelector('#battle-canvas').getBoundingClientRect();
+          return window.__sxFrame.filter(d=>d.art!=='battle_bg.webp' && d.y<cv.height/cv.width*720/2).map(d=>d.src);
+        });
+        const expected=cast.map(id=>'/android_asset/shenxian/art/'+(skin==='q'?'q/':'')+id+'.webp');
+        assert.deepEqual(actual.sort(),expected.sort(),sid+' wrong enemy cast on '+skin);
+        if(process.env.SX_CAPTURE_DIR) await page.screenshot({path:path.join(process.env.SX_CAPTURE_DIR,width+'-'+skin+'-enemy-'+sid+'.png')});
+      }
       assert.deepEqual(errors,[]);
-      console.log('PASS '+width+'x'+height+': real opening formations, speed, skip, reward, next stage and boss');
+      console.log('PASS '+width+'x'+height+': real opening formations, speed, skip, reward, next stage, boss and skin-specific enemy portraits');
       await context.close();
     }
   } finally {if(browser)await browser.close();server.close();}

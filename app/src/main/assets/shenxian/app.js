@@ -11,6 +11,7 @@
   var save = null;
   var cur = 'home';
   var pickCtx = null;
+  var battleParty = [];   // 出战阵容快照，用于花果山悬赏
   var battleStage = null;   // 关卡 id
   var speedX = 1;
   var reveal = null;
@@ -29,11 +30,30 @@
     return e;
   }
 
-  function mkImg(src, cls) {
+  var skin = window.SXSkin;
+  function markRole(container, card) {
+    container.dataset.role = card.role;
+    container.dataset.character = card.id;
+    return container;
+  }
+
+  function roleLabel(c) {
+    var info = skin.roleInfo(c.role);
+    return skin.mode() === 'q' && info ? info.symbol + ' ' + c.role : c.role;
+  }
+
+  function portrait(c, cls) {
     var i = document.createElement('img');
+    var src = skin.art(c.art);
+    var fallback = skin.art(c.art, 'classic');
+    if (src !== fallback) i.addEventListener('error', function retry() {
+      i.removeEventListener('error', retry);
+      i.src = fallback;
+    });
     i.src = src;
-    i.alt = '';
-    i.className = cls || '';
+    i.alt = ''; // 卡面配有可读角色名，不重复朗读
+    i.className = cls + ' hero-skin-art';
+    markRole(i, c);
     return i;
   }
 
@@ -123,6 +143,18 @@
   }
 
   // ------------------------------------------------------------ 首页
+  function renderSkin() {
+    var q = skin.mode() === 'q';
+    var b = $('btn-skin');
+    b.textContent = q ? '换肤 · Q版' : '换肤 · 原画';
+    b.setAttribute('aria-label', q ? '切换到经典原画，当前 Q 版' : '切换到 Q 版，当前经典原画');
+    b.setAttribute('title', q ? '换回经典原画' : '换成 Q 版群仙');
+    var preview = $('skin-preview');
+    clear(preview);
+    if (q) ['zhu_bajie', 'sun_wukong', 'nvwa'].forEach(function (id) {
+      preview.appendChild(portrait(D.card(id), 'skin-preview-art'));
+    });
+  }
   function renderHome() {
     $('res-gems').textContent = String(save.gems);
     $('res-coins').textContent = String(save.coins);
@@ -280,11 +312,11 @@
     var inner = el('div', 'g-inner');
     var back = el('div', 'g-face g-back');
     back.appendChild(el('span', 'g-back-mark', '仙'));
-    var front = el('div', 'g-face g-front');
-    front.appendChild(mkImg('art/' + c.art, 'g-art'));
+    var front = markRole(el('div', 'g-face g-front'), c);
+    front.appendChild(portrait(c, 'g-art'));
     front.appendChild(el('span', 'g-badge rc-' + c.rarity, c.rarity));
     front.appendChild(el('span', 'g-name', shortName(c.name)));
-    front.appendChild(el('span', 'g-role', c.role + '·' + D.POS_NAME[c.pos]));
+    front.appendChild(el('span', 'g-role', roleLabel(c) + '·' + D.POS_NAME[c.pos]));
     front.appendChild(el('span', 'g-tag ' + (res.isNew ? 'tag-new' : 'tag-dup'), res.isNew ? 'NEW' : '碎片+' + res.frag));
     inner.appendChild(back);
     inner.appendChild(front);
@@ -432,13 +464,19 @@
     D.CARDS.forEach(function (c) {
       var rec = save.cards[c.id];
       var has = !!(rec && rec.n > 0);
-      var slot = btn('codex-slot ' + (has ? 'has rb-' + c.rarity : 'locked'));
-      if (has) {
-        slot.appendChild(mkImg('art/' + c.art, 'codex-img'));
+      var preview = !has && skin.mode() === 'q';
+      var slot = btn('codex-slot ' + (has ? 'has rb-' + c.rarity : (preview ? 'locked previewable' : 'locked')));
+      if (has || preview) {
+        markRole(slot, c);
+        slot.setAttribute('aria-label', c.name + ' · ' + (has ? '已收录' : '未收录，可预览'));
+        slot.appendChild(portrait(c, 'codex-img'));
         slot.appendChild(el('span', 'codex-name', c.name));
         slot.appendChild(el('span', 'codex-rar rc-' + c.rarity, c.rarity));
-        slot.appendChild(el('span', 'codex-star', 'Lv' + (rec.lv || 1) + ' ' + stars(rec.star || 1)));
-        if (rec.n > 1) slot.appendChild(el('span', 'codex-dup', '×' + rec.n));
+        if (skin.mode() === 'q') slot.appendChild(el('span', 'codex-role', roleLabel(c)));
+        if (has) {
+          slot.appendChild(el('span', 'codex-star', 'Lv' + (rec.lv || 1) + ' ' + stars(rec.star || 1)));
+          if (rec.n > 1) slot.appendChild(el('span', 'codex-dup', '×' + rec.n));
+        } else slot.appendChild(el('span', 'codex-unknown', '未收录'));
         slot.addEventListener('click', function () { openDetail(c); });
       } else {
         slot.appendChild(el('span', 'codex-q', '？'));
@@ -455,8 +493,8 @@
     var rec = save.cards[c.id];
     var st = C.cardStats(c, rec);
 
-    var art = el('div', 'detail-art rb-' + c.rarity);
-    art.appendChild(mkImg('art/' + c.art, 'detail-img'));
+    var art = markRole(el('div', 'detail-art rb-' + c.rarity), c);
+    art.appendChild(portrait(c, 'detail-img'));
     body.appendChild(art);
 
     var head = el('div', 'detail-head');
@@ -465,9 +503,9 @@
     body.appendChild(head);
 
     var meta = el('div', 'detail-meta');
-    meta.appendChild(el('span', 'meta-chip', c.role + ' · ' + D.ROLES[c.role]));
+    meta.appendChild(el('span', 'meta-chip', roleLabel(c) + ' · ' + D.ROLES[c.role]));
     meta.appendChild(el('span', 'meta-chip', D.POS_NAME[c.pos]));
-    meta.appendChild(el('span', 'meta-chip', '战力 ' + C.cardPower(save, c.id)));
+    meta.appendChild(el('span', 'meta-chip', rec ? ('战力 ' + C.cardPower(save, c.id)) : '未收录 · 基础属性预览'));
     body.appendChild(meta);
 
     var stats = el('div', 'detail-stats');
@@ -477,6 +515,8 @@
 
     body.appendChild(el('p', 'detail-skill-title', '【' + c.skillName + '】'));
     body.appendChild(el('p', 'detail-skill', c.skillDesc));
+    var tactic = C.roleTactic ? C.roleTactic(c.role) : null;
+    if (tactic) body.appendChild(el('p', 'detail-tactic', '职业战术 · ' + tactic.name + '：' + tactic.desc));
     body.appendChild(el('p', 'detail-line', '「' + c.line + '」'));
 
     if (rec) {
@@ -511,6 +551,24 @@
       } else {
         grow.appendChild(el('div', 'grow-need', '通用碎片池：' + save.frag));
       }
+      // 金币是关卡常规掉落，允许练替补，不依赖抽到复本。
+      var offer = window.SXProgression.training(save, c.id);
+      var trainBtn = btn('btn-ghost sx-train', offer.capped ? '传功 · 本星级已满' : offer.caughtUp ? '传功 · 已追平最高等级' :
+        ('传功至 Lv' + offer.next + ' · ' + offer.cost + ' 金币'));
+      trainBtn.disabled = !offer.enabled;
+      trainBtn.addEventListener('click', function () {
+        var trained = window.SXProgression.train(save, c.id);
+        if (!trained) return;
+        persist();
+        openDetail(c);
+        renderCodex();
+        toast(c.name + ' 已升至 Lv' + trained.lv);
+      });
+      grow.appendChild(trainBtn);
+      grow.appendChild(el('div', 'sx-train-note', offer.capped ? '升星可提高等级上限' : offer.caughtUp ?
+        '让神将出战提升最高等级，替补就能用金币追赶。' :
+        ('仅补本级所缺 ' + offer.xp + ' 经验 · 持有 ' + save.coins + ' 金币' +
+          (!offer.enabled ? '，可重刷关卡获得' : '') + '。仅可追到已有神将最高等级。')));
       body.appendChild(grow);
     } else {
       body.appendChild(el('p', 'detail-frag', '还没抽到这张，去十连试试'));
@@ -531,8 +589,9 @@
           var cell = btn('slot ' + (c ? 'filled rb-' + c.rarity : 'empty'));
           if (c) {
             var rec = save.cards[id];
-            cell.appendChild(mkImg('art/' + c.art, 'slot-img'));
-            cell.appendChild(el('span', 'slot-role', c.role));
+            markRole(cell, c);
+            cell.appendChild(portrait(c, 'slot-img'));
+            cell.appendChild(el('span', 'slot-role', roleLabel(c)));
             cell.appendChild(el('span', 'slot-name rc-' + c.rarity, shortName(c.name)));
             cell.appendChild(el('span', 'slot-grow', 'Lv' + (rec.lv || 1) + ' ' + stars(rec.star || 1)));
             cell.appendChild(el('span', 'slot-power', '战力 ' + C.cardPower(save, id)));
@@ -565,8 +624,8 @@
       var rec = save.cards[id];
       var st = C.cardStats(c, rec);
       var where = C.findSlot(save.team, id);
-      var row = btn('pick-row rb-' + c.rarity);
-      row.appendChild(mkImg('art/' + c.art, 'pick-img'));
+      var row = markRole(btn('pick-row rb-' + c.rarity), c);
+      row.appendChild(portrait(c, 'pick-img'));
       var info = el('div', 'pick-info');
       info.appendChild(el('span', 'pick-name rc-' + c.rarity, c.name + (rec.n > 1 ? ' ×' + rec.n : '')));
       info.appendChild(el('span', 'pick-sub', 'Lv' + st.lv + ' ' + stars(st.star) + ' · ' + c.rarity + ' · ' + c.role + ' · ' + D.POS_NAME[c.pos] + ' · 生命 ' + st.hp + ' · 攻击 ' + st.atk));
@@ -603,6 +662,13 @@
     node.appendChild(el('span', 'mn-sub', cleared ? '已通关' : (open ? '可挑战' : '未解锁')));
     if (st.kind === 'boss') node.appendChild(el('span', 'mn-kind', 'BOSS'));
     else if (st.kind === 'elite') node.appendChild(el('span', 'mn-kind', '精英'));
+    var writ = window.SXProgression.writs[st.id];
+    if (writ) {
+      var earned = window.SXProgression.hasWrit(save, st.id);
+      var seal = el('span', 'sx-writ' + (earned ? ' sx-earned' : ''), (earned ? '✓ ' : '✦ ') + writ.name);
+      seal.appendChild(el('small', '', earned ? '已领悬赏' : writ.rule + ' · +' + writ.frag + ' 碎片'));
+      node.appendChild(seal);
+    }
     node.addEventListener('click', function () {
       if (!open) { toast('先打通前面的关卡'); return; }
       if (C.teamSize(save.team) < 6) {
@@ -630,7 +696,7 @@
       items.forEach(function (st) { rowEl.appendChild(mapNode(st)); });
       wrap.appendChild(rowEl);
     });
-    $('map-progress').textContent = C.clearanceCount(save) + '/' + D.STAGES.length;
+    $('map-progress').textContent = C.clearanceCount(save) + '/' + D.STAGES.length + ' · 悬赏 ' + window.SXProgression.countSeals(save) + '/3';
     $('map-hint').textContent = C.teamSize(save.team) >= 6
       ? ('当前战力 ' + C.teamPower(save) + ' · 点亮的关卡可以开打')
       : '队伍还没满 6 人，点关卡会带你去组队';
@@ -656,6 +722,7 @@
     var stage = D.stage(stageId);
     if (!stage) return;
     battleStage = stageId;
+    battleParty = window.SXProgression.party(units);
     speedX = 1;
     $('btn-speed').textContent = '1x';
     $('battle-stage').textContent = stage.id + ' ' + stage.name;
@@ -688,6 +755,7 @@
     window.SXBattle.stop();
     if (sim.result === 'win') {
       var out = C.applyStageReward(save, stage.id);
+      var seal = window.SXProgression.settle(save, stage.id, sim, battleParty);
       persist();
       var rows = [];
       rows.push((out.first ? '首通' : '重刷') + ' · 金币 +' + out.coins);
@@ -702,6 +770,8 @@
       if (out.levels && out.levels.length) {
         rows.push('升级：' + out.levels.map(function (l) { return shortName(D.card(l.id).name) + ' Lv+' + l.levels; }).join('、'));
       }
+      if (seal && seal.status === 'new') rows.push('悬赏达成「' + seal.name + '」· ' + seal.metric + ' · 额外碎片 +' + seal.frag);
+      else if (seal && seal.status === 'missed') rows.push('悬赏未达成 · ' + seal.metric + '。' + seal.tip);
       showResult(true, stage.id, rows, sim.rounds);
     } else {
       var left = Math.round(sim.left.enemy * 100);
@@ -756,6 +826,11 @@
 
   // ------------------------------------------------------------ 事件绑定
   function bind() {
+    $('btn-skin').addEventListener('click', function () {
+      skin.set(skin.mode() === 'q' ? 'classic' : 'q');
+      renderSkin();
+      toast(skin.mode() === 'q' ? '已换上 Q 版群仙' : '已换回经典原画');
+    });
     $('btn-ten').addEventListener('click', function () { doGacha(10); });
     $('btn-single').addEventListener('click', function () { doGacha(1); });
     $('btn-codex').addEventListener('click', function () { go('codex'); });
@@ -805,8 +880,10 @@
 
   // ------------------------------------------------------------ 启动
   save = load();
+  window.SXProgression.sanitizeSeals(save);
   persist();
   bind();
+  renderSkin();
   go('home');
 
   // Android 宿主钩子：SXActivity 的返回键 / 生命周期

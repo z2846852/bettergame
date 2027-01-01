@@ -7,6 +7,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>神仙打架 · 西游封神抽卡团</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="q-theme.css">
+<link rel="stylesheet" href="progression.css">
+<script src="skin.js"></script>
 </head>
 <body>
 <div id="app">
@@ -16,6 +19,7 @@
     <div class="home-bg" aria-hidden="true"></div>
     <div class="home-top">
       <button id="btn-exit" class="btn-back home-exit" type="button">‹ 游戏库</button>
+      <button id="btn-skin" class="btn-back" type="button" aria-label="切换画风，当前为 Q 版">换肤 · Q版</button>
       <div class="resbar">
         <div class="res-chip"><span class="ic ic-gem"></span><span id="res-gems">0</span></div>
         <div class="res-chip"><span class="ic ic-coin"></span><span id="res-coins">0</span></div>
@@ -26,6 +30,7 @@
       <h1 class="logo">神仙打架</h1>
       <p class="logo-sub">西游封神抽卡团</p>
       <p class="logo-tag">抽神仙 · 组队伍 · 看他们自动打架</p>
+      <div id="skin-preview" class="q-home-trio" aria-hidden="true"></div>
     </div>
     <div class="home-bottom">
       <button id="btn-ten" class="btn-gold btn-ten" type="button">
@@ -177,6 +182,7 @@
 
 <script src="data.js"></script>
 <script src="core.js"></script>
+<script src="progression.js"></script>
 <script src="battle.js"></script>
 <script src="app.js"></script>
 </body>

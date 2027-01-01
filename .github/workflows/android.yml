@@ -67,15 +67,21 @@ jobs:
           node scripts/test_claim_integration.cjs
           python3 -m unittest discover -s tests -p 'test_claim_payload.py'
       - name: Verify shenxian core rules, gacha and shop
-        run: node scripts/test_shenxian_core.cjs
-      - name: Browser smoke verifies Virus 2 illustrations and Shenxian battle formation
+        run: |
+          node scripts/test_shenxian_core.cjs
+          node scripts/test_shenxian_progression.cjs
+      - name: Verify Virus 2 art and the packaged Shenxian skins, save and battle
         run: |
           npm --prefix tests install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.62.1
           export NODE_PATH="$PWD/tests/node_modules"
           export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
           test -n "$CHROME_PATH"
           V2_ART_ONLY=1 node scripts/test_virus2_survivor_browser.cjs
+          unzip -q better-game-lab.apk 'assets/shenxian/*' -d "$RUNNER_TEMP/sx-apk"
+          export SX_ASSET_DIR="$RUNNER_TEMP/sx-apk/assets/shenxian"
           node scripts/test_shenxian_battle_browser.cjs
+          node scripts/test_shenxian_skin_browser.cjs
+          node scripts/test_shenxian_progression_browser.cjs
       - name: Verify open parking rules and all 100 levels
         run: node scripts/test_parking_all_out.cjs
       - name: Verify ant puzzle rules and all 1200 levels

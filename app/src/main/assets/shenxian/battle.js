@@ -8,6 +8,7 @@
   var cv = null, ctx = null;
   var scale = 1, vh = 1280;
   var IMG = {};
+  var generation = 0; // 切回地图后不允许上一次图片回调重启旧战斗
   var raf = 0;
   var resizeBound = false;
 
@@ -24,8 +25,15 @@
     if (IMG[art]) { cb(IMG[art]); return; }
     var im = new Image();
     im.onload = function () { IMG[art] = im; cb(im); };
-    im.onerror = function () { IMG[art] = im; cb(im); };
-    im.src = 'art/' + art;
+    im.onerror = function () {
+      // 若局部资源损坏，仍用同名原画完成战斗。不要把失败图片传给 drawImage。
+      im.onerror = function () { cb(null); };
+      if (art === 'art/q/extra_stone.webp') im.src = 'art/enemy_minion.webp';
+      else if (art === 'art/q/extra_celestial.webp') im.src = 'art/enemy_boss.webp';
+      else if (art.indexOf('art/q/') === 0) im.src = 'art/' + art.slice('art/q/'.length);
+      else cb(null);
+    };
+    im.src = art;
   }
 
   function rr(c, x, y, w, h, r) {
@@ -101,7 +109,7 @@
 
   // ------------------------------------------------------------- 绘制
   function drawBg() {
-    var im = IMG['battle_bg.webp'];
+    var im = IMG['art/battle_bg.webp'];
     ctx.fillStyle = '#14100e';
     ctx.fillRect(0, 0, VW, vh);
     if (im && im.width) drawCover(ctx, im, 0, 0, VW, vh);
@@ -176,6 +184,29 @@
     if (d.boss) ctx.strokeStyle = '#ff6b3d';
     rr(ctx, x, y, w, h, d.boss ? 20 : 16);
     ctx.stroke();
+
+    // 外框红/青辨敌我；小印用“形 + 职业字 + 色”表定位，不让稀有度抢走角色信息。
+    if (root.SXSkin.mode() === 'q' && d.chip) {
+      var chipW = Math.min(58, w * 0.39), chipH = Math.min(29, h * 0.27);
+      var chipX = x + 4, chipY = y + h - chipH - 3;
+      ctx.fillStyle = d.chip.color;
+      rr(ctx, chipX, chipY, chipW, chipH, 5);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold ' + Math.floor(chipH * 0.75) + 'px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(d.chip.symbol + ' ' + d.chip.text, chipX + chipW / 2, chipY + chipH / 2 + 1, chipW - 4);
+    }
+
+    if (u.marked && !u.dead) {
+      var markSize = Math.min(30, h * 0.31), mx = x + w - markSize - 4, my = y + 4;
+      ctx.fillStyle = '#793280';
+      rr(ctx, mx, my, markSize, markSize, 6); ctx.fill();
+      ctx.strokeStyle = '#ffdf99'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#fff1c8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = 'bold ' + Math.floor(markSize * 0.74) + 'px system-ui, sans-serif';
+      ctx.fillText('印', mx + markSize / 2, my + markSize / 2 + 1, markSize - 4);
+    }
 
     // 名字
     ctx.font = '700 ' + (d.boss ? 30 : 25) + 'px system-ui, "Noto Sans SC", sans-serif';
@@ -262,6 +293,7 @@
     var font, color;
     if (kind === 'crit') { font = '700 62px system-ui, sans-serif'; color = '#ffd24a'; }
     else if (kind === 'heal') { font = '700 46px system-ui, sans-serif'; color = '#6fe08a'; }
+    else if (kind === 'tactic') { font = '800 26px system-ui, sans-serif'; color = '#ffebae'; }
     else if (kind === 'buff') { font = '700 34px system-ui, sans-serif'; color = '#ffcf7a'; }
     else { font = '700 46px system-ui, sans-serif'; color = '#fdf6e8'; }
     S.nums.push({ x: x, y: y, text: text, font: font, color: color, life: kind === 'buff' ? 620 : 780 });
@@ -288,6 +320,8 @@
           t.target = ev.hp;
           t.flash = 1;
           t.shake = 1;
+          t.marked = !!ev.marked;
+          if (ev.tactic || ev.guarded) addNum(t.x, headY(t) - 40, [ev.tactic, ev.guarded && '金身'].filter(Boolean).join('·'), 'tactic');
           addNum(t.x + (Math.random() * 84 - 42), headY(t) - Math.random() * 18, '-' + ev.dmg, ev.crit ? 'crit' : 'hit');
         }
         return 200;
@@ -295,7 +329,7 @@
         t = S.units[ev.target];
         if (t) {
           t.target = ev.hp;
-          addNum(t.x, headY(t), '+' + ev.amount, 'heal');
+          addNum(t.x, headY(t), (ev.tactic ? ev.tactic + ' +' : '+') + ev.amount, 'heal');
         }
         return 170;
       case 'buff':
@@ -321,7 +355,7 @@
     var t;
     if (ev.t === 'hit') {
       t = S.units[ev.target];
-      if (t) { t.hp = ev.hp; t.target = ev.hp; t.flash = 0; t.shake = 0; }
+      if (t) { t.hp = ev.hp; t.target = ev.hp; t.marked = !!ev.marked; t.flash = 0; t.shake = 0; }
     } else if (ev.t === 'heal') {
       t = S.units[ev.target];
       if (t) { t.hp = ev.hp; t.target = ev.hp; }
@@ -389,6 +423,7 @@
   // ------------------------------------------------------------- 对外接口
   function start(sim, stage, opts) {
     stop();
+    var run = generation;
     S.sim = sim;
     S.stage = stage;
     S.opts = opts || {};
@@ -407,8 +442,10 @@
     ctx = cv.getContext('2d');
 
     var list = sim.start.allies.concat(sim.start.enemies);
+    var assets = ['art/battle_bg.webp'];
     var pending = 0;
     var onDone = function () {
+      if (run !== generation) return;
       pending--;
       if (pending > 0) return;
       resize();
@@ -419,8 +456,20 @@
 
     for (var i = 0; i < list.length; i++) {
       var d = list[i];
+      var file = d.art;
+      // The two extra Q portraits distinguish actual stage enemy families, without changing combat data.
+      if (d.side === 'enemy' && root.SXSkin.mode() === 'q') {
+        if (d.name === '山精') file = 'extra_stone.webp';
+        else if (d.name === '天兵') file = 'tianbing.webp';
+        else if (d.name === '巡道天将' || d.name === '天门守将' || d.name === '栈道守将') file = 'extra_celestial.webp';
+      }
+      var asset = root.SXSkin.art(file);
+      if (assets.indexOf(asset) < 0) assets.push(asset);
+      var role = root.SXSkin.roleInfo(d.role);
+      var chip = role ? { text: d.role, symbol: role.symbol, color: role.color } :
+        (d.boss ? { text: '首领', symbol: '★', color: '#9a3d3c' } : null);
       var u = {
-        def: { name: d.name, art: d.art, side: d.side, pos: d.pos, slot: d.slot, boss: !!d.boss, rarity: d.rarity },
+        def: { name: d.name, art: asset, side: d.side, pos: d.pos, slot: d.slot, boss: !!d.boss, rarity: d.rarity, chip: chip },
         hp: d.maxHp, max: d.maxHp, target: d.maxHp,
         fade: 1, flash: 0, shake: 0, lunge: 0, dead: false, x: 0, y: 0
       };
@@ -429,10 +478,8 @@
     }
     layout();
     // 预载图片（背景 + 双方头像）
-    var arts = ['battle_bg.webp'];
-    for (var k = 0; k < list.length; k++) if (arts.indexOf(list[k].art) < 0) arts.push(list[k].art);
-    pending = arts.length;
-    for (var a = 0; a < arts.length; a++) loadImg(arts[a], onDone);
+    pending = assets.length;
+    for (var a = 0; a < assets.length; a++) loadImg(assets[a], onDone);
 
     if (!resizeBound) {
       resizeBound = true;
@@ -441,6 +488,7 @@
   }
 
   function stop() {
+    generation++;
     S.active = false;
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
   }

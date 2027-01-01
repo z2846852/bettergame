@@ -306,9 +306,9 @@
     },
     {
       id: '1-10', name: '混世魔王', kind: 'boss', row: 9, req: ['1-9'],
-      note: 'Boss：魔王亲自下场',
+      note: '魔王每第三次行动横扫前排；前排倒完则扫后排。',
       enemies: [
-        { name: '混世魔王', art: 'enemy_boss.webp', hp: 9000, atk: 880, pos: 'front', boss: true },
+        { name: '混世魔王', art: 'enemy_boss.webp', hp: 9000, atk: 880, pos: 'front', boss: true, skillName: '混世横扫', effects: [{ k: 'dmg', t: 'allFront', m: 0.70 }] },
         { name: '小妖', art: 'enemy_minion.webp', hp: 1600, atk: 220, pos: 'front' },
         { name: '小妖', art: 'enemy_minion.webp', hp: 1600, atk: 220, pos: 'front' }
       ],

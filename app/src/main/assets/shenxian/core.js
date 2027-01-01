@@ -509,6 +509,16 @@
   var RAGE_GAIN = 40;   // 每次行动获得的怒气
   var RAGE_FULL = 100;  // 满 100 放技能（+40 × 3 次行动 = 第 3 次行动放技能）
 
+  // 职业诀紧贴普通攻防；个人怒技仍由每位神将自己的 effects 决定。
+  var TACTICS = {
+    '护': { name: '金身', desc: '站前排时，每回合第一次受击减伤 15%。' },
+    '斗': { name: '破印', desc: '普攻命中法印，消耗法印并多打 30% 伤害。' },
+    '术': { name: '落印', desc: '普攻给目标留一枚法印，可由斗系队友击破。' },
+    '射': { name: '越阵', desc: '普攻优先命中敌方后排；没有后排时打前排。' },
+    '辅': { name: '照应', desc: '普攻后为同列另一名友方回复自己攻击的 30%。' }
+  };
+  function roleTactic(role) { return has(TACTICS, role) ? TACTICS[role] : null; }
+
   function allyUnits(team, save) {
     var out = [];
     var rows = ['front', 'back'];
@@ -521,7 +531,7 @@
         var st = cardStats(c, save && save.cards ? save.cards[id] : null);
         out.push({
           uid: (pos === 'front' ? 'f' : 'b') + i,
-          cardId: c.id, name: c.name, side: 'ally', pos: pos, slot: i,
+          cardId: c.id, role: c.role, name: c.name, side: 'ally', pos: pos, slot: i,
           hp: st.hp, maxHp: st.hp, atk: st.atk, baseAtk: st.atk, rage: 0, alive: true,
           mods: [], art: c.art, rarity: c.rarity, skill: c.effects, skillName: c.skillName, boss: false
         });
@@ -538,7 +548,7 @@
       out.push({
         uid: 'e' + i, cardId: null, name: e.name, side: 'enemy', pos: pos, slot: counters[pos]++,
         hp: e.hp, maxHp: e.hp, atk: e.atk, baseAtk: e.atk, rage: 0, alive: true,
-        mods: [], art: e.art, rarity: 'R', skill: null, skillName: '', boss: !!e.boss
+        mods: [], art: e.art, rarity: 'R', skill: e.effects || null, skillName: e.skillName || '', boss: !!e.boss
       });
     }
     return out;
@@ -546,7 +556,7 @@
 
   function cloneUnit(u) {
     return {
-      uid: u.uid, cardId: u.cardId, name: u.name, side: u.side, pos: u.pos, slot: u.slot,
+      uid: u.uid, cardId: u.cardId, role: u.role || null, name: u.name, side: u.side, pos: u.pos, slot: u.slot,
       hp: u.hp, maxHp: u.maxHp, atk: u.atk, baseAtk: u.baseAtk, rage: 0, alive: true,
       mods: [], art: u.art, rarity: u.rarity, skill: u.skill, skillName: u.skillName, boss: !!u.boss
     };
@@ -554,7 +564,7 @@
 
   function snapUnit(u) {
     return {
-      uid: u.uid, name: u.name, side: u.side, pos: u.pos, slot: u.slot,
+      uid: u.uid, cardId: u.cardId, role: u.role || null, name: u.name, side: u.side, pos: u.pos, slot: u.slot,
       hp: u.hp, maxHp: u.maxHp, atk: u.atk, art: u.art, rarity: u.rarity, boss: !!u.boss
     };
   }
@@ -642,29 +652,40 @@
       return e ? 'lose' : 'win';
     }
 
-    function heal(src, target, amount, isDrain) {
+    function heal(src, target, amount, isDrain, tactic) {
       if (!target || !target.alive || target.hp >= target.maxHp) return;
       var amt = Math.round(amount);
       if (!isFinite(amt) || amt < 1) amt = 1;
       var before = target.hp;
       target.hp = Math.min(target.maxHp, target.hp + amt);
       if (target.hp > before) {
-        emit({ t: 'heal', uid: src.uid, target: target.uid, amount: target.hp - before, hp: target.hp, maxHp: target.maxHp, drain: !!isDrain });
+        emit({ t: 'heal', uid: src.uid, target: target.uid, amount: target.hp - before, hp: target.hp, maxHp: target.maxHp, drain: !!isDrain, tactic: tactic || null });
       }
     }
 
     // 一次伤害结算：返回实际伤害
-    function strike(attacker, target, mult, drain) {
+    function strike(attacker, target, mult, drain, basic) {
       if (!target || !target.alive) return 0;
       var roll = 0.92 + rng() * 0.16;
       var crit = rng() < 0.15;
       var raw = atkOf(attacker) * mult * roll;
       if (crit) raw *= 1.5;
+      var tactic = null, guarded = false;
+      if (basic && attacker.role === '斗' && target.marked) {
+        target.marked = false; raw *= 1.30; tactic = '破印';
+      } else if (basic && attacker.role === '术' && !target.marked) {
+        target.marked = true; tactic = '落印';
+      } else if (basic && attacker.role === '射' && target.pos === 'back') {
+        tactic = '越阵';
+      }
+      if (target.role === '护' && target.pos === 'front' && target.guardRound !== rounds) {
+        target.guardRound = rounds; raw *= 0.85; guarded = true;
+      }
       var dmg = Math.round(raw * (1 - shieldOf(target)));
       if (!isFinite(dmg) || dmg < 1) dmg = 1;
       target.hp = Math.max(0, target.hp - dmg);
       var dead = target.hp <= 0;
-      emit({ t: 'hit', uid: attacker.uid, target: target.uid, dmg: dmg, crit: crit, hp: target.hp, maxHp: target.maxHp, kill: dead });
+      emit({ t: 'hit', uid: attacker.uid, target: target.uid, dmg: dmg, crit: crit, hp: target.hp, maxHp: target.maxHp, kill: dead, tactic: tactic, guarded: guarded, marked: !!target.marked && !dead });
       if (dead) { target.alive = false; emit({ t: 'death', uid: target.uid }); }
       if (drain > 0 && attacker.alive) heal(attacker, attacker, dmg * drain, true);
       return dmg;
@@ -756,8 +777,12 @@
       emit({ t: 'act', uid: u.uid, skill: use });
       if (use) applySkill(u, mates, foes);
       else {
-        var tgt = pickFront(foes);
-        if (tgt) strike(u, tgt, 1.0, 0);
+        var tgt = (u.role === '射' && firstAlive(foes, 'back')) || pickFront(foes);
+        if (tgt) strike(u, tgt, 1.0, 0, true);
+        if (u.role === '辅' && tgt) {
+          var mate = mates.find(function (m) { return m.alive && m.slot === u.slot && m.uid !== u.uid; });
+          heal(u, mate, atkOf(u) * 0.30, false, '照应');
+        }
       }
       emit({ t: 'actEnd', uid: u.uid });
     }
@@ -854,6 +879,7 @@
     codexState: codexState,
     claimCodex: claimCodex,
     // 战斗
+    roleTactic: roleTactic,
     allyUnits: allyUnits,
     enemyUnits: enemyUnits,
     runBattle: runBattle
